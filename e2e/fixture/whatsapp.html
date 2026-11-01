@@ -83,6 +83,10 @@
       add(true, "Alex Stone", "10:01", "Hi Dan, all good thanks");
       add(false, "Dan Amir", "10:03", "מעולה. תשלח לי גם את הלוגו של Acme בבקשה");
       add(false, "Dan Amir", "10:04", "👍");
+      // a reply: WhatsApp puts the quoted message (a clickable box) inside the reply's block, before its text
+      add(false, "Dan Amir", "10:05", "כמה זה עולה?");
+      list.lastElementChild.querySelector(".copyable-text").insertAdjacentHTML("afterbegin",
+        `<div role="button" aria-label="Quoted message"><span dir="auto">Alex Stone</span><span dir="rtl" class="quoted-mention">שלחתי את הלוגו אתמול</span></div>`);
 
       // older messages, loaded (as WhatsApp does) when the list is scrolled to the top, 10 at a time,
       // 4 days apart: only the last 9 months are on this computer — then, like WhatsApp, a notice that

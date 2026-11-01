@@ -2,7 +2,8 @@
 // change, so this leans on what has stayed put for years: #main for the open chat, the message
 // rows' data-id, .message-in / .message-out, the .copyable-text block with data-pre-plain-text
 // ("[14:05, 23/10/2026] Dan Amir: "), span.selectable-text for the text, and the contenteditable
-// message box in the chat's footer with the send button after it; in the chat list (#pane-side), each [role=row]'s name in its
+// message box in the chat's footer with the send button after it; a reply's quoted message (a
+// clickable box, span.quoted-mention) inside the reply's block, before its text; in the chat list (#pane-side), each [role=row]'s name in its
 // first span[title] and, on pinned chats, an svg titled "ic-push-pin". When WhatsApp changes, this
 // is the file to fix.
 //
@@ -105,10 +106,21 @@ export function parsePrePlain(s: string): { time: string; from: string } {
   return m ? { time: m[1].trim(), from: m[2].trim() } : { time: "", from: "" };
 }
 
+/** A reply's quoted message: inside the reply's block, before the reply's own text. */
+const QUOTE = '.quoted-mention, [aria-label*="quoted" i], [role="button"]';
+
+/** The block's own text, not that of a message it quotes (a reply quoting a photo has none). */
+function ownText(block: HTMLElement, sel: string): HTMLElement | null {
+  return [...block.querySelectorAll<HTMLElement>(sel)].find((e) => {
+    const q = e.closest(QUOTE);
+    return !(q && q !== block && block.contains(q));
+  }) ?? null;
+}
+
 export function messageOf(row: HTMLElement, blockSel = SEL.block[0], textSel = SEL.text[0]): MessageEl | null {
   const block = row.querySelector<HTMLElement>(blockSel);
   if (!block) return null;
-  const textEl = block.querySelector<HTMLElement>(textSel);
+  const textEl = ownText(block, textSel);
   if (!textEl) return null;
   const id = row.dataset.id ?? "";
   const me = id.startsWith("true_") || !!row.querySelector(".message-out");

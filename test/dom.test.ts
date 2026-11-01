@@ -72,6 +72,27 @@ describe("reading WhatsApp's page", () => {
     expect(messages().map((m) => m.text)).toEqual(["שלום אלכס 👋, מה שלומך?", "All good, thanks"]);
   });
 
+  it("reads a reply's own text, not the message it quotes", () => {
+    const reply = (quote: string, own: string) => `
+<div id="main"><header><div><span dir="auto" title="Group">Group</span></div></header><div role="application">
+  <div data-id="false_120363025246125244@g.us_Q1"><div class="message-in">
+    <div class="copyable-text" data-pre-plain-text="[16:49, 01/11/2026] Dan Amir: ">
+      ${quote}
+      ${own}
+    </div>
+  </div></div>
+</div></div>`;
+    const own = `<div><span class="selectable-text copyable-text"><span>כמה זה עולה?</span></span></div>`;
+    // the quote as WhatsApp marks it, and as a plain clickable box whose text looks like any message's
+    document.body.innerHTML = reply(`<div role="button" aria-label="Quoted message"><span dir="auto">Yael</span><span dir="rtl" class="quoted-mention">המחיר המשוער</span></div>`, own);
+    expect(messages().map((m) => m.text)).toEqual(["כמה זה עולה?"]);
+    document.body.innerHTML = reply(`<div role="button"><div><span dir="auto">Yael</span></div><div><span class="selectable-text copyable-text"><span>המחיר המשוער</span></span></div></div>`, own);
+    expect(messages().map((m) => m.text)).toEqual(["כמה זה עולה?"]);
+    // a reply with no text of its own (a sticker) has none to translate
+    document.body.innerHTML = reply(`<div role="button"><span class="selectable-text copyable-text"><span>המחיר המשוער</span></span></div>`, "<img alt='sticker'>");
+    expect(messages()).toEqual([]);
+  });
+
   it("finds a message box that has lost its footer, but not the search box", () => {
     document.body.innerHTML = PAGE;
     const box = document.querySelector("#main footer [contenteditable]")!;

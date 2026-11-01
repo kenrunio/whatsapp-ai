@@ -44,7 +44,7 @@ try {
 
   // received messages: a Translate link on the Hebrew ones only
   await page.waitForSelector(".waai-tr-btn");
-  check((await page.locator(".waai-tr").count()) === 2, "Translate links on the 2 Hebrew messages (not on English or 👍)");
+  check((await page.locator(".waai-tr").count()) === 3, "Translate links on the 3 Hebrew messages (not on English or 👍)");
   const first = page.locator(".waai-tr").first();
   await first.locator(".waai-tr-btn").click();
   await first.locator(".waai-tr-text").waitFor({ state: "visible" });
@@ -53,11 +53,16 @@ try {
   await page.screenshot({ path: path.join(out, "1-translated-message.png") });
   await first.locator(".waai-tr-btn").click();
   check(await first.locator(".waai-tr-text").isHidden(), "Hide translation hides it");
+  const reply = page.locator(".waai-tr").last();
+  await reply.locator(".waai-tr-btn").click();
+  await reply.locator(".waai-tr-text").waitFor({ state: "visible" });
+  check((await reply.locator(".waai-tr-text").textContent()) === "[EN] כמה זה עולה?", "a reply translates its own text, not the message it quotes");
+  await reply.locator(".waai-tr-btn").click();
 
   // Translate with an empty message box: the messages on screen; again: hides them
   const shownCount = () => page.evaluate(() => [...document.querySelectorAll(".waai-tr-text")].filter((e) => !e.hidden).length);
   await page.locator('#waai-bar [data-act="translate"]').click();
-  await page.waitForFunction(() => [...document.querySelectorAll(".waai-tr-text")].filter((e) => !e.hidden).length === 2);
+  await page.waitForFunction(() => [...document.querySelectorAll(".waai-tr-text")].filter((e) => !e.hidden).length === 3);
   check(true, "Translate with an empty box translates the Hebrew messages on screen");
   await page.screenshot({ path: path.join(out, "4-translate-screen.png") });
   await page.locator('#waai-bar [data-act="translate"]').click();
@@ -198,7 +203,7 @@ try {
   await box.click();
   await page.keyboard.type("draft");
   await page.keyboard.press("Alt+Shift+KeyT");
-  await page.waitForFunction(() => [...document.querySelectorAll(".waai-tr-text")].filter((e) => !e.hidden).length === 2);
+  await page.waitForFunction(() => [...document.querySelectorAll(".waai-tr-text")].filter((e) => !e.hidden).length === 3);
   check((await boxText()) === "draft", "Alt+Shift+T translates the messages on screen and leaves the draft alone");
 
   // a chat without a video-call icon (like some groups): the buttons go before the first icon
