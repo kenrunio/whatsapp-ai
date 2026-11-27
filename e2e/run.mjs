@@ -365,6 +365,124 @@ try {
   await statusIs(/only on your phone/);
   check(true, "…and says so again on the next press");
   await page.screenshot({ path: path.join(out, "7-history.png") });
+
+  // ---- AI conversation (the e2e run's waits are a tenth as long) ----
+  const conv = page.locator('#waai-bar [data-act="converse"]');
+  const inConv = (sel) => page.locator(`.waai-conv ${sel}`);
+  const outCount = () => page.locator(".message-out").count();
+  const lastOutText = () => page.locator(".message-out .selectable-text").last().textContent();
+  const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
+  const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
+  const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".message-out").length > k, n, { timeout });
+  const fillForm = async (max, wait) => {
+    await inConv("textarea").fill("My panels stopped producing on Monday.");
+    await inConv('[name="target"]').fill("A technician visit is booked.");
+    await inConv('[name="maxReplies"]').fill(String(max));
+    await inConv('[name="waitSec"]').fill(String(wait));
+  };
+  const startConv = async (max = 5, wait = 5) => {
+    await conv.click();
+    await fillForm(max, wait);
+    await inConv('[data-act="start"]').click();
+    await statusIs(/AI conversation started/);
+  };
+  const stopConv = async () => {
+    await conv.click();
+    await inConv('[data-act="stop"]').click();
+    await statusIs(/AI conversation stopped\./);
+    await inConv('[data-act="close"]').click();
+  };
+  check(await conv.isVisible(), "the AI conversation button is in the chat's top bar");
+  await conv.click();
+  await fillForm(3, 5);
+  await inConv('[name="target"]').fill("");
+  await inConv('[data-act="start"]').click();
+  check(/target/i.test(await page.locator(".waai-conv-error").textContent()) && !(await hot()), "Start without a target says what's missing and starts nothing");
+  await page.screenshot({ path: path.join(out, "8-conversation-form.png") });
+  await inConv('[data-act="close"]').click();
+
+  await page.evaluate(() => window.__fromPhone("Any news?"));
+  await startConv(3);
+  check(await hot(), "started: the button lights up");
+  let n = await outCount();
+  await page.evaluate(() => {
+    window.__boxes = [];
+    const look = () => {
+      window.__boxes.push(document.querySelector("#main footer [contenteditable]").innerText.trim());
+      if (window.__boxes.length < 3000) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    window.__receive("when can you come?");
+  });
+  await sentMore(n);
+  const reply1 = "Reply 1: when can you come?";
+  const typed = await page.evaluate(() => window.__boxes);
+  check((await lastOutText()) === reply1, `their message is answered and sent (${await lastOutText()})`);
+  check(typed.some((t) => t.length > 0 && t.length < reply1.length && reply1.startsWith(t)), "…typed into the box a piece at a time first");
+  check((await boxNow()) === "", "…and the box is empty after sending");
+
+  n = await outCount();
+  await page.evaluate(() => {
+    window.__receive("a");
+    setTimeout(() => window.__receive("b"), 150);
+  });
+  await sentMore(n);
+  await page.waitForTimeout(1500);
+  check((await outCount()) === n + 1 && (await lastOutText()) === "Reply 2: b", `two quick messages get one reply, to the latest (${await lastOutText()})`);
+  await stopConv();
+  check(!(await hot()), "Stop in its panel stops it");
+
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5, 60);
+  n = await outCount();
+  await page.evaluate(() => window.__receive("x"));
+  await page.waitForFunction(() => document.querySelector("#main footer [contenteditable]").innerText.trim().length > 0, null, { timeout: 20000 });
+  await stopConv();
+  await page.waitForTimeout(800);
+  check((await boxNow()) === "" && (await outCount()) === n, "Stop while it types: its text is taken out and nothing is sent");
+
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5);
+  await page.evaluate(() => window.__fromPhone("I'll handle it"));
+  await statusIs(/you took over/);
+  check(!(await hot()), "a message of mine sent from the phone stops it (you took over)");
+
+  await startConv(5);
+  n = await outCount();
+  await page.evaluate(() => window.__receive("are you a bot?"));
+  await statusIs(/handed back to you/);
+  check((await outCount()) === n && (await boxNow()) === "" && !(await hot()), "asked whether it's a bot: nothing sent, handed back to me");
+
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(1);
+  n = await outCount();
+  await page.evaluate(() => window.__receive("q"));
+  await statusIs(/1 reply sent — target not reached/);
+  check((await outCount()) === n + 1 && !(await hot()), "with 1 reply allowed: one reply, then it stops");
+
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5);
+  n = await outCount();
+  await page.evaluate(() => window.__receive("ok, it's booked"));
+  await statusIs(/target reached/i);
+  check((await lastOutText()) === "Great, thanks!" && (await outCount()) === n + 1 && !(await hot()), "target reached: the closing message is sent and it stops");
+
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5, 30);
+  n = await outCount();
+  const rename = (name) => page.evaluate((v) => {
+    const s = document.querySelector("#main header .title span");
+    s.title = v;
+    s.textContent = v;
+  }, name);
+  await page.evaluate(() => window.__receive("hello?"));
+  await rename("Yael");
+  await page.waitForTimeout(5000);
+  check((await outCount()) === n, "in another chat it waits: nothing sent");
+  await rename("Dan Amir");
+  await sentMore(n);
+  check((await lastOutText()) === "Reply 1: hello?", `…and answers once that chat is open again (${await lastOutText()})`);
+  await stopConv();
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
 } catch (e) {

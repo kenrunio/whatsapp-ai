@@ -304,6 +304,59 @@ export function chatContext(max = 40): ChatContext {
   return { chat: chatName(), isGroup: isGroupChat(), messages: list };
 }
 
+// ---- AI conversation ------------------------------------------------------------------------------
+
+const isMine = (row: HTMLElement) => (row.dataset.id ?? "").startsWith("true_") || !!row.querySelector(".message-out");
+
+/** The open chat's message rows (text or not), oldest first: each one's id, and whether it is the user's. */
+export const rowInfos = () => rows().map((r) => ({ id: r.dataset.id ?? "", me: isMine(r) }));
+
+/** The open chat's newest message row. */
+export const newestRow = () => rowInfos().at(-1) ?? null;
+
+/** A message without text, as the AI reads it. */
+function placeholder(row: HTMLElement): string {
+  if (row.querySelector('audio, [data-icon*="audio" i], [data-icon*="ptt" i], [aria-label*="voice" i]')) return "[voice message]";
+  if (row.querySelector('video, [data-icon*="video" i]')) return "[video]";
+  if (row.querySelector('[data-icon*="document" i], [data-icon*="doc-" i]')) return "[file]";
+  if (row.querySelector("img:not([data-plain-text])")) return "[photo]";
+  return "[message]";
+}
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * The chat as an AI conversation reads it: every message row on screen (one without text as
+ * "[photo]" etc.), oldest first, with its id and date; those dated before `since` left out — and
+ * those without a readable date kept, rather than none.
+ */
+export function conversationContext(since: Date | null): ChatContext {
+  const rs = rows();
+  const blockSel = working(rs, SEL.block) ?? SEL.block[0];
+  const textSel = working(rs.map((r) => r.querySelector(blockSel)).filter((b): b is Element => !!b), SEL.text) ?? SEL.text[0];
+  const first = dayFirst(messageTimes());
+  const cut = since ? ymd(since) : "";
+  const list: ChatMessage[] = [];
+  for (const r of rs) {
+    const m = messageOf(r, blockSel, textSel);
+    const { time, from } = m ?? parsePrePlain(r.querySelector<HTMLElement>("[data-pre-plain-text]")?.dataset.prePlainText ?? "");
+    const d = dateOf(time, first);
+    const date = d ? ymd(d) : undefined;
+    if (date && date < cut) continue;
+    list.push({ id: r.dataset.id ?? "", from, me: isMine(r), time, ...(date ? { date } : {}), text: m?.text || placeholder(r) });
+  }
+  return { chat: chatName(), isGroup: isGroupChat(), messages: list };
+}
+
+/** The user is using the window elsewhere: typing in another field, or a menu is open. */
+export function focusElsewhere(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  const box = composer();
+  const editable = !!a && (a.isContentEditable || a.getAttribute("contenteditable") === "true" || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  if (editable && a !== box && !box?.contains(a)) return true;
+  return openMenuItems().length > 0;
+}
+
 // ---- the message box ------------------------------------------------------------------------------
 
 /** The message box's text, one line per paragraph. */

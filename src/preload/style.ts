@@ -31,7 +31,7 @@ body.dark .waai-tr-btn, .dark .waai-tr-btn { color: #21c063; }
 .waai-dark .waai-btn:hover { background: rgba(255, 255, 255, 0.1); }
 .waai-btn:focus-visible { outline: 2px solid #00a884; }
 .waai-btn[hidden] { display: none; }
-.waai-btn.waai-history.waai-hot, .waai-btn.waai-ai.waai-hot { color: #00a884; background: rgba(0, 168, 132, 0.12); }
+.waai-btn.waai-history.waai-hot, .waai-btn.waai-ai.waai-hot, .waai-btn.waai-converse.waai-hot { color: #00a884; background: rgba(0, 168, 132, 0.12); }
 .waai-working .waai-btn { opacity: 0.4; pointer-events: none; }
 /* over WhatsApp's send button while the message holds { }: place, shape and colours set from it */
 .waai-send-ai {
@@ -57,6 +57,31 @@ body.dark .waai-tr-btn, .dark .waai-tr-btn { color: #21c063; }
   content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px;
   border: 2px solid #00a884; border-right-color: transparent; border-radius: 50%; animation: waai-spin 0.8s linear infinite;
 }
+/* AI conversation: the form, and the panel while it runs (under the top bar, like the status line) */
+.waai-conv {
+  position: fixed; z-index: 2147483001; box-sizing: border-box; width: min(440px, 92vw); padding: 14px 16px; border-radius: 8px;
+  background: #ffffff; color: #111b21; box-shadow: 0 2px 8px rgba(11, 20, 26, 0.3); font: 13.5px/19px "Segoe UI", Helvetica, Arial, sans-serif;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.waai-conv.waai-dark { background: #233138; color: #e9edef; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.waai-conv-title { font-weight: 600; font-size: 15px; }
+.waai-conv label { display: flex; flex-direction: column; gap: 4px; color: #667781; font-size: 12.5px; }
+.waai-conv textarea, .waai-conv input {
+  font: 13.5px/19px "Segoe UI", Helvetica, Arial, sans-serif; color: inherit; background: transparent; resize: vertical;
+  border: 1px solid #d1d7db; border-radius: 6px; padding: 6px 8px; outline: none;
+}
+.waai-conv.waai-dark textarea, .waai-conv.waai-dark input { border-color: #3b4a54; }
+.waai-conv textarea:focus, .waai-conv input:focus { border-color: #00a884; }
+.waai-conv-row { display: flex; gap: 8px; }
+.waai-conv-num { flex: 1; min-width: 0; }
+.waai-conv-note { color: #667781; font-size: 12.5px; }
+.waai-conv-error { color: #ea0038; }
+.waai-conv-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.waai-conv-buttons button {
+  all: unset; cursor: pointer; padding: 6px 16px; border-radius: 18px; border: 1px solid #d1d7db; color: #008069; font-weight: 500;
+}
+.waai-conv-buttons .waai-conv-primary { background: #00a884; border-color: #00a884; color: #fff; }
+.waai-conv-buttons button:focus-visible { outline: 2px solid #00a884; }
 @keyframes waai-spin { to { transform: rotate(360deg); } }
 `;
 
@@ -78,5 +103,7 @@ export const ICONS: Record<string, string> = {
   history: svg("M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"),
   // settings (Material "tune")
   bell: svg("M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"),
+  // AI conversation (Material "forum")
+  converse: svg("M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"),
   settings: svg("M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"),
 };

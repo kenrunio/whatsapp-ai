@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, insertAtEnd, isGroupChat, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -197,5 +197,40 @@ describe("typing into the message box", () => {
     expect(insertAtEnd(box, "!")).toBe(false);
     expect(composerText(box)).toBe("Hi there");
     expect(q.value).toBe("");
+  });
+});
+
+describe("what an AI conversation reads", () => {
+  it("the newest message row, text or not, and whose it is", () => {
+    document.body.innerHTML = PAGE;
+    expect(newestRow()).toEqual({ id: "false_972501234567@c.us_A3", me: false });
+    document.querySelector('[data-id$="_A3"]')!.remove();
+    expect(newestRow()).toEqual({ id: "true_972501234567@c.us_A2", me: true });
+    document.body.innerHTML = "";
+    expect(newestRow()).toBeNull();
+  });
+
+  it("the chat with ids and dates, a photo as [photo], and only the days asked for", () => {
+    document.body.innerHTML = PAGE;
+    const all = conversationContext(null);
+    expect(all.chat).toBe("Dan Amir");
+    expect(all.messages).toEqual([
+      { id: "false_972501234567@c.us_A1", from: "Dan Amir", me: false, time: "09:58, 23/10/2026", date: "2026-10-23", text: "שלום אלכס 👋, מה שלומך?" },
+      { id: "true_972501234567@c.us_A2", from: "Alex Stone", me: true, time: "10:01, 23/10/2026", date: "2026-10-23", text: "All good, thanks" },
+      { id: "false_972501234567@c.us_A3", from: "", me: false, time: "", text: "[photo]" },
+    ]);
+    // a cut-off after the 23rd drops the dated messages, keeps the one without a readable date
+    expect(conversationContext(new Date(2026, 9, 24)).messages.map((m) => m.text)).toEqual(["[photo]"]);
+    expect(conversationContext(new Date(2026, 9, 23)).messages).toHaveLength(3);
+  });
+
+  it("knows when the user is using another field or a menu (so it waits to type)", () => {
+    document.body.innerHTML = `${PAGE}<div id="side"><input id="q"></div>`;
+    (document.querySelector("footer [contenteditable]") as HTMLElement).focus();
+    expect(focusElsewhere()).toBe(false);
+    (document.getElementById("q") as HTMLInputElement).focus();
+    expect(focusElsewhere()).toBe(true);
+    (document.getElementById("q") as HTMLInputElement).blur();
+    expect(focusElsewhere()).toBe(false);
   });
 });

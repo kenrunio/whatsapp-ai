@@ -102,6 +102,10 @@
       older.setDate(older.getDate() - 1);
       let loading = false;
       window.__noticeClicks = 0;
+      // AI conversation: a message from them arrives; a message of mine sent from the phone
+      const now = () => `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
+      window.__receive = (text) => add(false, "Dan Amir", now(), text);
+      window.__fromPhone = (text) => add(true, "Alex Stone", now(), text);
       const loadOlder = () => {
         loading = true;
         setTimeout(() => {

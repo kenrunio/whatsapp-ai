@@ -14,8 +14,9 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, insertAtEnd, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, insertAtEnd, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
+import { setupConversation } from "./conversation";
 
 const call = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<Result<T>>;
 
@@ -173,6 +174,7 @@ const BUTTONS: [string, string][] = [
   ["translate", "Translate (Alt+T)"],
   ["back", "Back to your own text (Alt+E)"],
   ["ai", "Carry out the {instructions} in your message (Alt+A, or Enter)"],
+  ["converse", "AI conversation: let the AI carry on this chat as you, toward a target"],
 ];
 
 /** Icon buttons in the chat's top bar, left of WhatsApp's own video / call icons and styled like them. */
@@ -335,7 +337,9 @@ function placeBar() {
   const ai = bar.querySelector<HTMLElement>('[data-act="ai"]')!;
   ai.hidden = !box;
   ai.classList.toggle("waai-hot", hasInstructions(text));
+  bar.querySelector<HTMLElement>('[data-act="converse"]')!.hidden = !box || isGroupChat();
   updateBarLabels();
+  conversation?.tick();
 }
 
 // While the message box holds { }, our own {AI} button lies over WhatsApp's send button, in its
@@ -448,6 +452,7 @@ function ensureConfigured(): boolean {
 
 async function act_(act: string) {
   if (act === "history") return loadHistory();
+  if (act === "converse") return void (ensureConfigured() && conversation?.press());
   if (act === "screen") return ensureConfigured() && translateScreen();
   const box = composer();
   if (working || !ensureConfigured()) return;
@@ -533,9 +538,10 @@ async function grew(firstId: string | undefined, notice: boolean, ms: number): P
   return false;
 }
 
-async function loadHistory() {
+/** `until`: stop once a message from before then is on screen (an AI conversation's history). */
+async function loadHistory(until?: Date) {
   if (history) {
-    history.stop = true;
+    if (!until) history.stop = true;
     return;
   }
   const chat = chatName();
@@ -558,6 +564,7 @@ async function loadHistory() {
       const oldest = oldestMessage();
       const at = oldest ? ` (${day(oldest)})` : "";
       if (run.stop || chatName() !== chat) return showStatus(`Stopped${oldest ? ` — messages are loaded back to ${day(oldest)}` : ""}.`, "info");
+      if (until && oldest && oldest < until) return showStatus("", "info");
       const notice = olderMessagesNotice();
       if (notice && !notice.fetch)
         return showStatus(`Loaded all the history WhatsApp has for this chat on this computer${at}. Older messages are only on your phone.`, "ok");
@@ -728,11 +735,20 @@ function judgeNotification() {
 
 // ---- start ------------------------------------------------------------------------------------------------
 
+let conversation: ReturnType<typeof setupConversation> | null = null;
+
 function start() {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
   buildBar();
+  conversation = setupConversation({
+    call,
+    showStatus,
+    loadHistory: (until) => loadHistory(until),
+    button: () => bar?.querySelector<HTMLElement>('[data-act="converse"]') ?? null,
+    fastTiming: () => status.fastTiming,
+  });
   void refreshStatus();
   void webFrame.executeJavaScript(NOTIFICATION_HOOK);
   document.addEventListener("waai-notification", judgeNotification);

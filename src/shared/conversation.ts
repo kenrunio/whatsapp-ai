@@ -79,9 +79,23 @@ export interface RowInfo {
 export const theirTurn = (newest: RowInfo | null, answered: string, quietForMs: number) =>
   !!newest && !newest.me && newest.id !== answered && quietForMs >= QUIET_MS;
 
+/**
+ * The rows after the newest one we know (`known` ids). WhatsApp may drop old rows from the screen:
+ * if none of the known ones is there, only the newest row.
+ */
+function after(rows: RowInfo[], known: string[]): RowInfo[] {
+  let from = -1;
+  rows.forEach((r, i) => known.includes(r.id) && (from = i));
+  return from >= 0 ? rows.slice(from + 1) : rows.slice(-1);
+}
+
 /** A message of the user's that the AI didn't send (from his phone, or typed here): he took over. */
-export const tookOver = (newest: RowInfo | null, sentIds: string[], startedWithId: string) =>
-  !!newest && newest.me && newest.id !== startedWithId && !sentIds.includes(newest.id);
+export const tookOver = (rows: RowInfo[], sentIds: string[], startedWithId: string) =>
+  after(rows, [startedWithId, ...sentIds]).some((r) => r.me && !sentIds.includes(r.id));
+
+/** The message the AI just sent: the first of the user's rows after `before` (theirs may follow it at once). */
+export const sentSince = (rows: RowInfo[], before: string, sentIds: string[]) =>
+  after(rows, [before]).find((r) => r.me && !sentIds.includes(r.id))?.id ?? "";
 
 /** The message box still holds just what the AI typed, as WhatsApp showed it after the last piece. */
 export const stillOurs = (boxText: string, lastSeen: string) => flat(boxText) === flat(lastSeen);

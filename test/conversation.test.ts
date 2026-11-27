@@ -1,7 +1,7 @@
 // AI conversation: the loop's pure rules — timing, typing in pieces, whose turn it is.
 import { describe, expect, it } from "vitest";
 
-import { QUIET_MS, chunks, replyDelay, stillOurs, theirTurn, tookOver, typingPlan } from "../src/shared/conversation";
+import { QUIET_MS, chunks, replyDelay, sentSince, stillOurs, theirTurn, tookOver, typingPlan } from "../src/shared/conversation";
 
 describe("timing", () => {
   it("waits the wait time ±25%", () => {
@@ -43,12 +43,24 @@ describe("whose turn", () => {
     expect(theirTurn(theirs, "", QUIET_MS - 1)).toBe(false);
     expect(theirTurn(theirs, "", QUIET_MS)).toBe(true);
   });
+  const row = (id: string) => ({ id, me: id.startsWith("true_") });
   it("the user took over when a message of his appears that the AI didn't send", () => {
-    expect(tookOver(mine, ["true_2"], "")).toBe(false);
-    expect(tookOver(mine, [], "true_2")).toBe(false);
-    expect(tookOver(mine, ["true_9"], "false_0")).toBe(true);
-    expect(tookOver(theirs, [], "")).toBe(false);
-    expect(tookOver(null, [], "")).toBe(false);
+    expect(tookOver([row("false_0"), row("true_2")], ["true_2"], "false_0")).toBe(false);
+    expect(tookOver([row("true_1"), row("false_2")], [], "true_1")).toBe(false);
+    expect(tookOver([row("false_0"), row("true_9"), row("false_3")], [], "false_0")).toBe(true);
+    expect(tookOver([row("false_0"), row("true_2"), row("false_3")], ["true_2"], "false_0")).toBe(false);
+    expect(tookOver([row("false_0"), row("true_2"), row("true_4")], ["true_2"], "false_0")).toBe(true);
+    expect(tookOver([], [], "")).toBe(false);
+  });
+  it("…counting only what came after the newest row it knows (older rows may be gone from the screen)", () => {
+    expect(tookOver([row("true_old"), row("false_3")], [], "gone")).toBe(false);
+    expect(tookOver([row("true_old"), row("true_new")], [], "gone")).toBe(true);
+    expect(tookOver([row("true_old"), row("true_2"), row("false_3")], ["gone", "true_2"], "gone")).toBe(false);
+  });
+  it("finds the message it just sent, even when theirs came right after", () => {
+    expect(sentSince([row("false_1"), row("true_2"), row("false_3")], "false_1", [])).toBe("true_2");
+    expect(sentSince([row("false_1"), row("false_3")], "false_1", [])).toBe("");
+    expect(sentSince([row("false_1"), row("true_2")], "false_1", ["true_2"])).toBe("");
   });
   it("the box still holds only what we typed (as WhatsApp showed it)", () => {
     expect(stillOurs("Hi  😊 ", "Hi 😊")).toBe(true);

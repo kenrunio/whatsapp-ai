@@ -209,7 +209,8 @@ function registerIpc() {
   });
   // AI conversation: the page runs the loop on the open chat; the state, the limit and the AI are here
   const conversations = new Conversations((title, body) => {
-    if (!Notification.isSupported()) return;
+    // the e2e run doesn't put toasts on the screen
+    if (process.env.WA_AI_FAKE_BASE || !Notification.isSupported()) return;
     const n = new Notification({ title, body });
     n.on("click", showMain);
     n.show();

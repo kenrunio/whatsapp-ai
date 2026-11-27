@@ -37,7 +37,7 @@ export class Conversations {
       error: `Stopped: ${detail}`,
       handoff: `Handed back to you: ${detail}`,
       done: `Target reached.${detail ? ` ${detail}` : ""}`,
-      limit: `${v.sent} replies sent — target not reached.`,
+      limit: `${v.sent} ${v.sent === 1 ? "reply" : "replies"} sent — target not reached.`,
     };
     if (body[why]) this.notify(`AI conversation with ${v.chat}`, body[why]);
   }
