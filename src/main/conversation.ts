@@ -44,13 +44,18 @@ export class Conversations {
 
   mayReply(chat: string): boolean {
     const v = this.get(chat);
-    return !!v && v.running && !v.finishing && v.sent < v.form.maxReplies;
+    return !!v && v.running && v.sent < v.form.maxReplies;
   }
 
-  /** The AI's decision for this turn: a hand-back, or a target reached with nothing to send, ends it. */
+  /**
+   * The AI's decision for this turn: a hand-back, or a target reached with nothing to send, ends it.
+   * A new decision replaces a closing message the page never sent (they wrote again, the chat was
+   * left, the page reloaded).
+   */
   decided(chat: string, d: ConvDecision): ConvDecision {
     const v = this.get(chat);
     if (!v) return d;
+    v.finishing = false;
     if (d.action === "handoff") this.stop(chat, "handoff", d.reason);
     else if (d.action === "done" && !d.text) this.stop(chat, "done", d.reason);
     else if (d.action === "done") {

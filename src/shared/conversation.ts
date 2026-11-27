@@ -93,6 +93,13 @@ function after(rows: RowInfo[], known: string[]): RowInfo[] {
 export const tookOver = (rows: RowInfo[], sentIds: string[], startedWithId: string) =>
   after(rows, [startedWithId, ...sentIds]).some((r) => r.me && !sentIds.includes(r.id));
 
+/**
+ * This is the chat it started in: a row it knows (the newest when it started, or one it sent) is on
+ * screen. Chats are told apart by name, and two chats can share one (two numbers of one company).
+ */
+export const knownOnScreen = (rows: RowInfo[], sentIds: string[], startedWithId: string) =>
+  rows.some((r) => !!r.id && (r.id === startedWithId || sentIds.includes(r.id)));
+
 /** The message the AI just sent: the first of the user's rows after `before` (theirs may follow it at once). */
 export const sentSince = (rows: RowInfo[], before: string, sentIds: string[]) =>
   after(rows, [before]).find((r) => r.me && !sentIds.includes(r.id))?.id ?? "";

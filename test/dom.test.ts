@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
@@ -231,6 +231,14 @@ describe("what an AI conversation reads", () => {
     (document.getElementById("q") as HTMLInputElement).focus();
     expect(focusElsewhere()).toBe(true);
     (document.getElementById("q") as HTMLInputElement).blur();
+    expect(focusElsewhere()).toBe(false);
+    // a message drawn as a list is not an open menu (laid out, as in the browser: jsdom lays out nothing)
+    const rects = Element.prototype.getClientRects;
+    Element.prototype.getClientRects = function () {
+      return [{}] as unknown as DOMRectList;
+    };
+    onTestFinished(() => void (Element.prototype.getClientRects = rects));
+    document.querySelector('[data-id$="_A1"] .selectable-text')!.insertAdjacentHTML("beforeend", "<ul><li>one</li><li>two</li></ul>");
     expect(focusElsewhere()).toBe(false);
   });
 });

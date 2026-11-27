@@ -53,7 +53,9 @@ export function conversationTranscript(ctx: ChatContext, me: string, maxChars = 
   const lines = (ctx.messages ?? []).map((m) => {
     const hm = /\d{1,2}:\d{2}/.exec(m.time)?.[0] ?? "";
     const when = m.date ? `${m.date}${hm ? ` ${hm}` : ""}` : m.time;
-    return `[${when}] ${m.me ? `${me || "me"} (me)` : m.from || ctx.chat}: ${m.text}`;
+    // a message's own line breaks are marked, so it can't pass itself off as more lines of the chat
+    const text = m.text.replace(/\s*(\r\n|\r|\n)\s*/g, " ⏎ ");
+    return `[${when}] ${m.me ? `${me || "me"} (me)` : m.from || ctx.chat}: ${text}`;
   });
   let s = "";
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -104,8 +106,14 @@ export function checkReply(d: ConvDecision): ConvDecision {
   return { action, text, reason };
 }
 
+/** Only the tools offered may run, whatever the model asks for (no contacts or files in a conversation). */
+export function onlyOffered(tools: ToolSpec[], run: ToolRunner): ToolRunner {
+  const names = new Set(tools.map((t) => t.name));
+  return async (call) => (names.has(call.name) ? run(call) : { error: `There is no tool called ${call.name}.` });
+}
+
 export async function converse(cfg: AiConfig, input: ConvInput, ctx: ChatContext, me: Me, clock: Clock, tools: ToolSpec[], run: ToolRunner): Promise<ConvDecision> {
-  const r = await completeJsonTools<Partial<ConvDecision>>(cfg, `${CONVERSE_SYSTEM} ${meLine(me)}`, conversePrompt(input, ctx, me, clock), tools, run, {
+  const r = await completeJsonTools<Partial<ConvDecision>>(cfg, `${CONVERSE_SYSTEM} ${meLine(me)}`, conversePrompt(input, ctx, me, clock), tools, onlyOffered(tools, run), {
     temperature: 0.5,
     timeoutMs: 90_000,
   });

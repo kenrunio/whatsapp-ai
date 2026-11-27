@@ -259,7 +259,7 @@ export function isHeaderMenuButton(target: EventTarget | null): boolean {
 export function openMenuItems(): HTMLElement[] {
   const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"], [role="application"] li, li[data-animate-dropdown-item]')];
   const header = chatHeader();
-  return items.filter((li) => !header?.contains(li) && !li.closest("#side, .waai") && li.getClientRects().length > 0);
+  return items.filter((li) => !header?.contains(li) && !li.closest("#side, .waai, [data-id], .message-in, .message-out") && li.getClientRects().length > 0);
 }
 
 // ---- the chat list -------------------------------------------------------------------------------

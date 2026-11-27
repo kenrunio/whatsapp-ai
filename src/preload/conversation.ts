@@ -8,7 +8,7 @@
 // when they write again before the reply is sent.
 
 import { CH, ChatContext, Result } from "../shared/ipc";
-import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS, LIMITS, chunks, replyDelay, stillOurs, theirTurn, tookOver, typingPlan, validateForm, sentSince } from "../shared/conversation";
+import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS, LIMITS, chunks, replyDelay, stillOurs, theirTurn, tookOver, typingPlan, validateForm, sentSince, knownOnScreen } from "../shared/conversation";
 import { chatName, composer, composerText, conversationContext, focusElsewhere, insertAtEnd, isGroupChat, messageTimes, dateOf, dayFirst, newestRow, rowInfos, sendButton, setComposerText } from "./dom";
 
 type Call = <T>(channel: string, ...args: unknown[]) => Promise<Result<T>>;
@@ -38,6 +38,10 @@ interface Job {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** for WhatsApp's editor to finish with a piece of typing */
+const SETTLE_MS = 50;
+/** the longest it waits for the user (another field, a menu) while typing a reply */
+const HOLD_MAX_MS = 5 * 60_000;
 
 export function setupConversation(d: ConvDeps) {
   let view: ConvView | null = null;
@@ -53,6 +57,8 @@ export function setupConversation(d: ConvDeps) {
   /** our half-typed reply left in a chat the user switched away from */
   let leftDraft: { chat: string; text: string } | null = null;
   let dialog: HTMLElement | null = null;
+  /** shown once: this chat has the name but isn't the one it started in */
+  let paused = false;
 
   const scale = () => (d.fastTiming() ? 0.1 : 1);
 
@@ -110,6 +116,15 @@ export function setupConversation(d: ConvDeps) {
       return;
     }
     if (!view?.running || !chat || isGroupChat()) return;
+    // the same name isn't the same chat (two numbers of one company): only where a row it knows is on screen
+    const all = rowInfos();
+    if (!knownOnScreen(all, view.sentIds, view.startedWithId)) {
+      if (job && !job.sending) job.abort = "left";
+      if (!paused) d.showStatus(`AI conversation paused: this doesn't look like the chat with ${view.chat} it started in.`, "info");
+      paused = true;
+      return;
+    }
+    paused = false;
     // back in a chat we left mid-reply: take out what we had typed (only if it is still just that)
     if (leftDraft && leftDraft.chat === chat) {
       const box = composer();
@@ -123,12 +138,11 @@ export function setupConversation(d: ConvDeps) {
       newestAt = now;
     }
     if (job?.sending) return;
-    if (tookOver(rowInfos(), view.sentIds, view.startedWithId)) return void stop(chat, "took-over", "you sent a message");
+    if (tookOver(all, view.sentIds, view.startedWithId)) return void stop(chat, "took-over", "you sent a message");
     if (job) {
-      if (newest && !newest.me && newest.id !== job.forId) job.abort = "restart";
+      if (newest && !newest.me && newest.id !== job.forId && !job.abort) job.abort = "restart";
       return;
     }
-    if (view.finishing) return;
     if (theirTurn(newest, answered, (now - newestAt) / scale())) void turn(chat, newest!.id);
   }
 
@@ -195,6 +209,13 @@ export function setupConversation(d: ConvDeps) {
     const each = plan.durationMs / pieces.length;
     j.step = "typing";
     updateButton();
+    // waiting for the user (another field, a menu) or for the box: not for ever
+    let held = 0;
+    const hold = async () => {
+      held += 300;
+      await wait(300, j);
+      return held <= HOLD_MAX_MS * scale();
+    };
     for (let i = 0; i < pieces.length && !j.abort; ) {
       if (chatName() !== j.chat) {
         j.abort = "left";
@@ -202,21 +223,24 @@ export function setupConversation(d: ConvDeps) {
       }
       // the user is using another field or a menu: wait for him, don't take the cursor
       if (focusElsewhere()) {
-        await wait(300, j);
+        if (!(await hold())) return void stop(j.chat, "error", "the reply couldn't be typed: WhatsApp was busy for 5 minutes");
         continue;
       }
       const box = composer();
       if (!box) return void stop(j.chat, "error", "WhatsApp's message box can't be found.");
       if (!stillOurs(composerText(box), j.lastSeen)) return void stop(j.chat, "took-over", "the message box changed");
       if (!insertAtEnd(box, pieces[i])) {
-        await wait(300, j);
+        if (!(await hold())) return void stop(j.chat, "error", "the reply couldn't be typed into WhatsApp's message box");
         continue;
       }
+      // WhatsApp may rewrite what was typed (":)" → emoji) a moment later: our text is what it shows then
+      await sleep(SETTLE_MS);
       j.lastSeen = composerText(box);
       i++;
       await wait(each * (0.6 + Math.random() * 0.8), j);
     }
     if (j.abort) return;
+    await sleep(SETTLE_MS);
 
     // send: the box holds exactly what we typed, nothing with { }, in the same chat
     const box = composer();
@@ -342,6 +366,7 @@ export function setupConversation(d: ConvDeps) {
     const oldest = times.map((t) => dateOf(t, first)).find((x) => x);
     if (!oldest || oldest > since) await d.loadHistory(since);
     if (chatName() !== chat) return d.showStatus("AI conversation not started: the chat changed.", "error");
+    if (!newestRow()?.id) return d.showStatus("AI conversation not started: there are no messages in this chat yet. Write the first one yourself.", "info");
     const r = await d.call<ConvView>(CH.convStart, chat, form, newestRow()?.id ?? "");
     if (!r.ok) return d.showStatus(r.error, "error", r.code);
     view = r.value;

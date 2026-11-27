@@ -1,7 +1,7 @@
 // AI conversation: the loop's pure rules — timing, typing in pieces, whose turn it is.
 import { describe, expect, it } from "vitest";
 
-import { QUIET_MS, chunks, replyDelay, sentSince, stillOurs, theirTurn, tookOver, typingPlan } from "../src/shared/conversation";
+import { QUIET_MS, chunks, knownOnScreen, replyDelay, sentSince, stillOurs, theirTurn, tookOver, typingPlan } from "../src/shared/conversation";
 
 describe("timing", () => {
   it("waits the wait time ±25%", () => {
@@ -56,6 +56,12 @@ describe("whose turn", () => {
     expect(tookOver([row("true_old"), row("false_3")], [], "gone")).toBe(false);
     expect(tookOver([row("true_old"), row("true_new")], [], "gone")).toBe(true);
     expect(tookOver([row("true_old"), row("true_2"), row("false_3")], ["gone", "true_2"], "gone")).toBe(false);
+  });
+  it("acts only in the chat it started in: a row it knows must be on screen (two chats can share a name)", () => {
+    expect(knownOnScreen([row("false_1"), row("false_2")], [], "false_1")).toBe(true);
+    expect(knownOnScreen([row("true_5"), row("false_6")], ["true_5"], "false_1")).toBe(true);
+    expect(knownOnScreen([row("false_8"), row("false_9")], ["true_5"], "false_1")).toBe(false);
+    expect(knownOnScreen([row("false_8")], [], "")).toBe(false);
   });
   it("finds the message it just sent, even when theirs came right after", () => {
     expect(sentSince([row("false_1"), row("true_2"), row("false_3")], "false_1", [])).toBe("true_2");

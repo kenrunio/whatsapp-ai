@@ -483,6 +483,35 @@ try {
   await sentMore(n);
   check((await lastOutText()) === "Reply 1: hello?", `…and answers once that chat is open again (${await lastOutText()})`);
   await stopConv();
+
+  // WhatsApp turns ":)" into an emoji as it is typed: the AI's own text, as WhatsApp shows it
+  await page.evaluate(() => {
+    window.__emojify = true;
+    window.__fromPhone("ok");
+  });
+  await startConv(5);
+  n = await outCount();
+  await page.evaluate(() => window.__receive("great :) thanks"));
+  await sentMore(n);
+  check((await lastOutText()) === "Reply 1: great 🙂 thanks" && (await hot()), `a reply WhatsApp changes as it is typed (":)" → emoji) is still sent (${await lastOutText()})`);
+  await page.evaluate(() => (window.__emojify = false));
+  await stopConv();
+
+  // another chat with the same name (two numbers of one company): it doesn't answer there
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5);
+  n = await outCount();
+  const saved = await page.evaluate(() => {
+    const list = document.getElementById("list");
+    const html = list.innerHTML;
+    list.innerHTML = "";
+    window.__receive("hi, who is this?");
+    return html;
+  });
+  await page.waitForTimeout(4000);
+  check((await outCount()) === 0 && /paused/i.test(await status()), `in another chat with the same name it doesn't answer (${await status()})`);
+  await page.evaluate((html) => (document.getElementById("list").innerHTML = html), saved);
+  await stopConv();
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
 } catch (e) {

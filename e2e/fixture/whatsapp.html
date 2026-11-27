@@ -227,6 +227,14 @@
       sendButton.addEventListener("click", send);
       let renders = 0;
       box.addEventListener("input", () => (sendButton.className = `send r${++renders % 2}`));
+      // like WhatsApp, turn ":)" into an emoji a moment after it is typed (AI conversation test only)
+      window.__emojify = false;
+      box.addEventListener("input", () => {
+        if (!window.__emojify) return;
+        setTimeout(() => {
+          for (const p of box.querySelectorAll("p")) if (p.textContent.includes(":)")) p.textContent = p.textContent.replaceAll(":)", "🙂");
+        }, 5);
+      });
     </script>
   </body>
 </html>

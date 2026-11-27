@@ -48,11 +48,22 @@ describe("conversation state", () => {
     c.start("SolarEdge", form, "", false);
     c.decided("SolarEdge", { action: "done", text: "Great, thanks!", reason: "Tue 2 Dec 10:00." });
     expect(c.get("SolarEdge")).toMatchObject({ running: true, finishing: true });
-    expect(c.mayReply("SolarEdge")).toBe(false);
     expect(notes).toEqual([]);
     c.sent("SolarEdge", "true_5");
     expect(c.get("SolarEdge")).toMatchObject({ running: false, sent: 1 });
     expect(notes).toEqual([["AI conversation with SolarEdge", "Target reached. Tue 2 Dec 10:00."]]);
+  });
+
+  it("a closing message the page never sent (they wrote again, the chat was left) doesn't leave it stuck", () => {
+    const { c, notes } = setup();
+    c.start("SolarEdge", form, "", false);
+    c.decided("SolarEdge", { action: "done", text: "Great, thanks!", reason: "Booked." });
+    expect(c.mayReply("SolarEdge")).toBe(true);
+    c.decided("SolarEdge", { action: "reply", text: "Sorry, which day?", reason: "" });
+    expect(c.get("SolarEdge")?.finishing).toBe(false);
+    c.sent("SolarEdge", "true_7");
+    expect(c.get("SolarEdge")).toMatchObject({ running: true, sent: 1 });
+    expect(notes).toEqual([]);
   });
 
   it("target reached without a closing message: stops at once", () => {
