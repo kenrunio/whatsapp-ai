@@ -236,6 +236,7 @@ writes first; state forgotten on app restart; notifications on every stop.
 
 ## Builder: what's left
 
+- **Checked 2026-11-27 with the user: `execCommand("insertText")` from the page shows "typing…" on the other phone and lands in the box, both with the window in front and hidden in the tray** — approach 1 stands.
 - **First step: a quick check on the real WhatsApp** that text inserted with `execCommand` makes
   the other phone show "typing…" (the user, with a chat partner he chooses) — with the window in
   front and hidden in the tray, and that inserting works at all while the window is hidden. If not, try dispatching
