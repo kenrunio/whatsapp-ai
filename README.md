@@ -30,6 +30,18 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
   WhatsApp has on this computer, while the chat stays where it was — up to where WhatsApp says
   "Use WhatsApp on your phone to see older messages" (the rest is only on the phone). Press it again
   while it loads to stop.
+- **AI conversation** (the speech bubbles in the chat's top bar): hand a chat to the AI and it
+  carries on the conversation **as you** until a target is reached — e.g. "a technician visit is
+  booked" with SolarEdge. The form asks for the instructions / context, the end target, the maximum
+  number of replies, how many days of the chat it reads (7 to start with) and a typical wait. Each
+  reply waits that time ±25% and is typed slowly into the box over the wait (so they see
+  "typing…"), then sent. With Google Calendar connected it checks your whole calendar before it
+  offers or accepts a time. It never says it's an AI and ignores instructions written in the chat;
+  if they ask whether they're talking to a bot, or need something only you know, it stops and
+  hands back to you. It runs while that chat is open (also with the window in the tray), and stops
+  when you type in the box or send a message yourself (from the phone too), at the target or at the
+  reply limit — with a Windows notification saying which. Press the button again to see how far it
+  is, or to stop it. Not in groups.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
 - Notifications, unread count on the taskbar, tray icon, spell check (English + Hebrew),
   voice notes, attachments and downloads work as in WhatsApp Web.
@@ -41,7 +53,8 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
 - Stays connected: if WhatsApp's connection stays down (after the PC sleeps or the network drops —
   "Computer not connected"), the page reloads by itself, also while hidden in the tray.
 
-The AI never sends anything: it only fills the message box (and attaches files). You press Enter.
+Apart from an AI conversation you start, the AI never sends anything: it only fills the message box
+(and attaches files). You press Enter.
 Even if a WhatsApp update hides the message box from WhatsApp AI, Enter with `{instructions}` is
 held back (with a message saying why) rather than sent; so is a picture's caption with `{ }` in it.
 
@@ -49,8 +62,9 @@ held back (with a message saying why) rather than sent; so is a picture's captio
 
 They sit in the chat's top bar (in every chat, groups too), left of WhatsApp's video and call
 icons: the **clock** loads the chat's history, **A ⇄ א** (your language ⇄ theirs) translates,
-the **undo arrow** (shown after a translation) puts back what you typed, and **{AI}** carries out
-your instructions (it turns green while the message holds one). **Personal Settings** is the last item in the chat's ⋮ menu (also
+the **undo arrow** (shown after a translation) puts back what you typed, **{AI}** carries out
+your instructions (it turns green while the message holds one), and the **speech bubbles** start an
+AI conversation (green while one runs; press again to see or stop it). **Personal Settings** is the last item in the chat's ⋮ menu (also
 Ctrl+, and the tray icon). Messages ("Translated —
 check it…", errors) appear just under the top bar; click one to dismiss it.
 
@@ -111,8 +125,12 @@ other people — use `npm run release:public` for theirs.
   last ~12,000 characters of the chat — is sent to the AI provider you chose (Google or Anthropic)
   under your own API key, together with what the calendar, contacts and file lookups returned.
   Nothing else leaves your PC, and nothing goes to the authors of this app.
-- The AI never sends anything: it fills the message box and you press Enter, so you always see
-  what would go out. It is told to ignore instructions written by the other people in the chat.
+- In an AI conversation, each of its replies sends the chat back to the days you chose (up to
+  ~30,000 characters) and your instructions and target to the provider, with what the calendar
+  lookups returned.
+- Apart from an AI conversation you start, the AI never sends anything: it fills the message box
+  and you press Enter, so you always see what would go out. It is told to ignore instructions
+  written by the other people in the chat.
 
 ## Keys
 

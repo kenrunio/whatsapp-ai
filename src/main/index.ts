@@ -140,7 +140,6 @@ function pageStatus(): PageStatus {
     google: google.isSignedIn(),
     notifications: s.notifications,
     fastTiming: !!process.env.WA_AI_FAKE_BASE,
-    typingTest: process.env.WA_AI_TYPING_TEST === "1",
   };
 }
 

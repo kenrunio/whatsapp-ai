@@ -31,8 +31,6 @@ export interface PageStatus {
   notifications: NotifySettings;
   /** the e2e run (fake model): every wait of an AI conversation is a tenth as long */
   fastTiming: boolean;
-  /** TEMPORARY (AI conversation, task 1): Alt+Shift+Y types a test sentence slowly, never sends */
-  typingTest?: boolean;
 }
 
 export interface Attachment {

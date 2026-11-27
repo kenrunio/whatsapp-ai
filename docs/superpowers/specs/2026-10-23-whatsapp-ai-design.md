@@ -43,6 +43,7 @@ messages into English on request, and carry out `{instructions}` in curly braces
 
 - No automatic translation of every message (the user chose click-to-translate).
 - No sending without the user pressing Enter/Send themselves — the AI only fills the box / attaches.
+  (Since 1.1.0, except an AI conversation the user starts: see `2026-11-27-ai-conversation-design.md`.)
 - No reading of chats other than the open one.
 
 ## Risk

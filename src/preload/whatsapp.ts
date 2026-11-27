@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, insertAtEnd, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 
@@ -638,11 +638,6 @@ function onKey(e: KeyboardEvent) {
   // Enter or Space on a focused send button presses it
   if ((enter || e.key === " ") && sendButtonAt(target) && stopSend(e, messageFields())) return;
   if (!e.altKey || e.ctrlKey || e.metaKey || !mainPanel()) return;
-  if (status.typingTest && e.shiftKey && e.code === "KeyY") {
-    e.preventDefault();
-    void typingTest();
-    return;
-  }
   const map: Record<string, string> = e.shiftKey ? { KeyT: "screen" } : { KeyT: "translate", KeyE: "back", KeyA: "ai" };
   const act = map[e.code];
   if (act) {
@@ -650,24 +645,6 @@ function onKey(e: KeyboardEvent) {
     e.stopImmediatePropagation();
     void act_(act);
   }
-}
-
-/**
- * TEMPORARY (AI conversation, task 1): does text typed from the page make the other phone show
- * "typing…"? 10 s to hide the window first, then a sentence typed slowly. Never sent.
- */
-async function typingTest() {
-  showStatus("Typing test: starts in 10 seconds (hide the window now if you want to test that). Nothing will be sent.", "info");
-  await new Promise((r) => setTimeout(r, 10_000));
-  const text = "Testing the typing, one two three, nothing will be sent";
-  for (let i = 0; i < text.length; ) {
-    const n = 1 + Math.floor(Math.random() * 3);
-    const box = composer();
-    if (!box || !insertAtEnd(box, text.slice(i, i + n))) return showStatus("Typing test: couldn't type into the message box.", "error");
-    i += n;
-    await new Promise((r) => setTimeout(r, 150 + Math.random() * 100));
-  }
-  showStatus("Typing test: done — check the message box, then clear it.", "ok");
 }
 
 // ---- notifications ------------------------------------------------------------------------------------------

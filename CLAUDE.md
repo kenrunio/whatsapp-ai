@@ -9,7 +9,10 @@ layout; the design record is `docs/superpowers/specs/2026-10-23-whatsapp-ai-desi
   checked out next to this repo). Prompts, the JSON reply handling and the tool-use loop should stay
   in step with it.
 - Nothing may send a WhatsApp message on the user's behalf: the AI fills the box / attaches, the
-  user presses Enter. Enter or the send button with `{instructions}` in the box runs the AI instead of
+  user presses Enter. The one exception is an **AI conversation** the user starts
+  (`docs/superpowers/specs/2026-11-27-ai-conversation-design.md`): `src/preload/conversation.ts` is
+  the only code that presses send, only in that chat while it is open, within the reply limit the
+  main process enforces (`src/main/conversation.ts`), and every reply passes `checkReply`. Enter or the send button with `{instructions}` in the box runs the AI instead of
   sending; nothing with `{` or `}` in it is ever sent.
 - Only files returned by `find_files` during that same review may be read and attached.
 - Checks before calling a change done: `npx tsc --noEmit`, `npm test`, `npm run e2e`.
