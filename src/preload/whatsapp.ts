@@ -24,6 +24,7 @@ let status: PageStatus = {
   myLanguage: "English",
   theirLanguage: "Hebrew",
   google: false,
+  fastTiming: false,
   notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
 };
 

@@ -1,6 +1,7 @@
 // Settings (settings.json) and secrets (secrets.json, each value encrypted with Windows DPAPI via
 // safeStorage) in the app's data folder, %APPDATA%\WhatsApp AI.
 
+import type { ConvForm } from "../shared/conversation";
 import { app, safeStorage } from "electron";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -51,6 +52,10 @@ export interface Settings {
     /** the signed-in account, "" = none */
     email: string;
   };
+  /** AI conversation: the form last started in each chat (to fill the form in again) */
+  conversations: {
+    forms: Record<string, ConvForm>;
+  };
 }
 
 export function defaultSettings(home = app.getPath("home")): Settings {
@@ -63,6 +68,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     app: { closeToTray: true, startAtLogin: false },
     notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
     google: { email: "" },
+    conversations: { forms: {} },
   };
 }
 

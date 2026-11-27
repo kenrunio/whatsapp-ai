@@ -1,7 +1,7 @@
 // WhatsApp AI: WhatsApp Web in a desktop window (calls, notifications, files, tray — like
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
-import { BrowserWindow, Menu, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +10,9 @@ import { CH, ChatContext, PageStatus, Result, ReviewReply } from "../shared/ipc"
 import { sameChat } from "../shared/notify";
 import { AiConfig, complete } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
+import { converse } from "./ai/converse";
+import { Conversations } from "./conversation";
+import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS } from "../shared/conversation";
 import { FAKE_KEY, startFake } from "./ai/fake";
 import { ModelList, fetchModels } from "./ai/models";
 import { AiError, PROVIDERS, Provider } from "./ai/provider";
@@ -18,7 +21,7 @@ import { MIME, ext } from "./files";
 import * as google from "./google/auth";
 import { ConnectionWatch } from "./connection";
 import { aiConfig, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings } from "./settings";
-import { SPECS, clock, toolRunner } from "./tools";
+import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
 
@@ -136,6 +139,7 @@ function pageStatus(): PageStatus {
     theirLanguage: s.ai.theirLanguage,
     google: google.isSignedIn(),
     notifications: s.notifications,
+    fastTiming: !!process.env.WA_AI_FAKE_BASE,
     typingTest: process.env.WA_AI_TYPING_TEST === "1",
   };
 }
@@ -203,6 +207,43 @@ function registerIpc() {
     }
     return { text: out, attachments, applied: r.applied, skipped };
   });
+  // AI conversation: the page runs the loop on the open chat; the state, the limit and the AI are here
+  const conversations = new Conversations((title, body) => {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title, body });
+    n.on("click", showMain);
+    n.show();
+  });
+  const remembered = (chat: string): ConvForm => {
+    const forms = getSettings().conversations.forms;
+    const k = Object.keys(forms).find((c) => sameChat(c, chat));
+    return k ? { ...FORM_DEFAULTS, ...forms[k] } : { ...FORM_DEFAULTS };
+  };
+  handle(CH.convGet, fromWhatsApp, (chat: string) => ({ view: conversations.get(String(chat)), remembered: remembered(String(chat)), calendar: google.isSignedIn() }));
+  handle(CH.convStart, fromWhatsApp, (chat: string, form: ConvForm, startedWithId: string): ConvView => {
+    const name = String(chat).trim();
+    const v = conversations.start(name, form, String(startedWithId ?? ""), google.isSignedIn());
+    const forms = Object.fromEntries(Object.entries(getSettings().conversations.forms).filter(([c]) => !sameChat(c, name)));
+    setSettings({ conversations: { forms: { ...forms, [name]: v.form } } });
+    return v;
+  });
+  handle(CH.convStop, fromWhatsApp, (chat: string, why: "user" | "took-over" | "error", detail?: string) => {
+    conversations.stop(String(chat), why === "took-over" || why === "error" ? why : "user", String(detail ?? ""));
+    return conversations.get(String(chat));
+  });
+  handle(CH.convNext, fromWhatsApp, async (chat: string, context: ChatContext): Promise<ConvDecision> => {
+    const v = conversations.get(String(chat));
+    if (!v || !conversations.mayReply(String(chat))) throw new Error("This AI conversation isn't running.");
+    const s = getSettings();
+    const calendar = google.isSignedIn();
+    const d = await withModel((cfg) =>
+      converse(cfg, { form: v.form, sent: v.sent, calendar }, context, me(), clock(s.calendar.timeZone), calendar ? CONVERSE_SPECS : [], toolRunner(s, new Set())),
+    );
+    // stopped while the AI was thinking: nothing to send
+    if (!conversations.mayReply(String(chat))) throw new Error("This AI conversation isn't running.");
+    return conversations.decided(String(chat), d);
+  });
+  handle(CH.convSent, fromWhatsApp, (chat: string, rowId: string) => conversations.sent(String(chat), String(rowId ?? "")));
   ipcMain.on(CH.openSettings, (e) => {
     if (e.sender === win?.webContents) openSettings();
   });

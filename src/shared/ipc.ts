@@ -29,6 +29,8 @@ export interface PageStatus {
   theirLanguage: string;
   google: boolean;
   notifications: NotifySettings;
+  /** the e2e run (fake model): every wait of an AI conversation is a tenth as long */
+  fastTiming: boolean;
   /** TEMPORARY (AI conversation, task 1): Alt+Shift+Y types a test sentence slowly, never sends */
   typingTest?: boolean;
 }
@@ -58,6 +60,12 @@ export const CH = {
   notified: "wa:notified",
   alwaysNotify: "wa:alwaysNotify",
   settingsChanged: "wa:settingsChanged",
+  /** AI conversation (src/preload/conversation.ts ⇄ src/main/conversation.ts) */
+  convGet: "wa:convGet",
+  convStart: "wa:convStart",
+  convStop: "wa:convStop",
+  convNext: "wa:convNext",
+  convSent: "wa:convSent",
   sGet: "settings:get",
   sSet: "settings:set",
   sSetKey: "settings:setKey",

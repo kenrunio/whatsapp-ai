@@ -87,3 +87,19 @@ export const tookOver = (newest: RowInfo | null, sentIds: string[], startedWithI
 export const stillOurs = (boxText: string, lastSeen: string) => flat(boxText) === flat(lastSeen);
 
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** A conversation as the main process keeps it (and the page sees it). */
+export interface ConvView {
+  chat: string;
+  form: ConvForm;
+  sent: number;
+  /** the rows of the messages the AI sent */
+  sentIds: string[];
+  /** the newest row when it started (a message of his from before doesn't mean he took over) */
+  startedWithId: string;
+  running: boolean;
+  /** the target is reached: only the closing message is left to send */
+  finishing: boolean;
+  /** Google Calendar was connected when it started */
+  calendar: boolean;
+}
