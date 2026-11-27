@@ -1,7 +1,8 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
 
-import { describe as say, freeSlots } from "../src/main/slots";
+import { clashes, describe as say, freeSlots } from "../src/main/slots";
+import { CONVERSE_SPECS, SPECS } from "../src/main/tools";
 
 const TZ = "Asia/Jerusalem";
 const at = (iso: string, zone = TZ) => DateTime.fromISO(iso, { zone }).toMillis();
@@ -47,5 +48,39 @@ describe("free slots", () => {
     expect(say(s[0], TZ)).toBe("Monday 26 October 2026, 12:00–12:45");
     const e = freeSlots({ ...base, from: "2026-10-26", to: "2026-10-26", earliest: "14:30", max: 1 });
     expect(say(e[0], TZ)).toBe("Monday 26 October 2026, 14:30–15:15");
+  });
+});
+
+describe("any day, any hour (AI conversations)", () => {
+  it("finds a Friday morning, which work days leave out", () => {
+    const q = { ...base, from: "2026-10-23", to: "2026-10-23", now: at("2026-10-22T08:00") };
+    expect(freeSlots(q)).toEqual([]);
+    const s = freeSlots({ ...q, anyHours: true, earliest: "09:00", max: 1 });
+    expect(say(s[0], TZ)).toBe("Friday 23 October 2026, 09:00–09:45");
+  });
+  it("stays between 07:00 and 22:00 unless asked for other times", () => {
+    const s = freeSlots({ ...base, from: "2026-10-23", to: "2026-10-24", now: at("2026-10-22T08:00"), anyHours: true, max: 10, minutes: 60 });
+    expect(s.length).toBeGreaterThan(0);
+    for (const x of s) {
+      const a = DateTime.fromMillis(x.start, { zone: TZ });
+      const b = DateTime.fromMillis(x.end, { zone: TZ });
+      expect(a.hour * 60 + a.minute).toBeGreaterThanOrEqual(7 * 60);
+      expect(b.hour * 60 + b.minute).toBeLessThanOrEqual(22 * 60);
+    }
+  });
+  it("finds what clashes with a time, but not what ends as it starts", () => {
+    const busy = [
+      { start: at("2026-10-23T09:00"), end: at("2026-10-23T10:00") },
+      { start: at("2026-10-23T10:30"), end: at("2026-10-23T11:30") },
+    ];
+    expect(clashes(busy, at("2026-10-23T10:00"), at("2026-10-23T11:00"))).toEqual([busy[1]]);
+    expect(clashes(busy, at("2026-10-23T11:30"), at("2026-10-23T12:00"))).toEqual([]);
+  });
+  it("conversations get the calendar, never contacts or files", () => {
+    const names = CONVERSE_SPECS.map((s) => s.name);
+    expect(names).toEqual(expect.arrayContaining(["find_free_time", "check_time", "whats_on", "find_meeting", "meeting_details", "convert_time"]));
+    expect(names).not.toContain("find_contact");
+    expect(names).not.toContain("find_files");
+    expect(SPECS.map((s) => s.name)).toContain("check_time");
   });
 });

@@ -32,7 +32,12 @@ export interface SlotQuery {
   max: number;
   now: number;
   busy: Interval[];
+  /** every day of the week, 07:00–22:00 (then narrowed as asked) instead of the work days and hours */
+  anyHours?: boolean;
 }
+
+/** The day's window when any hour will do. */
+const ANY_HOURS: [number, number] = [7 * 60, 22 * 60];
 
 const STEP = 15;
 const MAX_DAYS = 31;
@@ -45,7 +50,7 @@ export function hm(s: string | undefined): number | null {
 }
 
 function dayWindow(q: SlotQuery): [number, number] {
-  let [a, b] = [q.workStart, q.workEnd];
+  let [a, b] = q.anyHours ? ANY_HOURS : [q.workStart, q.workEnd];
   switch (q.partOfDay) {
     case "morning":
       b = Math.min(b, 12 * 60);
@@ -75,7 +80,7 @@ export function freeSlots(q: SlotQuery): Interval[] {
 
   const perDay: Interval[][] = [];
   for (let d = first, n = 0; d <= last && n < MAX_DAYS; d = d.plus({ days: 1 }), n++) {
-    if (!q.workDays.includes(d.weekday % 7)) continue;
+    if (!q.anyHours && !q.workDays.includes(d.weekday % 7)) continue;
     const day: Interval[] = [];
     for (let m = Math.ceil(winA / STEP) * STEP; m + q.minutes <= winB; m += STEP) {
       const start = d.plus({ minutes: m }).toMillis();
@@ -112,6 +117,9 @@ export function freeSlots(q: SlotQuery): Interval[] {
   }
   return picked.sort((a, b) => a.start - b.start);
 }
+
+/** The busy periods that overlap from–to (touching ends don't count). */
+export const clashes = (busy: Interval[], from: number, to: number) => busy.filter((b) => b.start < to && from < b.end);
 
 /** "Tuesday 27 October 2026, 14:00–14:45" in a zone. */
 export function describe(i: Interval, zone: string): string {

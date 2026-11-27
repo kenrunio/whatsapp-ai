@@ -1,6 +1,6 @@
 // What the AI may look up for {instructions}, all read-only. Only the answer to each question goes
 // to the model, never the whole calendar or address book:
-// * find_free_time / whats_on / find_meeting / meeting_details — Google Calendar;
+// * find_free_time / check_time / whats_on / find_meeting / meeting_details — Google Calendar;
 // * find_contact — Google Contacts;
 // * find_files — files on this computer (the folders in Settings), to attach;
 // * convert_time — exact time-zone conversion.
@@ -13,7 +13,7 @@ import { FoundFile, findFiles } from "./files";
 import { blocksTime, brief, eventTimes, full, getEvent, listEvents, resolveCalendars } from "./google/calendar";
 import { searchContacts } from "./google/contacts";
 import { Settings } from "./settings";
-import { describe, freeSlots } from "./slots";
+import { clashes, describe, freeSlots } from "./slots";
 
 const date = (d: string) => ({ type: "string", description: `${d} (YYYY-MM-DD, in the user's time zone)` });
 const calendarParam = {
@@ -38,6 +38,20 @@ export const SPECS: ToolSpec[] = [
         their_hours: { type: "string", description: "Their acceptable hours, HH:MM-HH:MM in their zone (default 09:00-18:00)" },
         calendar: calendarParam,
         max: { type: "integer", description: "How many slots (default 4)" },
+        any_hours: { type: "boolean", description: "Any day of the week, 07:00–22:00 (narrow with earliest / latest), instead of only the user's work days and hours" },
+      },
+      required: ["from", "to"],
+    },
+  },
+  {
+    name: "check_time",
+    description: "Is the user free for a given time, on any day and at any hour? Answers free, or busy with the events that clash. Use before offering or accepting a specific time.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Start, YYYY-MM-DD HH:MM in the user's time zone" },
+        to: { type: "string", description: "End, YYYY-MM-DD HH:MM in the user's time zone" },
+        calendar: calendarParam,
       },
       required: ["from", "to"],
     },
@@ -109,6 +123,9 @@ export const SPECS: ToolSpec[] = [
   },
 ];
 
+/** What an AI conversation may use: the calendar (read-only) and time zones — no contacts, no files. */
+export const CONVERSE_SPECS: ToolSpec[] = SPECS.filter((s) => ["find_free_time", "check_time", "whats_on", "find_meeting", "meeting_details", "convert_time"].includes(s.name));
+
 type Args = Record<string, any>;
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -154,12 +171,21 @@ export function toolRunner(settings: Settings, found: Set<string>, now = Date.no
         max: Math.min(10, num(a.max, 4)),
         now,
         busy,
+        anyHours: a.any_hours === true,
       });
       return {
         time_zone: tz,
         slots: slots.map((s) => ({ when: describe(s, tz), ...(their ? { their_time: `${describe(s, their)} (${their})` } : {}) })),
         ...(slots.length ? {} : { note: "No free time in that period." }),
       };
+    },
+    async check_time(a) {
+      const t = (v: unknown) => DateTime.fromFormat(str(v), "yyyy-MM-dd HH:mm", { zone: tz });
+      const [from, to] = [t(a.from), t(a.to)];
+      if (!from.isValid || !to.isValid || to <= from) throw new Error("from and to must be YYYY-MM-DD HH:MM, to after from.");
+      const list = (await events(str(a.calendar) || undefined, from.toMillis(), to.toMillis())).filter((x) => blocksTime(x.e));
+      const hit = list.filter((x) => clashes([eventTimes(x.e, tz)], from.toMillis(), to.toMillis()).length);
+      return hit.length ? { free: false, time_zone: tz, clashes: hit.map((x) => brief(x.e, x.cal, tz)) } : { free: true, time_zone: tz };
     },
     async whats_on(a) {
       const [from, to] = dayRange(tz, str(a.from), str(a.to));
