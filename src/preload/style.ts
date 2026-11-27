@@ -74,6 +74,8 @@ body.dark .waai-tr-btn, .dark .waai-tr-btn { color: #21c063; }
 .waai-conv textarea:focus, .waai-conv input:focus { border-color: #00a884; }
 .waai-conv-row { display: flex; gap: 8px; }
 .waai-conv-num { flex: 1; min-width: 0; }
+.waai-conv label.waai-conv-check { flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 13.5px; }
+.waai-conv-check input { accent-color: #00a884; width: 16px; height: 16px; margin: 0; }
 .waai-conv-note { color: #667781; font-size: 12.5px; }
 .waai-conv-error { color: #ea0038; }
 .waai-conv-buttons { display: flex; gap: 8px; justify-content: flex-end; }

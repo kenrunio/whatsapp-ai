@@ -62,6 +62,9 @@ describe("whose turn", () => {
     expect(knownOnScreen([row("true_5"), row("false_6")], ["true_5"], "false_1")).toBe(true);
     expect(knownOnScreen([row("false_8"), row("false_9")], ["true_5"], "false_1")).toBe(false);
     expect(knownOnScreen([row("false_8")], [], "")).toBe(false);
+    // started in an empty chat to write first: the empty chat is the one, until its first message
+    expect(knownOnScreen([], [], "")).toBe(true);
+    expect(knownOnScreen([], ["true_5"], "")).toBe(false);
   });
   it("finds the message it just sent, even when theirs came right after", () => {
     expect(sentSince([row("false_1"), row("true_2"), row("false_3")], "false_1", [])).toBe("true_2");

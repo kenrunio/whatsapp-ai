@@ -11,9 +11,11 @@ export interface ConvForm {
   days: number;
   /** typical wait before each reply */
   waitSec: number;
+  /** the AI writes first, without waiting for them (else it waits for their message) */
+  startFirst: boolean;
 }
 
-export const FORM_DEFAULTS: ConvForm = { instructions: "", target: "", maxReplies: 10, days: 7, waitSec: 30 };
+export const FORM_DEFAULTS: ConvForm = { instructions: "", target: "", maxReplies: 10, days: 7, waitSec: 30, startFirst: true };
 
 export const LIMITS = { maxReplies: [1, 50], days: [1, 90], waitSec: [5, 3600] } as const;
 
@@ -98,6 +100,8 @@ export const tookOver = (rows: RowInfo[], sentIds: string[], startedWithId: stri
  * screen. Chats are told apart by name, and two chats can share one (two numbers of one company).
  */
 export const knownOnScreen = (rows: RowInfo[], sentIds: string[], startedWithId: string) =>
+  // started in an empty chat (to write first): that chat, until it has its first message
+  (!rows.length && !startedWithId && !sentIds.length) ||
   rows.some((r) => !!r.id && (r.id === startedWithId || sentIds.includes(r.id)));
 
 /** The message the AI just sent: the first of the user's rows after `before` (theirs may follow it at once). */

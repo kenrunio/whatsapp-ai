@@ -27,6 +27,7 @@ const chat = (last: string): ChatContext => ({
 describe("the form", () => {
   it("accepts the defaults once the instructions and target are filled", () => {
     expect(validateForm(form)).toBeNull();
+    expect(FORM_DEFAULTS.startFirst).toBe(true);
   });
   it("refuses an empty target, and values outside the limits", () => {
     expect(validateForm({ ...form, target: " " })).toMatch(/target/i);
@@ -88,12 +89,19 @@ describe("the chat as the AI reads it", () => {
   });
   it("the prompt carries the target, the replies left and whether there is a calendar", () => {
     const p = JSON.parse(conversePrompt({ form, sent: 3, calendar: false }, chat("hi"), me, clock));
-    expect(p).toMatchObject({ task: "chat.converse", target: form.target, instructions: form.instructions, replies_sent: 3, replies_left: 7, calendar: false, chat_name: "SolarEdge" });
+    expect(p).toMatchObject({ task: "chat.converse", target: form.target, instructions: form.instructions, replies_sent: 3, replies_left: 7, calendar: false, chat_name: "SolarEdge", opening: false });
+  });
+  it("says when it is the AI's move to write first (they haven't written)", () => {
+    expect(JSON.parse(conversePrompt({ form, sent: 0, calendar: false, opening: true }, chat("hi"), me, clock)).opening).toBe(true);
   });
 });
 
 describe("a conversation turn against the fake model", () => {
   const turn = (last: string, sent = 0) => converse(cfg(), { form, sent, calendar: false }, chat(last), me, clock, [], async () => ({}));
+  it("writes first when it's its move", async () => {
+    const d = await converse(cfg(), { form, sent: 0, calendar: false, opening: true }, { chat: "SolarEdge", isGroup: false, messages: [] }, me, clock, [], async () => ({}));
+    expect(d).toEqual({ action: "reply", text: `Opening: ${form.target}`, reason: "" });
+  });
   it("replies", async () => {
     expect(await turn("when can you come?", 2)).toEqual({ action: "reply", text: "Reply 3: when can you come?", reason: "" });
   });

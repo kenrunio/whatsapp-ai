@@ -210,7 +210,10 @@ is added, CLAUDE.md's rule, and the 2026-10-23 design's non-goal. Version → 1.
 
 - Running in chats that aren't open, or switching chats by itself.
 - Groups: the button is hidden in group chats (one other person only).
-- Starting the conversation: it only replies. The user writes the opening message himself.
+- ~~Starting the conversation~~ — changed by the user on 2026-11-27 after the first real test: the
+  AI should typically start the conversation. The form has **Start by sending a message** (ticked by
+  default): the AI's first move needs no message from them (the prompt gets `opening: true`), even
+  in an empty chat; a message of theirs already waiting is answered instead. Unticked, it waits.
 - Creating calendar events for the agreed appointment (calendar access stays read-only); the
   closing notification says what was agreed.
 - Attachments, voice notes, reading photos.

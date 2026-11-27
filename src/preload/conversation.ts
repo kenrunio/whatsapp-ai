@@ -27,8 +27,10 @@ export interface ConvDeps {
 
 interface Job {
   chat: string;
-  /** their message this reply answers */
+  /** their message this reply answers (opening: the newest row when it began) */
   forId: string;
+  /** its move although they haven't written ("Start by sending a message") */
+  opening: boolean;
   /** why it was given up: they wrote again, the chat was left, the user stopped it */
   abort: "" | "restart" | "left" | "stopped";
   sending: boolean;
@@ -144,6 +146,8 @@ export function setupConversation(d: ConvDeps) {
       return;
     }
     if (theirTurn(newest, answered, (now - newestAt) / scale())) void turn(chat, newest!.id);
+    // "Start by sending a message": its move first, unless their message is waiting (then that is answered)
+    else if (view.form.startFirst && view.sent === 0 && !(newest && !newest.me)) void turn(chat, newest?.id ?? "", true);
   }
 
   /** Sleep in small steps, giving up as soon as the job is. */
@@ -151,8 +155,8 @@ export function setupConversation(d: ConvDeps) {
     for (const end = Date.now() + ms; Date.now() < end && !j.abort; ) await sleep(Math.min(100, end - Date.now()));
   }
 
-  async function turn(chat: string, forId: string) {
-    const j: Job = { chat, forId, abort: "", sending: false, lastSeen: "", step: "reading their message" };
+  async function turn(chat: string, forId: string, opening = false) {
+    const j: Job = { chat, forId, opening, abort: "", sending: false, lastSeen: "", step: opening ? "writing the first message" : "reading their message" };
     job = j;
     updateButton();
     try {
@@ -179,10 +183,10 @@ export function setupConversation(d: ConvDeps) {
 
     j.step = "thinking";
     updateButton();
-    let r = await d.call<ConvDecision>(CH.convNext, j.chat, ctx);
+    let r = await d.call<ConvDecision>(CH.convNext, j.chat, ctx, j.opening);
     if (!r.ok && !j.abort && /isn't running/.test(r.error) === false) {
       await wait(3000 * scale(), j);
-      if (!j.abort) r = await d.call<ConvDecision>(CH.convNext, j.chat, ctx);
+      if (!j.abort) r = await d.call<ConvDecision>(CH.convNext, j.chat, ctx, j.opening);
     }
     if (j.abort) return;
     if (!r.ok) {
@@ -338,6 +342,7 @@ export function setupConversation(d: ConvDeps) {
       <label>Instructions / context for continuing the conversation<textarea name="instructions" rows="4" placeholder="e.g. My SolarEdge panels stopped producing on Monday. Any weekday morning suits me, not Friday after 12.">${esc(f.instructions)}</textarea></label>
       <label>End target — when is the conversation over?<input type="text" name="target" placeholder="e.g. A technician visit is booked: date and time confirmed" value="${esc(f.target)}"></label>
       <div class="waai-conv-row">${num("maxReplies", "Maximum replies", f.maxReplies)}${num("days", "History (days)", f.days)}${num("waitSec", "Wait (seconds)", f.waitSec)}</div>
+      <label class="waai-conv-check"><input type="checkbox" name="startFirst"${f.startFirst ? " checked" : ""}>Start by sending a message (otherwise it waits for theirs)</label>
       ${calendar ? "" : '<div class="waai-conv-note">Google Calendar isn\'t connected: the AI will go by your instructions only for times.</div>'}
       <div class="waai-conv-error" hidden></div>
       <div class="waai-conv-buttons"><button type="button" data-act="start" class="waai-conv-primary">Start</button><button type="button" data-act="close">Cancel</button></div>`;
@@ -348,7 +353,7 @@ export function setupConversation(d: ConvDeps) {
 
   async function start(chat: string, el: HTMLElement) {
     const val = (n: string) => el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${n}"]`)!.value;
-    const form: ConvForm = { instructions: val("instructions").trim(), target: val("target").trim(), maxReplies: Number(val("maxReplies")), days: Number(val("days")), waitSec: Number(val("waitSec")) };
+    const form: ConvForm = { instructions: val("instructions").trim(), target: val("target").trim(), maxReplies: Number(val("maxReplies")), days: Number(val("days")), waitSec: Number(val("waitSec")), startFirst: el.querySelector<HTMLInputElement>('[name="startFirst"]')!.checked };
     const err = el.querySelector<HTMLElement>(".waai-conv-error")!;
     const bad = validateForm(form);
     if (bad) {
@@ -366,7 +371,8 @@ export function setupConversation(d: ConvDeps) {
     const oldest = times.map((t) => dateOf(t, first)).find((x) => x);
     if (!oldest || oldest > since) await d.loadHistory(since);
     if (chatName() !== chat) return d.showStatus("AI conversation not started: the chat changed.", "error");
-    if (!newestRow()?.id) return d.showStatus("AI conversation not started: there are no messages in this chat yet. Write the first one yourself.", "info");
+    if (!form.startFirst && !newestRow()?.id)
+      return d.showStatus("AI conversation not started: there are no messages in this chat to answer. Tick \"Start by sending a message\" to let it write first.", "info");
     const r = await d.call<ConvView>(CH.convStart, chat, form, newestRow()?.id ?? "");
     if (!r.ok) return d.showStatus(r.error, "error", r.code);
     view = r.value;
@@ -374,7 +380,10 @@ export function setupConversation(d: ConvDeps) {
     answered = "";
     newestAt = Date.now();
     updateButton();
-    d.showStatus(`AI conversation started: it answers when it's their turn (up to ${form.maxReplies} replies). Press the button again to see or stop it.`, "ok");
+    d.showStatus(
+      `AI conversation started: ${form.startFirst ? "it writes first, then answers" : "it answers"} when it's their turn (up to ${form.maxReplies} replies). Press the button again to see or stop it.`,
+      "ok",
+    );
   }
 
   function press() {

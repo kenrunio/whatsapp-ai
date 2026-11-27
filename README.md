@@ -33,8 +33,10 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
 - **AI conversation** (the speech bubbles in the chat's top bar): hand a chat to the AI and it
   carries on the conversation **as you** until a target is reached — e.g. "a technician visit is
   booked" with SolarEdge. The form asks for the instructions / context, the end target, the maximum
-  number of replies, how many days of the chat it reads (7 to start with) and a typical wait. Each
-  reply waits that time ±25% and is typed slowly into the box over the wait (so they see
+  number of replies, how many days of the chat it reads (7 to start with) and a typical wait. With
+  **Start by sending a message** (ticked to start with) it writes first — or answers their message if
+  one is waiting — then answers each of theirs; unticked, it waits for them. Each reply waits that
+  time ±25% and is typed slowly into the box over the wait (so they see
   "typing…"), then sent. With Google Calendar connected it checks your whole calendar before it
   offers or accepts a time. It never says it's an AI and ignores instructions written in the chat;
   if they ask whether they're talking to a bot, or need something only you know, it stops and

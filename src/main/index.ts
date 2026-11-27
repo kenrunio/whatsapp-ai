@@ -233,13 +233,13 @@ function registerIpc() {
     conversations.stop(String(chat), why === "took-over" || why === "error" ? why : "user", String(detail ?? ""));
     return conversations.get(String(chat));
   });
-  handle(CH.convNext, fromWhatsApp, async (chat: string, context: ChatContext): Promise<ConvDecision> => {
+  handle(CH.convNext, fromWhatsApp, async (chat: string, context: ChatContext, opening?: boolean): Promise<ConvDecision> => {
     const v = conversations.get(String(chat));
     if (!v || !conversations.mayReply(String(chat))) throw new Error("This AI conversation isn't running.");
     const s = getSettings();
     const calendar = google.isSignedIn();
     const d = await withModel((cfg) =>
-      converse(cfg, { form: v.form, sent: v.sent, calendar }, context, me(), clock(s.calendar.timeZone), calendar ? CONVERSE_SPECS : [], toolRunner(s, new Set())),
+      converse(cfg, { form: v.form, sent: v.sent, calendar, opening: !!opening }, context, me(), clock(s.calendar.timeZone), calendar ? CONVERSE_SPECS : [], toolRunner(s, new Set())),
     );
     // stopped while the AI was thinking: nothing to send
     if (!conversations.mayReply(String(chat))) throw new Error("This AI conversation isn't running.");

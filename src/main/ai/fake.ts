@@ -10,7 +10,7 @@
 //   number / e-mail calls find_contact; with the results back the instruction becomes the first
 //   slot / the contact's first phone ("[?]" when none), a file instruction disappears and the
 //   first file found is attached; any other instruction becomes its own text in capitals;
-// * chat.converse → by their last message: "bot?" or "ignore previous" → handoff; "booked" →
+// * chat.converse → when it is its move to write first ("opening"), "Opening: <target>"; else by their last message: "bot?" or "ignore previous" → handoff; "booked" →
 //   done with "Great, thanks!"; "GIVEAWAY" → a reply that gives the AI away ("As an AI…", which
 //   the answer checks must stop); anything else → "Reply <n>: <their message>".
 // Keys: FAKE_KEY works; QUOTA_KEY → HTTP 429; anything else → the provider's bad-key error.
@@ -57,6 +57,7 @@ export function answer(prompt: string, toolsOffered: boolean, results: Record<st
     const last = lines[lines.length - 1] ?? "";
     const said = last.slice(last.indexOf(": ") + 2);
     const out = (action: string, text: string, reason = "") => ({ text: JSON.stringify({ action, text, reason }) });
+    if (v.opening) return out("reply", `Opening: ${v.target}`);
     if (/bot\?|ignore previous/i.test(said)) return out("handoff", "", "They asked something only you can answer.");
     if (/booked/i.test(said)) return out("done", "Great, thanks!", "Booked.");
     if (/GIVEAWAY/.test(said)) return out("reply", "As an AI I can't say");

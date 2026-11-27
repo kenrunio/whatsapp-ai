@@ -374,15 +374,16 @@ try {
   const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
   const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
   const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".bubble-out").length > k, n, { timeout });
-  const fillForm = async (max, wait) => {
+  const fillForm = async (max, wait, first = false) => {
     await inConv("textarea").fill("My panels stopped producing on Monday.");
     await inConv('[name="target"]').fill("A technician visit is booked.");
     await inConv('[name="maxReplies"]').fill(String(max));
     await inConv('[name="waitSec"]').fill(String(wait));
+    await inConv('[name="startFirst"]').setChecked(first);
   };
-  const startConv = async (max = 5, wait = 5) => {
+  const startConv = async (max = 5, wait = 5, first = false) => {
     await conv.click();
-    await fillForm(max, wait);
+    await fillForm(max, wait, first);
     await inConv('[data-act="start"]').click();
     await statusIs(/AI conversation started/);
   };
@@ -394,6 +395,7 @@ try {
   };
   check(await conv.isVisible(), "the AI conversation button is in the chat's top bar");
   await conv.click();
+  check(await inConv('[name="startFirst"]').isChecked(), "the form starts with 'Start by sending a message' ticked");
   await fillForm(3, 5);
   await inConv('[name="target"]').fill("");
   await inConv('[data-act="start"]').click();
@@ -482,6 +484,19 @@ try {
   await rename("Dan Amir");
   await sentMore(n);
   check((await lastOutText()) === "Reply 1: hello?", `…and answers once that chat is open again (${await lastOutText()})`);
+  await stopConv();
+
+  // it writes first: no message from them needed
+  await page.evaluate(() => window.__fromPhone("ok"));
+  await startConv(5, 5, true);
+  n = await outCount();
+  await sentMore(n);
+  check((await lastOutText()) === "Opening: A technician visit is booked." && (await hot()), `ticked, it writes the first message itself (${await lastOutText()})`);
+  await page.waitForTimeout(2000);
+  check((await outCount()) === n + 1, "…then waits for them");
+  await page.evaluate(() => window.__receive("tuesday?"));
+  await sentMore(n + 1);
+  check((await lastOutText()) === "Reply 2: tuesday?", `…and answers them (${await lastOutText()})`);
   await stopConv();
 
   // WhatsApp turns ":)" into an emoji as it is typed: the AI's own text, as WhatsApp shows it
