@@ -12,6 +12,7 @@ import { AiConfig, complete } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
 import { converse } from "./ai/converse";
 import { Conversations } from "./conversation";
+import { QUIT_ARG, wantsQuit } from "./quit";
 import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS } from "../shared/conversation";
 import { FAKE_KEY, startFake } from "./ai/fake";
 import { ModelList, fetchModels } from "./ai/models";
@@ -38,8 +39,9 @@ let settingsWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
-if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => showMain());
+// started from "Quit WhatsApp AI" (taskbar right-click) with nothing running: nothing to do
+if (!app.requestSingleInstanceLock() || wantsQuit(process.argv)) app.quit();
+app.on("second-instance", (_e, argv) => (wantsQuit(argv) ? quit() : showMain()));
 
 function showMain() {
   if (!win) return;
@@ -569,6 +571,15 @@ function createMenu() {
   );
 }
 
+/** The taskbar button's right-click menu: "Quit WhatsApp AI" (closing the window only hides it to the tray). */
+function applyTaskbarMenu() {
+  // only the installed app: a development run shares its taskbar identity and would point it at electron.exe
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  app.setUserTasks([
+    { program: process.execPath, arguments: QUIT_ARG, iconPath: process.execPath, iconIndex: 0, title: "Quit WhatsApp AI", description: "Close WhatsApp AI completely (closing the window keeps it in the tray)" },
+  ]);
+}
+
 function applyLoginItem() {
   if (!app.isPackaged) return;
   app.setLoginItemSettings({ openAtLogin: getSettings().app.startAtLogin, args: ["--hidden"] });
@@ -587,4 +598,5 @@ app.whenReady().then(async () => {
   createMain();
   createTray();
   applyLoginItem();
+  applyTaskbarMenu();
 });

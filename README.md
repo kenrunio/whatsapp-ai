@@ -43,6 +43,8 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
   reply limit — with a Windows notification saying which. Press the button again to see how far it
   is, or to stop it. Not in groups.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
+- Closing the window keeps WhatsApp AI running in the tray, so messages keep arriving. To quit it:
+  right-click its taskbar button › **Quit WhatsApp AI**, the tray icon › **Quit**, or Ctrl+Q.
 - Notifications, unread count on the taskbar, tray icon, spell check (English + Hebrew),
   voice notes, attachments and downloads work as in WhatsApp Web.
 - **Windows notifications, filtered** (Personal Settings, on this PC only, on top of WhatsApp's own
@@ -141,6 +143,7 @@ other people — use `npm run release:public` for theirs.
 | Alt+A, Enter or the send button | Carry out the `{instructions}` in your message |
 | Alt+Shift+T | Translate (or hide) the messages on screen, even while typing |
 | Ctrl+, | Personal Settings |
+| Ctrl+Q | Quit WhatsApp AI (closing the window keeps it in the tray) |
 | F5 | Reload WhatsApp |
 
 ## Development
