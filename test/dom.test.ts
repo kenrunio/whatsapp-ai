@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -240,5 +240,25 @@ describe("what an AI conversation reads", () => {
     onTestFinished(() => void (Element.prototype.getClientRects = rects));
     document.querySelector('[data-id$="_A1"] .selectable-text')!.insertAdjacentHTML("beforeend", "<ul><li>one</li><li>two</li></ul>");
     expect(focusElsewhere()).toBe(false);
+  });
+});
+
+describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .message-in/out)", () => {
+  const row = (id: string, inner: string) =>
+    `<div data-id="${id}"><div><div class="copyable-text" data-pre-plain-text="[10:01, 27/11/2026] X: "><span class="selectable-text"><span>hi</span></span></div>${inner}</div></div>`;
+  const page = (rows: string) => `<div id="main"><header><span dir="auto" title="SolarEdge">SolarEdge</span></header><div role="application">${rows}</div><footer><div contenteditable="true"><p><br></p></div></footer></div>`;
+
+  it("mine: a delivery tick (sent, delivered, read, pending) or the outgoing bubble's tail", () => {
+    document.body.innerHTML = page(
+      row("3EB0AA11", '<svg><title>wds-ic-read</title></svg>') +
+        row("3EB0AA12", '<span data-icon="msg-dblcheck"></span>') +
+        row("3EB0AA13", '<svg><title>wds-ic-msg-time</title></svg>') +
+        row("3EB0AA14", '<span data-icon="tail-out"><svg><title>tail-out</title></svg></span>') +
+        row("3EB0AA15", '<svg><title>tail-in</title></svg>') +
+        row("3EB0AA16", '<svg><title>wds-ic-call-video-received-filled</title></svg>') +
+        row("3EB0AA17", ""),
+    );
+    expect(rowInfos().map((r) => r.me)).toEqual([true, true, true, true, false, false, false]);
+    expect(messages().map((m) => m.me)).toEqual([true, true, true, true, false, false, false]);
   });
 });

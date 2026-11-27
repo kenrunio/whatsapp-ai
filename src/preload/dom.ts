@@ -117,13 +117,35 @@ function ownText(block: HTMLElement, sel: string): HTMLElement | null {
   }) ?? null;
 }
 
+/**
+ * Only the user's own messages carry a delivery tick or clock (an svg titled "wds-ic-read",
+ * "wds-ic-msg-time"…, or data-icon "msg-dblcheck"…) and, on the first of a run, the outgoing
+ * bubble's tail ("tail-out"). Older WhatsApp said so in the row's id (true_…) and class
+ * (.message-out).
+ */
+const OUT_ICON = /(^|[-_])(read|delivered|sent|pending|msg-time|msg-check|msg-dblcheck|tail-out)$/i;
+
+function isMine(row: HTMLElement): boolean {
+  if ((row.dataset.id ?? "").startsWith("true_") || row.querySelector(".message-out")) return true;
+  if ((row.dataset.id ?? "").startsWith("false_") || row.querySelector(".message-in")) return false;
+  const names = [...row.querySelectorAll("svg title")].map((t) => t.textContent ?? "").concat([...row.querySelectorAll("[data-icon]")].map((e) => e.getAttribute("data-icon") ?? ""));
+  if (names.some((n) => OUT_ICON.test(n.trim()))) return true;
+  // no tick (a message from them, or one WhatsApp drew without): the user's own sit on the far side
+  const main = mainPanel();
+  const bubble = row.querySelector("[data-pre-plain-text], .selectable-text")?.getBoundingClientRect();
+  const m = main?.getBoundingClientRect();
+  if (!bubble?.width || !m?.width) return false;
+  const right = bubble.left + bubble.width / 2 > m.left + m.width / 2;
+  return getComputedStyle(main!).direction === "rtl" ? !right : right;
+}
+
 export function messageOf(row: HTMLElement, blockSel = SEL.block[0], textSel = SEL.text[0]): MessageEl | null {
   const block = row.querySelector<HTMLElement>(blockSel);
   if (!block) return null;
   const textEl = ownText(block, textSel);
   if (!textEl) return null;
   const id = row.dataset.id ?? "";
-  const me = id.startsWith("true_") || !!row.querySelector(".message-out");
+  const me = isMine(row);
   const { time, from } = parsePrePlain(block.dataset.prePlainText ?? "");
   return { row, id, me, textEl, block, text: textOf(textEl).trim(), from, time };
 }
@@ -306,7 +328,6 @@ export function chatContext(max = 40): ChatContext {
 
 // ---- AI conversation ------------------------------------------------------------------------------
 
-const isMine = (row: HTMLElement) => (row.dataset.id ?? "").startsWith("true_") || !!row.querySelector(".message-out");
 
 /** The open chat's message rows (text or not), oldest first: each one's id, and whether it is the user's. */
 export const rowInfos = () => rows().map((r) => ({ id: r.dataset.id ?? "", me: isMine(r) }));

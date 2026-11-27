@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- A stand-in for WhatsApp Web with the same structure the preload reads (see src/preload/dom.ts):
-     #main, header title, message rows with data-id / .message-in / .message-out / .copyable-text,
+     #main, header title, message rows with data-id / .copyable-text — like WhatsApp in 2026, the ids
+     don't say whose a message is (no true_ / false_) and there is no .message-in / .message-out: the
+     user's own messages carry a delivery tick (svg titled wds-ic-read) and sit on the right —
      and a contenteditable message box that, like WhatsApp's Lexical editor, takes pasted text and
      files itself and sends on Enter or its send button. Like Lexical, it pastes over the selection it last heard of from
      "selectionchange", which comes a moment after the selection changes. -->
@@ -18,9 +20,9 @@
       header .icons { display: flex; align-items: center; gap: 10px; }
       header .icons button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: #111b21; font-size: 18px; }
       [role="application"] { flex: 1; overflow: auto; padding: 16px 60px; }
-      .message-in, .message-out { position: relative; max-width: 65%; margin: 6px 0; padding: 6px 9px 8px; border-radius: 8px; box-shadow: 0 1px 0.5px rgba(0,0,0,.13); }
-      .message-in { background: #fff; }
-      .message-out { background: #d9fdd3; margin-left: auto; }
+      .bubble-in, .bubble-out { position: relative; max-width: 65%; margin: 6px 0; padding: 6px 9px 8px; border-radius: 8px; box-shadow: 0 1px 0.5px rgba(0,0,0,.13); }
+      .bubble-in { background: #fff; }
+      .bubble-out { background: #d9fdd3; margin-left: auto; }
       .meta { position: absolute; right: 8px; bottom: 4px; font-size: 11px; color: #667781; }
       .copyable-text { padding-right: 50px; }
       footer { background: #f0f2f5; padding: 8px 16px; display: flex; gap: 8px; align-items: center; }
@@ -72,8 +74,9 @@
       const stamp = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
       function add(me, from, time, text, date = new Date(), atTop = false) {
         const row = document.createElement("div");
-        row.dataset.id = `${me}_972501234567@c.us_${++n}`;
-        row.innerHTML = `<div class="${me ? "message-out" : "message-in"}"><div class="copyable-text"><div><span class="selectable-text copyable-text"><span></span></span></div></div><div class="meta">${time}</div></div>`;
+        row.dataset.id = `3EB0${String(++n).padStart(16, "0")}`;
+        const tick = me ? '<svg viewBox="0 0 16 11" width="16" height="11"><title>wds-ic-read</title><path d="M1 6l3 3 7-8"/></svg>' : "";
+        row.innerHTML = `<div class="${me ? "bubble-out" : "bubble-in"}"><div class="copyable-text"><div><span class="selectable-text copyable-text"><span></span></span></div></div><div class="meta">${time}${tick}</div></div>`;
         row.querySelector(".copyable-text").dataset.prePlainText = `[${time}, ${stamp(date)}] ${from}: `;
         row.querySelector("span span").textContent = text;
         if (atTop) list.prepend(row);

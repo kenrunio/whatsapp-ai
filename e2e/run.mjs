@@ -109,7 +109,7 @@ try {
   check((await boxText()) === "[EN] מחר בעשר בבוקר", "Hebrew typed in the box translates into English");
 
   // {instructions}: Enter runs the AI instead of sending; a picture gets attached
-  const sentBefore = await page.locator(".message-out").count();
+  const sentBefore = await page.locator(".bubble-out").count();
   await clear();
   check((await page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim())) === "", "the box is empty again");
   await page.keyboard.type("Sure {thank him} {send the acme logo picture}");
@@ -117,7 +117,7 @@ try {
   check(await page.locator('#waai-bar [data-act="ai"].waai-hot').isVisible(), "the {AI} button lights up while there are instructions");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#main footer p")?.textContent === "Sure THANK HIM", null, { timeout: 15000 });
-  check((await page.locator(".message-out").count()) === sentBefore, "Enter with {instructions} didn't send the message");
+  check((await page.locator(".bubble-out").count()) === sentBefore, "Enter with {instructions} didn't send the message");
   check((await boxText()) === "Sure THANK HIM", "the instructions were carried out in place");
   await page.locator("#media-preview").waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
   const preview = await page.locator("#media-preview").textContent();
@@ -126,8 +126,8 @@ try {
   await page.evaluate(() => (document.getElementById("media-preview").style.display = "none"));
   await box.click();
   await page.keyboard.press("Enter");
-  await page.waitForFunction((n) => document.querySelectorAll(".message-out").length === n + 1, sentBefore);
-  check((await page.locator(".message-out").last().textContent()).includes("Sure THANK HIM"), "the second Enter sends it");
+  await page.waitForFunction((n) => document.querySelectorAll(".bubble-out").length === n + 1, sentBefore);
+  check((await page.locator(".bubble-out").last().textContent()).includes("Sure THANK HIM"), "the second Enter sends it");
 
   // WhatsApp's send button: while the box holds { }, our {AI} button lies over it — steady while
   // WhatsApp redraws its button on every key — and {instructions} are carried out instead of sent
@@ -138,7 +138,7 @@ try {
       const r = document.querySelector('#main footer [aria-label="Send"]').getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(".waai-send-ai")?.textContent ?? "the arrow";
     });
-  const sentBySend = await page.locator(".message-out").count();
+  const sentBySend = await page.locator(".bubble-out").count();
   await box.click();
   await page.keyboard.type("Ok {thank him}");
   await aiSend.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
@@ -170,19 +170,19 @@ try {
   await page.waitForFunction(() => document.querySelector("#main footer p")?.textContent === "Ok THANK HIM :)", null, { timeout: 15000 });
   const whileWorking = await page.evaluate(() => window.__whileWorking);
   check(whileWorking.length > 0 && !whileWorking.includes(true), `{AI} disappears as soon as it is pressed, while the AI works (${whileWorking.length} frames)`);
-  check((await page.locator(".message-out").count()) === sentBySend, "pressing it carries out the {instructions} instead of sending");
+  check((await page.locator(".bubble-out").count()) === sentBySend, "pressing it carries out the {instructions} instead of sending");
   await aiSend.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
   check((await onSend()) === "the arrow", "…after which it is WhatsApp's send arrow again");
   await send.click();
-  await page.waitForFunction((n) => document.querySelectorAll(".message-out").length === n + 1, sentBySend);
-  check((await page.locator(".message-out").last().textContent()).includes("Ok THANK HIM :)"), "…and the next press of the send button sends the result");
+  await page.waitForFunction((n) => document.querySelectorAll(".bubble-out").length === n + 1, sentBySend);
+  check((await page.locator(".bubble-out").last().textContent()).includes("Ok THANK HIM :)"), "…and the next press of the send button sends the result");
   // the send button pressed from the keyboard
   await box.click();
   await page.keyboard.type("Hi {thank him}");
   await send.focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#main footer p")?.textContent === "Hi THANK HIM", null, { timeout: 15000 });
-  check((await page.locator(".message-out").count()) === sentBySend + 1, "Enter on the focused send button carries out the {instructions} too");
+  check((await page.locator(".bubble-out").count()) === sentBySend + 1, "Enter on the focused send button carries out the {instructions} too");
   await clear();
   // braces that aren't an instruction are never sent either
   for (const [text, how] of [["see {} here", "Enter"], ["a { b", "the {AI} button"], ["c } d", "WhatsApp's own send button, reached anyway"]]) {
@@ -193,7 +193,7 @@ try {
     else await send.dispatchEvent("click");
     await page.waitForTimeout(300);
     check(
-      (await page.locator(".message-out").count()) === sentBySend + 1 && (await boxText()) === text && (await page.locator(".waai-status").textContent()).startsWith("Not sent"),
+      (await page.locator(".bubble-out").count()) === sentBySend + 1 && (await boxText()) === text && (await page.locator(".waai-status").textContent()).startsWith("Not sent"),
       `"${text}" isn't sent by ${how} (and it says why)`,
     );
     await clear();
@@ -230,7 +230,7 @@ try {
 
   // WhatsApp changed its page and the message box isn't found: Enter still never sends raw {instructions}
   const anyBox = page.locator('footer [contenteditable="true"]');
-  const sentNow = await page.locator(".message-out").count();
+  const sentNow = await page.locator(".bubble-out").count();
   await page.evaluate(() => document.getElementById("app").append(window.__footer));
   await anyBox.click();
   await page.keyboard.press("Control+KeyA");
@@ -238,7 +238,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
   check(
-    (await page.locator(".message-out").count()) === sentNow && (await page.locator(".waai-status").textContent()).startsWith("Not sent"),
+    (await page.locator(".bubble-out").count()) === sentNow && (await page.locator(".waai-status").textContent()).startsWith("Not sent"),
     "with the message box not found, Enter with {instructions} still doesn't send (and says why)",
   );
   await page.keyboard.press("Control+KeyA");
@@ -369,11 +369,11 @@ try {
   // ---- AI conversation (the e2e run's waits are a tenth as long) ----
   const conv = page.locator('#waai-bar [data-act="converse"]');
   const inConv = (sel) => page.locator(`.waai-conv ${sel}`);
-  const outCount = () => page.locator(".message-out").count();
-  const lastOutText = () => page.locator(".message-out .selectable-text").last().textContent();
+  const outCount = () => page.locator(".bubble-out").count();
+  const lastOutText = () => page.locator(".bubble-out .selectable-text").last().textContent();
   const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
   const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
-  const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".message-out").length > k, n, { timeout });
+  const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".bubble-out").length > k, n, { timeout });
   const fillForm = async (max, wait) => {
     await inConv("textarea").fill("My panels stopped producing on Monday.");
     await inConv('[name="target"]').fill("A technician visit is booked.");
