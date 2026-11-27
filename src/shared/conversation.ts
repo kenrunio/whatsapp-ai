@@ -39,3 +39,51 @@ export interface ConvDecision {
   /** why (done: what was agreed; handoff: what the user needs to answer) */
   reason: string;
 }
+
+// ---- the loop's rules (pure: `rand` is Math.random in the app, fixed in tests) ----------------------
+
+/** They may still be writing: answer only after this long without a new message. */
+export const QUIET_MS = 4000;
+
+/** How long to wait before a reply is sent: the wait time ±25%. */
+export const replyDelay = (waitSec: number, rand: () => number) => waitSec * 1000 * (0.75 + rand() * 0.5);
+
+/**
+ * When to start typing and for how long, so the typing ends as the wait does: 0.15–0.25 s a
+ * character, at least 2 s, at most 80% of the wait.
+ */
+export function typingPlan(chars: number, delayMs: number, rand: () => number): { startMs: number; durationMs: number } {
+  const durationMs = Math.round(Math.min(Math.max(chars * (150 + rand() * 100), 2000), 0.8 * delayMs));
+  return { startMs: Math.round(delayMs - durationMs), durationMs };
+}
+
+/** The text in pieces of 1–3 characters as a person sees them (an emoji, a Hebrew letter with its marks). */
+export function chunks(text: string, rand: () => number): string[] {
+  const g = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((s) => s.segment);
+  const out: string[] = [];
+  for (let i = 0; i < g.length; ) {
+    const n = 1 + Math.floor(rand() * 3);
+    out.push(g.slice(i, i + n).join(""));
+    i += n;
+  }
+  return out;
+}
+
+/** A message row: WhatsApp's id, and whether it is the user's. */
+export interface RowInfo {
+  id: string;
+  me: boolean;
+}
+
+/** Their newest message is unanswered, and nothing new has come for QUIET_MS. */
+export const theirTurn = (newest: RowInfo | null, answered: string, quietForMs: number) =>
+  !!newest && !newest.me && newest.id !== answered && quietForMs >= QUIET_MS;
+
+/** A message of the user's that the AI didn't send (from his phone, or typed here): he took over. */
+export const tookOver = (newest: RowInfo | null, sentIds: string[], startedWithId: string) =>
+  !!newest && newest.me && newest.id !== startedWithId && !sentIds.includes(newest.id);
+
+/** The message box still holds just what the AI typed, as WhatsApp showed it after the last piece. */
+export const stillOurs = (boxText: string, lastSeen: string) => flat(boxText) === flat(lastSeen);
+
+const flat = (s: string) => s.replace(/\s+/g, " ").trim();
