@@ -136,6 +136,7 @@ function pageStatus(): PageStatus {
     theirLanguage: s.ai.theirLanguage,
     google: google.isSignedIn(),
     notifications: s.notifications,
+    typingTest: process.env.WA_AI_TYPING_TEST === "1",
   };
 }
 

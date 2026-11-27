@@ -351,6 +351,24 @@ export async function setComposerText(el: HTMLElement, text: string): Promise<bo
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/**
+ * Type `chunk` at the end of the message box, as a person typing would (an AI conversation types
+ * its reply a few characters at a time). Nothing is typed — anywhere — unless the box has the
+ * focus and the cursor is inside it.
+ */
+export function insertAtEnd(el: HTMLElement, chunk: string): boolean {
+  el.focus();
+  const sel = getSelection();
+  if (!sel || (document.activeElement !== el && !el.contains(document.activeElement))) return false;
+  const range = document.createRange();
+  range.selectNodeContents(el.querySelector("p:last-of-type") ?? el);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  if (!sel.anchorNode || !el.contains(sel.anchorNode)) return false;
+  return document.execCommand("insertText", false, chunk);
+}
+
 /** Where a message is written: the message box, or a picture's caption — not the chat list's search (in #side). */
 export const isMessageField = (f: Element) => !f.closest("#side");
 

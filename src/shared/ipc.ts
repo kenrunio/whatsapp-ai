@@ -25,6 +25,8 @@ export interface PageStatus {
   theirLanguage: string;
   google: boolean;
   notifications: NotifySettings;
+  /** TEMPORARY (AI conversation, task 1): Alt+Shift+Y types a test sentence slowly, never sends */
+  typingTest?: boolean;
 }
 
 export interface Attachment {

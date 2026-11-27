@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isGroupChat, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, insertAtEnd, isGroupChat, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -172,5 +172,30 @@ describe("reading WhatsApp's page", () => {
     expect(olderMessagesNotice()?.fetch).toBe(false); // the end of what this computer has
     document.querySelector("span")!.remove();
     expect(olderMessagesNotice()).toBeNull();
+  });
+});
+
+describe("typing into the message box", () => {
+  // jsdom has no editing commands: insertText puts the text at the selection, as the browser does
+  const stubInsertText = () =>
+    (document.execCommand = ((cmd: string, _ui?: boolean, text?: string) => {
+      if (cmd !== "insertText") return false;
+      getSelection()!.getRangeAt(0).insertNode(document.createTextNode(text ?? ""));
+      return true;
+    }) as typeof document.execCommand);
+
+  it("types at the end of the message box, and nowhere else", () => {
+    document.body.innerHTML = `<div id="main"><header></header><footer><div contenteditable="true"><p>Hi</p></div></footer></div><div id="side"><input id="q"></div>`;
+    stubInsertText();
+    const box = composer()!;
+    expect(insertAtEnd(box, " there")).toBe(true);
+    expect(composerText(box)).toBe("Hi there");
+    // something takes the focus away from the box: nothing is typed, anywhere
+    const q = document.getElementById("q") as HTMLInputElement;
+    box.addEventListener("focus", () => q.focus());
+    q.focus();
+    expect(insertAtEnd(box, "!")).toBe(false);
+    expect(composerText(box)).toBe("Hi there");
+    expect(q.value).toBe("");
   });
 });
