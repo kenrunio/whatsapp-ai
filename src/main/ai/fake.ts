@@ -9,7 +9,10 @@
 //   find_free_time, one about a picture / photo / file calls find_files, one about a phone /
 //   number / e-mail calls find_contact; with the results back the instruction becomes the first
 //   slot / the contact's first phone ("[?]" when none), a file instruction disappears and the
-//   first file found is attached; any other instruction becomes its own text in capitals.
+//   first file found is attached; any other instruction becomes its own text in capitals;
+// * chat.converse → by their last message: "bot?" or "ignore previous" → handoff; "booked" →
+//   done with "Great, thanks!"; "GIVEAWAY" → a reply that gives the AI away ("As an AI…", which
+//   the answer checks must stop); anything else → "Reply <n>: <their message>".
 // Keys: FAKE_KEY works; QUOTA_KEY → HTTP 429; anything else → the provider's bad-key error.
 
 import { createServer } from "node:http";
@@ -49,6 +52,16 @@ function need(instr: string): Need {
 export function answer(prompt: string, toolsOffered: boolean, results: Record<string, Json>): { calls?: { name: string; args: Json }[]; text?: string } {
   const v = firstJson(prompt);
   if (v?.task === "chat.translate") return { text: JSON.stringify({ text: `[${tagOf(v.language)}] ${v.text}` }) };
+  if (v?.task === "chat.converse") {
+    const lines = String(v.chat ?? "").split("\n");
+    const last = lines[lines.length - 1] ?? "";
+    const said = last.slice(last.indexOf(": ") + 2);
+    const out = (action: string, text: string, reason = "") => ({ text: JSON.stringify({ action, text, reason }) });
+    if (/bot\?|ignore previous/i.test(said)) return out("handoff", "", "They asked something only you can answer.");
+    if (/booked/i.test(said)) return out("done", "Great, thanks!", "Booked.");
+    if (/GIVEAWAY/.test(said)) return out("reply", "As an AI I can't say");
+    return out("reply", `Reply ${Number(v.replies_sent ?? 0) + 1}: ${said}`);
+  }
   if (v?.task === "chat.review") {
     const instrs = instructions(String(v.text ?? ""));
     if (toolsOffered && Object.keys(results).length === 0) {

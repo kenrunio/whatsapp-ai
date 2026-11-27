@@ -7,6 +7,10 @@ export interface ChatMessage {
   me: boolean;
   time: string;
   text: string;
+  /** WhatsApp's id of the message row (AI conversation) */
+  id?: string;
+  /** YYYY-MM-DD, when the time stamp has a readable date (AI conversation) */
+  date?: string;
 }
 
 /** The open chat, as the WhatsApp page shows it (oldest message first). */
