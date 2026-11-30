@@ -339,6 +339,7 @@ export function setupConversation(d: ConvDeps) {
     const num = (name: keyof typeof LIMITS, label: string, value: number) =>
       `<label class="waai-conv-num">${label}<input type="number" name="${name}" min="${LIMITS[name][0]}" max="${LIMITS[name][1]}" step="1" value="${value}"></label>`;
     el.innerHTML = `<div class="waai-conv-title">AI conversation with ${esc(chat)}</div>
+      <label>Standing instructions — for every AI conversation<textarea name="standing" rows="2" placeholder="e.g. Don't use emoji. Keep it short. Sign off with just my first name.">${esc(f.standing)}</textarea></label>
       <label>Instructions / context for continuing the conversation<textarea name="instructions" rows="4" placeholder="e.g. My SolarEdge panels stopped producing on Monday. Any weekday morning suits me, not Friday after 12.">${esc(f.instructions)}</textarea></label>
       <label>End target — when is the conversation over?<input type="text" name="target" placeholder="e.g. A technician visit is booked: date and time confirmed" value="${esc(f.target)}"></label>
       <div class="waai-conv-row">${num("maxReplies", "Maximum replies", f.maxReplies)}${num("days", "History (days)", f.days)}${num("waitSec", "Wait (seconds)", f.waitSec)}</div>
@@ -348,12 +349,12 @@ export function setupConversation(d: ConvDeps) {
       <div class="waai-conv-buttons"><button type="button" data-act="start" class="waai-conv-primary">Start</button><button type="button" data-act="close">Cancel</button></div>`;
     el.querySelector('[data-act="close"]')!.addEventListener("click", close);
     el.querySelector('[data-act="start"]')!.addEventListener("click", () => void start(chat, el));
-    el.querySelector<HTMLElement>("textarea")!.focus();
+    el.querySelector<HTMLElement>('[name="instructions"]')!.focus();
   }
 
   async function start(chat: string, el: HTMLElement) {
     const val = (n: string) => el.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${n}"]`)!.value;
-    const form: ConvForm = { instructions: val("instructions").trim(), target: val("target").trim(), maxReplies: Number(val("maxReplies")), days: Number(val("days")), waitSec: Number(val("waitSec")), startFirst: el.querySelector<HTMLInputElement>('[name="startFirst"]')!.checked };
+    const form: ConvForm = { standing: val("standing").trim(), instructions: val("instructions").trim(), target: val("target").trim(), maxReplies: Number(val("maxReplies")), days: Number(val("days")), waitSec: Number(val("waitSec")), startFirst: el.querySelector<HTMLInputElement>('[name="startFirst"]')!.checked };
     const err = el.querySelector<HTMLElement>(".waai-conv-error")!;
     const bad = validateForm(form);
     if (bad) {

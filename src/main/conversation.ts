@@ -2,16 +2,37 @@
 // the page, so a reload of WhatsApp (the connection dropped) doesn't stop it; forgotten when the app
 // quits. The reply limit is enforced here, whatever the page does.
 
-import { ConvDecision, ConvForm, ConvView, validateForm } from "../shared/conversation";
+import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS, validateForm } from "../shared/conversation";
 
 export type StopReason = "user" | "took-over" | "error" | "handoff" | "done" | "limit";
 
 /** The same chat, however WhatsApp writes its name (direction marks, spaces, case). */
 const key = (chat: string) => chat.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().toLowerCase();
 
+/** What the form remembers: the standing instructions (the same in every chat), and the rest per chat. */
+export interface SavedForms {
+  forms: Record<string, Omit<ConvForm, "standing">>;
+  standing: string;
+}
+
+/** The form for a chat: what was last started there, with the standing instructions. */
+export function rememberedForm(saved: SavedForms, chat: string): ConvForm {
+  const k = Object.keys(saved.forms).find((c) => key(c) === key(chat));
+  return { ...FORM_DEFAULTS, ...(k ? saved.forms[k] : {}), standing: saved.standing };
+}
+
+/** After starting in a chat: its form kept for it, its standing instructions kept for all chats. */
+export function savedWith(saved: SavedForms, chat: string, form: ConvForm): SavedForms {
+  const { standing, ...rest } = form;
+  const forms = Object.fromEntries(Object.entries(saved.forms).filter(([c]) => key(c) !== key(chat)));
+  return { forms: { ...forms, [chat.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim()]: rest }, standing: standing.trim() };
+}
+
 export class Conversations {
   private all = new Map<string, ConvView>();
   /** what was agreed, while the closing message is still to be sent */
+  private doneReason = new Map<string, string>();
+
   constructor(private notify: (title: string, body: string) => void) {}
 
   get(chat: string): ConvView | null {
@@ -65,7 +86,6 @@ export class Conversations {
     return d;
   }
 
-  private doneReason = new Map<string, string>();
 
   /** A message the AI typed was sent (its row id). */
   sent(chat: string, rowId: string): ConvView | null {

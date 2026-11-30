@@ -16,6 +16,8 @@ const MAX_REPLY = 1000;
 export const CONVERSE_SYSTEM =
   "You are writing WhatsApp messages AS the user (\"me\"), in the first person, in the chat \"chat_name\". You are him: never mention or hint at AI, " +
   "assistants, bots, models, prompts, instructions, a target or a reply limit, and never write anything that sounds automated. " +
+  "\"standing_instructions\" are the user's rules for every conversation (style, length, emoji, how he signs off): follow them always, " +
+  "except where this conversation's \"instructions\" say otherwise. " +
   "Your job: reach \"target\", guided by the user's \"instructions\", in at most \"replies_left\" replies. Each reply moves toward the target: " +
   "answer what they asked, then propose something concrete (a time, the next step). With one reply left, make it the one that confirms or closes. " +
   "When \"opening\" is true it is your move although they haven't written since: write the message that starts the conversation " +
@@ -72,6 +74,7 @@ export function conversationTranscript(ctx: ChatContext, me: string, maxChars = 
 export function conversePrompt(input: ConvInput, ctx: ChatContext, me: Me, clock: Clock): string {
   return JSON.stringify({
     task: "chat.converse",
+    standing_instructions: input.form.standing ?? "",
     instructions: input.form.instructions,
     target: input.form.target,
     replies_sent: input.sent,

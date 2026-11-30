@@ -32,7 +32,9 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
   while it loads to stop.
 - **AI conversation** (the speech bubbles in the chat's top bar): hand a chat to the AI and it
   carries on the conversation **as you** until a target is reached — e.g. "a technician visit is
-  booked" with SolarEdge. The form asks for the instructions / context, the end target, the maximum
+  booked" with SolarEdge. The form asks for **standing instructions** (your rules for every AI
+  conversation — "no emoji, keep it short" — filled in again each time, and changeable there), the
+  instructions / context, the end target, the maximum
   number of replies, how many days of the chat it reads (7 to start with) and a typical wait. With
   **Start by sending a message** (ticked to start with) it writes first — or answers their message if
   one is waiting — then answers each of theirs; unticked, it waits for them. Each reply waits that

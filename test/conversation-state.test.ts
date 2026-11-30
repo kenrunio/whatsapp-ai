@@ -2,7 +2,7 @@
 // ends, and what the user is told.
 import { describe, expect, it } from "vitest";
 
-import { Conversations } from "../src/main/conversation";
+import { Conversations, rememberedForm, savedWith } from "../src/main/conversation";
 import { FORM_DEFAULTS } from "../src/shared/conversation";
 
 const form = { ...FORM_DEFAULTS, instructions: "Panels stopped.", target: "A visit is booked.", maxReplies: 10 };
@@ -93,5 +93,25 @@ describe("conversation state", () => {
     const { c } = setup();
     c.start("Solar Edge", form, "", false);
     expect(c.get("‎Solar Edge ")?.chat).toBe("Solar Edge");
+  });
+});
+
+describe("what the form remembers", () => {
+  const empty = { forms: {}, standing: "" };
+  it("standing instructions are the same in every chat; the rest is per chat", () => {
+    const saved = savedWith(empty, "SolarEdge", { ...form, standing: "No emoji." });
+    expect(rememberedForm(saved, "SolarEdge")).toMatchObject({ standing: "No emoji.", instructions: form.instructions, target: form.target });
+    expect(rememberedForm(saved, "Yakira Green")).toEqual({ ...FORM_DEFAULTS, standing: "No emoji." });
+  });
+  it("changing them in one chat changes them for all", () => {
+    let saved = savedWith(empty, "SolarEdge", { ...form, standing: "No emoji." });
+    saved = savedWith(saved, "Yakira Green", { ...form, instructions: "Pick-up time", standing: "Keep it short." });
+    expect(rememberedForm(saved, "SolarEdge").standing).toBe("Keep it short.");
+    expect(rememberedForm(saved, "SolarEdge").instructions).toBe(form.instructions);
+  });
+  it("finds the chat however WhatsApp writes its name", () => {
+    const saved = savedWith(empty, "Solar Edge", form);
+    expect(rememberedForm(saved, "\u200esolar edge ").instructions).toBe(form.instructions);
+    expect(Object.keys(savedWith(saved, "\u200eSolar Edge", form).forms)).toHaveLength(1);
   });
 });

@@ -2,6 +2,8 @@
 // decision, and (pure, so unit-tested) the timing and turn-taking rules of the loop.
 
 export interface ConvForm {
+  /** the user's rules for every AI conversation ("no emoji, keep it short"); optional */
+  standing: string;
   /** instructions / context for continuing the conversation */
   instructions: string;
   /** when the conversation is over */
@@ -15,7 +17,7 @@ export interface ConvForm {
   startFirst: boolean;
 }
 
-export const FORM_DEFAULTS: ConvForm = { instructions: "", target: "", maxReplies: 10, days: 7, waitSec: 30, startFirst: true };
+export const FORM_DEFAULTS: ConvForm = { standing: "", instructions: "", target: "", maxReplies: 10, days: 7, waitSec: 30, startFirst: true };
 
 export const LIMITS = { maxReplies: [1, 50], days: [1, 90], waitSec: [5, 3600] } as const;
 

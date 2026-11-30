@@ -25,6 +25,11 @@ Enter") — for this one feature, in the one chat it was started in, while that 
   3. **Maximum number of replies** — the AI sends at most this many messages.
   4. **Context history in days** — how far back the chat is sent to the AI. Default **7**.
   5. **Typical response wait in seconds.**
+- **Standing instructions** (added 2026-11-30): a box above the instructions for the user's rules
+  for every AI conversation ("don't use emoji, keep it short"). The same in every chat (kept in
+  Settings once, filled in each time, changeable in any chat's form); optional. The prompt gets them
+  as `standing_instructions`, followed always except where that conversation's instructions say
+  otherwise.
 - **Timing:** before each reply the AI waits the wait time **±25%** (random each time). Over that
   wait the reply is **typed slowly into the message box**, as if a person were typing, then sent.
 - **Goal:** reach the end target using the instructions and the chat, within the maximum replies.

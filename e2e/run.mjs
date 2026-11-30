@@ -374,16 +374,17 @@ try {
   const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
   const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
   const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".bubble-out").length > k, n, { timeout });
-  const fillForm = async (max, wait, first = false) => {
-    await inConv("textarea").fill("My panels stopped producing on Monday.");
+  const fillForm = async (max, wait, first = false, standing) => {
+    if (standing !== undefined) await inConv('[name="standing"]').fill(standing);
+    await inConv('[name="instructions"]').fill("My panels stopped producing on Monday.");
     await inConv('[name="target"]').fill("A technician visit is booked.");
     await inConv('[name="maxReplies"]').fill(String(max));
     await inConv('[name="waitSec"]').fill(String(wait));
     await inConv('[name="startFirst"]').setChecked(first);
   };
-  const startConv = async (max = 5, wait = 5, first = false) => {
+  const startConv = async (max = 5, wait = 5, first = false, standing) => {
     await conv.click();
-    await fillForm(max, wait, first);
+    await fillForm(max, wait, first, standing);
     await inConv('[data-act="start"]').click();
     await statusIs(/AI conversation started/);
   };
@@ -404,7 +405,7 @@ try {
   await inConv('[data-act="close"]').click();
 
   await page.evaluate(() => window.__fromPhone("Any news?"));
-  await startConv(3);
+  await startConv(3, 5, false, "No emoji. Keep it short.");
   check(await hot(), "started: the button lights up");
   let n = await outCount();
   await page.evaluate(() => {
@@ -485,6 +486,16 @@ try {
   await sentMore(n);
   check((await lastOutText()) === "Reply 1: hello?", `…and answers once that chat is open again (${await lastOutText()})`);
   await stopConv();
+
+  // standing instructions: kept for every chat; this chat's instructions kept only for it
+  await conv.click();
+  check((await inConv('[name="standing"]').inputValue()) === "No emoji. Keep it short." && (await inConv('[name="instructions"]').inputValue()) !== "", "the form remembers the standing instructions and this chat's instructions");
+  await inConv('[data-act="close"]').click();
+  await rename("Yael");
+  await conv.click();
+  check((await inConv('[name="standing"]').inputValue()) === "No emoji. Keep it short." && (await inConv('[name="instructions"]').inputValue()) === "", "…in another chat: the same standing instructions, empty instructions");
+  await inConv('[data-act="close"]').click();
+  await rename("Dan Amir");
 
   // it writes first: no message from them needed
   await page.evaluate(() => window.__fromPhone("ok"));

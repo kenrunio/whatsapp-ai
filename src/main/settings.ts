@@ -54,7 +54,9 @@ export interface Settings {
   };
   /** AI conversation: the form last started in each chat (to fill the form in again) */
   conversations: {
-    forms: Record<string, ConvForm>;
+    forms: Record<string, Omit<ConvForm, "standing">>;
+    /** the standing instructions, the same for every chat */
+    standing: string;
   };
 }
 
@@ -68,7 +70,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     app: { closeToTray: true, startAtLogin: false },
     notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
     google: { email: "" },
-    conversations: { forms: {} },
+    conversations: { forms: {}, standing: "" },
   };
 }
 

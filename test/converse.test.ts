@@ -14,7 +14,7 @@ beforeAll(async () => {
 const cfg = (): AiConfig => ({ provider: "gemini", model: "gemini-2.5-flash", base, key: FAKE_KEY, demo: true });
 const me = { name: "Kenny", gender: "male" as const };
 const clock = { today: "Friday 27 November 2026", todayDate: "2026-11-27", timeNow: "10:00", timeZone: "Asia/Jerusalem" };
-const form = { ...FORM_DEFAULTS, instructions: "Panels stopped producing on Monday.", target: "A technician visit is booked." };
+const form = { ...FORM_DEFAULTS, standing: "No emoji. Keep it short.", instructions: "Panels stopped producing on Monday.", target: "A technician visit is booked." };
 const chat = (last: string): ChatContext => ({
   chat: "SolarEdge",
   isGroup: false,
@@ -28,6 +28,7 @@ describe("the form", () => {
   it("accepts the defaults once the instructions and target are filled", () => {
     expect(validateForm(form)).toBeNull();
     expect(FORM_DEFAULTS.startFirst).toBe(true);
+    expect(validateForm({ ...form, standing: "" })).toBeNull(); // standing instructions are optional
   });
   it("refuses an empty target, and values outside the limits", () => {
     expect(validateForm({ ...form, target: " " })).toMatch(/target/i);
@@ -90,6 +91,11 @@ describe("the chat as the AI reads it", () => {
   it("the prompt carries the target, the replies left and whether there is a calendar", () => {
     const p = JSON.parse(conversePrompt({ form, sent: 3, calendar: false }, chat("hi"), me, clock));
     expect(p).toMatchObject({ task: "chat.converse", target: form.target, instructions: form.instructions, replies_sent: 3, replies_left: 7, calendar: false, chat_name: "SolarEdge", opening: false });
+  });
+  it("carries the standing instructions apart from this conversation's", () => {
+    const p = JSON.parse(conversePrompt({ form, sent: 0, calendar: false }, chat("hi"), me, clock));
+    expect(p.standing_instructions).toBe("No emoji. Keep it short.");
+    expect(p.instructions).toBe(form.instructions);
   });
   it("says when it is the AI's move to write first (they haven't written)", () => {
     expect(JSON.parse(conversePrompt({ form, sent: 0, calendar: false, opening: true }, chat("hi"), me, clock)).opening).toBe(true);

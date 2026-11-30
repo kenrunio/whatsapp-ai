@@ -11,9 +11,9 @@ import { sameChat } from "../shared/notify";
 import { AiConfig, complete } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
 import { converse } from "./ai/converse";
-import { Conversations } from "./conversation";
+import { Conversations, rememberedForm, savedWith } from "./conversation";
 import { QUIT_ARG, wantsQuit } from "./quit";
-import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS } from "../shared/conversation";
+import { ConvDecision, ConvForm, ConvView } from "../shared/conversation";
 import { FAKE_KEY, startFake } from "./ai/fake";
 import { ModelList, fetchModels } from "./ai/models";
 import { AiError, PROVIDERS, Provider } from "./ai/provider";
@@ -216,17 +216,12 @@ function registerIpc() {
     n.on("click", showMain);
     n.show();
   });
-  const remembered = (chat: string): ConvForm => {
-    const forms = getSettings().conversations.forms;
-    const k = Object.keys(forms).find((c) => sameChat(c, chat));
-    return k ? { ...FORM_DEFAULTS, ...forms[k] } : { ...FORM_DEFAULTS };
-  };
+  const remembered = (chat: string): ConvForm => rememberedForm(getSettings().conversations, chat);
   handle(CH.convGet, fromWhatsApp, (chat: string) => ({ view: conversations.get(String(chat)), remembered: remembered(String(chat)), calendar: google.isSignedIn() }));
   handle(CH.convStart, fromWhatsApp, (chat: string, form: ConvForm, startedWithId: string): ConvView => {
     const name = String(chat).trim();
     const v = conversations.start(name, form, String(startedWithId ?? ""), google.isSignedIn());
-    const forms = Object.fromEntries(Object.entries(getSettings().conversations.forms).filter(([c]) => !sameChat(c, name)));
-    setSettings({ conversations: { forms: { ...forms, [name]: v.form } } });
+    setSettings({ conversations: savedWith(getSettings().conversations, name, v.form) });
     return v;
   });
   handle(CH.convStop, fromWhatsApp, (chat: string, why: "user" | "took-over" | "error", detail?: string) => {
