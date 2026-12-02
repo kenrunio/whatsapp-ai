@@ -89,6 +89,9 @@ try {
   // changed after translating: Back translates what is there now, instead of restoring
   await page.keyboard.press("Alt+KeyT");
   await page.waitForFunction(() => document.querySelector("#main footer p")?.textContent?.startsWith("[HE]"));
+  // …and the app is done with it (it checks the paste, and may paste again)
+  const idle = () => page.waitForFunction(() => !document.getElementById("waai-bar").classList.contains("waai-working"));
+  await idle();
   await box.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" 🙂");
@@ -98,6 +101,7 @@ try {
 
   // typed in their language: Translate goes into mine
   const clear = async () => {
+    await idle();
     await box.click();
     await page.keyboard.press("Control+KeyA");
     await page.keyboard.press("Backspace");
@@ -124,6 +128,7 @@ try {
   check(preview.includes("acme logo.png (image/png"), `the picture found on disk was attached (${preview})`);
   await page.screenshot({ path: path.join(out, "3-instructions.png") });
   await page.evaluate(() => (document.getElementById("media-preview").style.display = "none"));
+  await idle();
   await box.click();
   await page.keyboard.press("Enter");
   await page.waitForFunction((n) => document.querySelectorAll(".bubble-out").length === n + 1, sentBefore);
@@ -173,6 +178,7 @@ try {
   check((await page.locator(".bubble-out").count()) === sentBySend, "pressing it carries out the {instructions} instead of sending");
   await aiSend.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
   check((await onSend()) === "the arrow", "…after which it is WhatsApp's send arrow again");
+  await idle();
   await send.click();
   await page.waitForFunction((n) => document.querySelectorAll(".bubble-out").length === n + 1, sentBySend);
   check((await page.locator(".bubble-out").last().textContent()).includes("Ok THANK HIM :)"), "…and the next press of the send button sends the result");
@@ -336,6 +342,59 @@ try {
   };
   const DAY = 864e5;
   const atBottom = () => page.evaluate(() => (({ scrollTop, clientHeight, scrollHeight }) => scrollTop + clientHeight >= scrollHeight - 2)(document.getElementById("list")));
+  const conv = page.locator('#waai-bar [data-act="converse"]');
+  const inConv = (sel) => page.locator(`.waai-conv ${sel}`);
+  const outCount = () => page.locator(".bubble-out").count();
+  const lastOutText = () => page.locator(".bubble-out .selectable-text").last().textContent();
+  const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
+  const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
+  const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".bubble-out").length > k, n, { timeout });
+  const fillForm = async (max, wait, first = false, standing) => {
+    if (standing !== undefined) await inConv('[name="standing"]').fill(standing);
+    await inConv('[name="instructions"]').fill("My panels stopped producing on Monday.");
+    await inConv('[name="target"]').fill("A technician visit is booked.");
+    await inConv('[name="maxReplies"]').fill(String(max));
+    await inConv('[name="waitSec"]').fill(String(wait));
+    await inConv('[name="startFirst"]').setChecked(first);
+  };
+  const startConv = async (max = 5, wait = 5, first = false, standing) => {
+    await conv.click();
+    await fillForm(max, wait, first, standing);
+    await inConv('[data-act="start"]').click();
+    await statusIs(/AI conversation started/);
+  };
+  const stopConv = async () => {
+    await conv.click();
+    await inConv('[data-act="stop"]').click();
+    await statusIs(/AI conversation stopped\./);
+    await inConv('[data-act="close"]').click();
+  };
+
+  // an AI conversation started where older messages must be loaded first: WhatsApp drops the newest
+  // rows while the list is scrolled up and brings them back a moment after it is down again — my own
+  // message among them is not one I just sent (the e2e run's waits are a tenth as long)
+  await conv.click();
+  check(await inConv('[name="startFirst"]').isChecked(), "the form starts with 'Start by sending a message' ticked");
+  await inConv('[data-act="close"]').click();
+  // a chat longer than the screen (as a real one is), my message from the phone newest; its oldest
+  // message a day after the 12th, so its date can't be read month-first
+  await page.evaluate(() => {
+    const d = new Date();
+    if (d.getDate() <= 12) d.setDate(0);
+    window.__receive("Your ticket is open", d.getTime());
+    for (let i = 1; i <= 10; i++) window.__receive(`Update ${i} from the installer`);
+    window.__fromPhone("Any update on the panels?");
+  });
+  await conv.click();
+  await fillForm(3, 60);
+  await inConv('[name="days"]').fill("30");
+  await inConv('[data-act="start"]').click();
+  await statusIs(/AI conversation started/);
+  await page.waitForTimeout(1500);
+  const drops = await page.evaluate(() => window.__drops ?? 0);
+  check(drops > 0 && (await hot()), `starting after loading older messages isn't taken for me taking over (${drops} drops; ${await status()})`);
+  await stopConv();
+
   // while it loads: is the list hidden whenever it isn't at the bottom?
   const watch = () =>
     page.evaluate(() => {
@@ -367,36 +426,8 @@ try {
   await page.screenshot({ path: path.join(out, "7-history.png") });
 
   // ---- AI conversation (the e2e run's waits are a tenth as long) ----
-  const conv = page.locator('#waai-bar [data-act="converse"]');
-  const inConv = (sel) => page.locator(`.waai-conv ${sel}`);
-  const outCount = () => page.locator(".bubble-out").count();
-  const lastOutText = () => page.locator(".bubble-out .selectable-text").last().textContent();
-  const boxNow = () => page.evaluate(() => document.querySelector("#main footer [contenteditable]").innerText.trim());
-  const hot = () => conv.evaluate((b) => b.classList.contains("waai-hot"));
-  const sentMore = (n, timeout = 20000) => page.waitForFunction((k) => document.querySelectorAll(".bubble-out").length > k, n, { timeout });
-  const fillForm = async (max, wait, first = false, standing) => {
-    if (standing !== undefined) await inConv('[name="standing"]').fill(standing);
-    await inConv('[name="instructions"]').fill("My panels stopped producing on Monday.");
-    await inConv('[name="target"]').fill("A technician visit is booked.");
-    await inConv('[name="maxReplies"]').fill(String(max));
-    await inConv('[name="waitSec"]').fill(String(wait));
-    await inConv('[name="startFirst"]').setChecked(first);
-  };
-  const startConv = async (max = 5, wait = 5, first = false, standing) => {
-    await conv.click();
-    await fillForm(max, wait, first, standing);
-    await inConv('[data-act="start"]').click();
-    await statusIs(/AI conversation started/);
-  };
-  const stopConv = async () => {
-    await conv.click();
-    await inConv('[data-act="stop"]').click();
-    await statusIs(/AI conversation stopped\./);
-    await inConv('[data-act="close"]').click();
-  };
   check(await conv.isVisible(), "the AI conversation button is in the chat's top bar");
   await conv.click();
-  check(await inConv('[name="startFirst"]').isChecked(), "the form starts with 'Start by sending a message' ticked");
   await fillForm(3, 5);
   await inConv('[name="target"]').fill("");
   await inConv('[data-act="start"]').click();

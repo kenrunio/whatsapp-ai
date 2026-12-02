@@ -135,6 +135,11 @@ Runs on the existing 250 ms tick, only when the open chat has a running conversa
 - *The user types in that chat's message box* (a trusted keydown / paste in the composer, or the box
   holds text that isn't ours), *or a message of his that the AI didn't send appears* (sent from his
   phone or this PC): stop the conversation, leave his text alone, notify "stopped — you took over".
+  "Appears" means: after the newest message there was when he pressed Start. That is noted *before*
+  older messages are loaded for the AI to read — scrolled up for them, WhatsApp takes the newest rows
+  off the page and puts them back only a moment after the chat is down again, and the newest row
+  read in between is an old one; a message of his after it then looked like a takeover (1.1.4).
+  Start waits (up to 5 s) for that row to be back.
 - *The user leaves the chat*: the conversation pauses. WhatsApp keeps a half-typed draft per chat;
   when he returns, the draft is cleared only if it is exactly a prefix of our pending reply, then
   the reply is regenerated from step 1.

@@ -80,8 +80,34 @@
         row.querySelector(".copyable-text").dataset.prePlainText = `[${time}, ${stamp(date)}] ${from}: `;
         row.querySelector("span span").textContent = text;
         if (atTop) list.prepend(row);
-        else list.append(row);
+        else {
+          bringBack();
+          // at the bottom, the chat follows a new message down (as WhatsApp's does)
+          const follow = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+          list.append(row);
+          if (follow) list.scrollTop = list.scrollHeight;
+        }
       }
+      // like WhatsApp, the list keeps only the rows near what is on screen: scrolled to the top, the
+      // newest rows are dropped, and they come back a moment after it is at the bottom again
+      let dropped = [];
+      let lastScroll = 0;
+      const bringBack = () => {
+        if (!dropped.length) return;
+        list.append(...dropped);
+        dropped = [];
+        list.scrollTop = list.scrollHeight;
+      };
+      list.addEventListener("scroll", () => {
+        lastScroll = Date.now();
+        if (list.scrollTop > 50 || dropped.length || list.scrollHeight < list.clientHeight + 200) return;
+        dropped = [...list.querySelectorAll(":scope > [data-id]")].slice(-4);
+        dropped.forEach((r) => r.remove());
+        window.__drops = (window.__drops ?? 0) + 1;
+      });
+      setInterval(() => {
+        if (dropped.length && Date.now() - lastScroll >= 300 && list.scrollTop + list.clientHeight >= list.scrollHeight - 2) bringBack();
+      }, 50);
       add(false, "Dan Amir", "09:58", "היי אלכס, מה שלומך? מתי נוח לך להיפגש שבוע הבא?");
       add(true, "Alex Stone", "10:01", "Hi Dan, all good thanks");
       add(false, "Dan Amir", "10:03", "מעולה. תשלח לי גם את הלוגו של Acme בבקשה");
@@ -107,7 +133,8 @@
       window.__noticeClicks = 0;
       // AI conversation: a message from them arrives; a message of mine sent from the phone
       const now = () => `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
-      window.__receive = (text) => add(false, "Dan Amir", now(), text);
+      // with a date: an earlier message, at the top
+      window.__receive = (text, date) => add(false, "Dan Amir", now(), text, date ? new Date(date) : new Date(), !!date);
       window.__fromPhone = (text) => add(true, "Alex Stone", now(), text);
       const loadOlder = () => {
         loading = true;

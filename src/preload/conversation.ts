@@ -44,6 +44,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SETTLE_MS = 50;
 /** the longest it waits for the user (another field, a menu) while typing a reply */
 const HOLD_MAX_MS = 5 * 60_000;
+/** the longest it waits for the newest rows to be back on the page after loading older messages */
+const BACK_MS = 5000;
 
 export function setupConversation(d: ConvDeps) {
   let view: ConvView | null = null;
@@ -364,17 +366,24 @@ export function setupConversation(d: ConvDeps) {
     }
     if (chatName() !== chat) return close();
     close();
+    // the newest message now, before older ones are loaded: scrolled up for them, WhatsApp takes the
+    // newest rows off the page and puts them back only a moment after the chat is down again — a
+    // message of the user's among them is not one he just sent
+    const newest = newestRow()?.id ?? "";
     // the history it should read: load older messages first if they aren't on screen yet
     const since = new Date(Date.now() - form.days * 86_400_000);
     since.setHours(0, 0, 0, 0);
     const times = messageTimes();
     const first = dayFirst(times);
     const oldest = times.map((t) => dateOf(t, first)).find((x) => x);
-    if (!oldest || oldest > since) await d.loadHistory(since);
+    if (!oldest || oldest > since) {
+      await d.loadHistory(since);
+      for (const end = Date.now() + BACK_MS; newest && Date.now() < end && !rowInfos().some((r) => r.id === newest); ) await sleep(100);
+    }
     if (chatName() !== chat) return d.showStatus("AI conversation not started: the chat changed.", "error");
-    if (!form.startFirst && !newestRow()?.id)
+    if (!form.startFirst && !newest)
       return d.showStatus("AI conversation not started: there are no messages in this chat to answer. Tick \"Start by sending a message\" to let it write first.", "info");
-    const r = await d.call<ConvView>(CH.convStart, chat, form, newestRow()?.id ?? "");
+    const r = await d.call<ConvView>(CH.convStart, chat, form, newest);
     if (!r.ok) return d.showStatus(r.error, "error", r.code);
     view = r.value;
     remembered = form;
