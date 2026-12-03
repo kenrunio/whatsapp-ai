@@ -31,7 +31,10 @@ const PARTITION = "persist:whatsapp";
 // WhatsApp Web only serves browsers it knows: present as the Chrome this Electron is built on
 const CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 app.userAgentFallback = CHROME_UA;
-app.setAppUserModelId("com.ekgir.whatsappai");
+// Windows names notifications after the Start-menu shortcut with this id. Not installed, Electron
+// adds an "Electron" shortcut of its own on the first notification — under the installed app's id,
+// that would rename the installed app's notifications "Electron" too
+app.setAppUserModelId(app.isPackaged ? "com.ekgir.whatsappai" : "com.ekgir.whatsappai.dev");
 
 const asset = (f: string) => path.join(__dirname, "assets", f);
 let win: BrowserWindow | null = null;
