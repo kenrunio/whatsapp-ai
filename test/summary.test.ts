@@ -130,6 +130,12 @@ describe("AI summary: the message", () => {
     expect(out).not.toMatch(/[{}]/);
   });
 
+  it("doesn't put a full stop after a question", () => {
+    const out = summaryMessages(input([chat("G", { isGroup: true })]), { people: [], groups: [{ chat: "G", forYou: "can you send the deck?", other: ["who's in?"] }] })[0];
+    expect(out).toContain("• *G* (1) – For you: can you send the deck? Other discussions: who's in?");
+    expect(out).not.toContain("?.");
+  });
+
   it("links only people with a phone number", () => {
     const out = summaryMessages(input([chat("Dan", { phone: "12" }), chat("G", { isGroup: true, phone: "972501234567" })]), { people: [], groups: [] })[0];
     expect(out).not.toContain("wa.me");

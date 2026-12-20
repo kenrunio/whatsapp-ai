@@ -175,7 +175,7 @@
       });
       menus.addEventListener("click", (e) => {
         const li = e.target.closest("li");
-        if (li?.textContent.trim() === "Mark as unread" && menuRow) window.__markUnread(menuRow.querySelector("span[title]").title);
+        if (li?.querySelector("[aria-label]")?.getAttribute("aria-label") === "Mark as unread" && menuRow) window.__markUnread(menuRow.querySelector("span[title]").title);
       });
       document.addEventListener("click", () => (menus.innerHTML = ""));
       document.addEventListener("keydown", (e) => e.key === "Escape" && (menus.innerHTML = ""));
@@ -329,9 +329,16 @@
           t.title = name;
           t.textContent = name;
           // like WhatsApp, a group's top bar has "Group video call"
-          const video = document.querySelector('#main header [data-icon="video-call"]').closest("button");
-          video.setAttribute("aria-label", c.group ? "Group video call" : "Video call");
-          video.title = video.getAttribute("aria-label");
+          let video = document.querySelector('#main header button[aria-label$="ideo call"]');
+          if (!video && c.group) {
+            // (an earlier test removes it from Dan Amir's top bar)
+            document.querySelector("#main header .icons").insertAdjacentHTML("afterbegin", '<div><button><span data-icon="video-call">📹</span></button></div>');
+            video = document.querySelector("#main header .icons button");
+          }
+          if (video) {
+            video.setAttribute("aria-label", c.group ? "Group video call" : "Video call");
+            video.title = video.getAttribute("aria-label");
+          }
           if (c.nodes) list.append(...c.nodes);
           else (c.init ?? []).forEach((m) => addMsg(name, m));
         }
@@ -374,6 +381,11 @@
         window.__setPreview(name, c.group ? `Dan: ${text}` : text, now());
       };
       Object.keys(chats).forEach(drawRow);
+      // the texts of a chat's messages, open or not
+      window.__chatTexts = (name) => {
+        const nodes = window.__current === name ? [...list.childNodes] : (chats[name].nodes ?? []);
+        return nodes.filter((n) => n.dataset?.id).map((n) => n.querySelector(".selectable-text span")?.textContent ?? "");
+      };
       // the chips: Unread shows only the unread chats (as WhatsApp does, until the filter changes)
       document.getElementById("chip-unread").addEventListener("click", () =>
         document.querySelectorAll('#pane-side [role="row"]').forEach((r) => (r.style.display = r.querySelector("[aria-label]") ? "" : "none")),

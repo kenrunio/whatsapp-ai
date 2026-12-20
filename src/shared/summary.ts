@@ -125,6 +125,9 @@ const clean = (s: unknown) =>
     .trim()
     .replace(/[.\s]+$/, "");
 
+/** Ends with a full stop unless it already ends a sentence ("…?"). */
+const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
+
 const header = (startedAt: number, part = "") => {
   const d = new Date(startedAt);
   return `*${SUMMARY_TITLE} · ${clock(d)}, ${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${part}*`;
@@ -134,7 +137,7 @@ function chatLine(c: SumChat, body: string): string {
   const count = c.skipped > 0 ? `${c.count}, newest ${c.count} read` : `${c.count}`;
   const text = body || `${c.count} new ${c.count === 1 ? "message" : "messages"}`;
   const link = !c.isGroup && /^\d{7,15}$/.test(c.phone) ? ` wa.me/${c.phone}` : "";
-  return `• *${clean(c.chat)}* (${count}) – ${text}${body ? "." : ""}${link}`;
+  return `• *${clean(c.chat)}* (${count}) – ${body ? sentence(text) : text}${link}`;
 }
 
 /** The summary as one or more WhatsApp messages; none when no chat has anything new. */
@@ -149,7 +152,7 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
       const g = groups.get(chatKey(c.chat));
       const forYou = clean(g?.forYou);
       const other = (Array.isArray(g?.other) ? g.other : []).map(clean).filter(Boolean);
-      const body = [forYou && `For you: ${forYou}`, other.length && `Other discussions: ${other.join(", ")}`].filter(Boolean).join(". ");
+      const body = [forYou && `For you: ${forYou}`, other.length && `Other discussions: ${other.join(", ")}`].filter((x): x is string => !!x).map(sentence).join(" ");
       return { forYou: !!forYou, line: chatLine(c, body) };
     });
   const groupLines = [...groupEntries.filter((g) => g.forYou), ...groupEntries.filter((g) => !g.forYou)].map((g) => g.line);

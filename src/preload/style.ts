@@ -84,6 +84,39 @@ body.dark .waai-tr-btn, .dark .waai-tr-btn { color: #21c063; }
 }
 .waai-conv-buttons .waai-conv-primary { background: #00a884; border-color: #00a884; color: #fff; }
 .waai-conv-buttons button:focus-visible { outline: 2px solid #00a884; }
+/* AI summary: the dialog (centred under the top of the window), the warning bar, and the cover while it runs */
+.waai-summary { top: 72px; left: 50%; transform: translateX(-50%); width: min(400px, 92vw); }
+.waai-summary-at { display: flex; flex-direction: column; gap: 4px; color: #667781; font-size: 12.5px; }
+.waai-summary-times { display: flex; flex-wrap: wrap; gap: 6px; }
+.waai-summary-times input { width: 92px; }
+.waai-summary-gap { flex: 1; }
+.waai-summary-warn {
+  position: fixed; z-index: 2147483002; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
+  background: #ffffff; color: #111b21; box-shadow: 0 2px 5px rgba(11, 20, 26, 0.26); font: 13.5px/19px "Segoe UI", Helvetica, Arial, sans-serif;
+}
+.waai-summary-warn.waai-dark { background: #233138; color: #e9edef; }
+.waai-summary-warn button { all: unset; cursor: pointer; color: #008069; font-weight: 500; }
+.waai-summary-warn.waai-dark button { color: #21c063; }
+.waai-summary-warn button:focus-visible { outline: 2px solid #00a884; }
+.waai-summary-cover {
+  position: fixed; inset: 0; z-index: 2147483001; display: flex; align-items: center; justify-content: center;
+  background: rgba(240, 242, 245, 0.82); font: 13.5px/19px "Segoe UI", Helvetica, Arial, sans-serif; color: #111b21;
+}
+.waai-summary-cover.waai-dark { background: rgba(17, 27, 33, 0.85); color: #e9edef; }
+.waai-summary-card {
+  box-sizing: border-box; width: min(380px, 90vw); padding: 18px 20px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px;
+  background: #ffffff; box-shadow: 0 2px 8px rgba(11, 20, 26, 0.3);
+}
+.waai-dark .waai-summary-card { background: #233138; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.waai-summary-card progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: #e9edef; }
+.waai-summary-card progress::-webkit-progress-bar { background: #e9edef; }
+.waai-summary-card progress::-webkit-progress-value { background: #00a884; transition: width 0.3s; }
+.waai-dark .waai-summary-card progress, .waai-dark .waai-summary-card progress::-webkit-progress-bar { background: #3b4a54; }
+.waai-summary input[name="count"] { width: 80px; }
+.waai-summary-card .waai-conv-buttons button {
+  all: unset; cursor: pointer; padding: 6px 16px; border-radius: 18px; border: 1px solid #d1d7db; color: #008069; font-weight: 500;
+}
+.waai-summary-card .waai-conv-buttons button:focus-visible { outline: 2px solid #00a884; }
 @keyframes waai-spin { to { transform: rotate(360deg); } }
 `;
 
@@ -107,5 +140,7 @@ export const ICONS: Record<string, string> = {
   bell: svg("M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"),
   // AI conversation (Material "forum")
   converse: svg("M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"),
+  // AI summary (Material "article")
+  summary: svg("M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"),
   settings: svg("M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"),
 };

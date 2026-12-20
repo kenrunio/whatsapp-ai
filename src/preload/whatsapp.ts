@@ -9,14 +9,15 @@
 
 import { ipcRenderer, webFrame } from "electron";
 
-import { CH, ChatContext, PageStatus, Result, ReviewReply } from "../shared/ipc";
+import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryStart } from "../shared/ipc";
 import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, chatListScroller, menuItemLabel, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
+import { setupSummary } from "./summary";
 
 const call = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<Result<T>>;
 
@@ -292,6 +293,10 @@ function addMenuItems() {
     const last = items[items.length - 1];
     const item = menuItem(last, "settings", ICONS.settings, SETTINGS_ITEM, () => ipcRenderer.send(CH.openSettings));
     if (item) last.after(item);
+    // AI summary: above "Export chat", else just before Personal Settings
+    const exportItem = items.find((i) => /^export chat$/i.test(menuItemLabel(i)));
+    const sum = menuItem(last, "summary", ICONS.summary, "AI summary", () => summary?.openDialog());
+    if (sum) (exportItem ?? item ?? last).before(sum);
   }
 }
 
@@ -714,6 +719,7 @@ function judgeNotification() {
 // ---- start ------------------------------------------------------------------------------------------------
 
 let conversation: ReturnType<typeof setupConversation> | null = null;
+let summary: ReturnType<typeof setupSummary> | null = null;
 
 function start() {
   const style = document.createElement("style");
@@ -727,6 +733,15 @@ function start() {
     button: () => bar?.querySelector<HTMLElement>('[data-act="converse"]') ?? null,
     fastTiming: () => status.fastTiming,
   });
+  summary = setupSummary({ call, showStatus, myName: () => status.myName, fastTiming: () => status.fastTiming });
+  ipcRenderer.on(CH.sumStart, (_e, o: SummaryStart) => void summary?.start(o));
+  ipcRenderer.on(CH.sumWarn, (_e, seconds: number) => summary?.warn(Number(seconds) || 10));
+  // a scheduled run may start once the chat list is up
+  const ready = window.setInterval(() => {
+    if (!chatListScroller()) return;
+    window.clearInterval(ready);
+    void call(CH.sumReady);
+  }, 1000);
   void refreshStatus();
   void webFrame.executeJavaScript(NOTIFICATION_HOOK);
   document.addEventListener("waai-notification", judgeNotification);

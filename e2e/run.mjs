@@ -1,7 +1,7 @@
 // End-to-end: the real app (Electron, preload, main process, Settings window) against the
 // stand-in WhatsApp page and the fake model. Screenshots go to e2e/out/.
 //   npm run e2e
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,7 +16,7 @@ const userData = mkdtempSync(path.join(tmpdir(), "waai-e2e-"));
 const pics = path.join(userData, "Pictures");
 mkdirSync(pics);
 writeFileSync(path.join(pics, "acme logo.png"), Buffer.from("89504e470d0a1a0a", "hex"));
-writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ files: { folders: [pics] }, app: { closeToTray: false } }));
+writeFileSync(path.join(userData, "settings.json"), JSON.stringify({ files: { folders: [pics] }, app: { closeToTray: false }, ai: { myName: "Alex Stone" } }));
 
 let failures = 0;
 const check = (ok, what) => {
@@ -569,6 +569,123 @@ try {
   check((await outCount()) === 0 && /paused/i.test(await status()), `in another chat with the same name it doesn't answer (${await status()})`);
   await page.evaluate((html) => (document.getElementById("list").innerHTML = html), saved);
   await stopConv();
+
+  // ---- AI summary -------------------------------------------------------------------------------------
+  const savedSettings = () => JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8"));
+  const lastRunAt = () => savedSettings().summary?.lastRun?.at ?? 0;
+  const ranSince = async (before) => {
+    for (let i = 0; i < 300 && lastRunAt() === before; i++) await page.waitForTimeout(100);
+    return savedSettings().summary.lastRun;
+  };
+  const texts = (chat) => page.evaluate((c) => window.__chatTexts(c), chat);
+  const marked = (chat) =>
+    page.evaluate((c) => !![...document.querySelectorAll('#pane-side [role="row"]')].find((r) => r.querySelector("span[title]").title === c)?.querySelector('[aria-label*="unread" i]'), chat);
+  const SELF = "Alex Stone (You)";
+  const openSummary = async () => {
+    await page.locator('[aria-label="Menu"]').click();
+    await page.locator('#menus li[data-waai="summary"]').click();
+    await page.locator(".waai-summary").waitFor({ state: "visible" });
+  };
+  const inSum = (sel) => page.locator(`.waai-summary ${sel}`);
+  const summarizeNow = async () => {
+    const before = lastRunAt();
+    await openSummary();
+    await inSum('[data-act="now"]').click();
+    return ranSince(before);
+  };
+
+  await page.locator('[aria-label="Menu"]').click();
+  await page.locator('#menus li[data-waai="summary"]').waitFor({ timeout: 3000 });
+  const order = await page.evaluate(() => [...document.querySelectorAll("#menus li")].map((li) => li.dataset.waai || li.querySelector("[aria-label]")?.getAttribute("aria-label")));
+  check(order.indexOf("summary") === order.indexOf("Export chat") - 1 && order.at(-1) === "settings", `AI summary sits above Export chat in the ⋮ menu (${order.join(", ")})`);
+  await page.locator('#menus li[data-waai="summary"]').click();
+  await inSum('[name="enabled"]').check();
+  await inSum('[name="count"]').fill("2");
+  await inSum('[name="time"]').nth(0).fill("08:00");
+  await inSum('[name="time"]').nth(1).fill("18:00");
+  await page.screenshot({ path: path.join(out, "summary-dialog.png") });
+  await inSum('[data-act="save"]').click();
+  await page.locator(".waai-summary").waitFor({ state: "detached" });
+  check(savedSettings().summary.enabled === true && JSON.stringify(savedSettings().summary.times) === "[480,1080]", `the dialog saves 2 times a day (${JSON.stringify(savedSettings().summary)})`);
+
+  // Summarize now: Board (3 unread, one mentions him) and Yael (2 unread) are read; Acme IR is only marked unread
+  let before = lastRunAt();
+  await openSummary();
+  await inSum('[data-act="now"]').click();
+  await page.locator("#waai-summary-cover").waitFor({ state: "visible", timeout: 5000 });
+  check((await page.locator("#waai-summary-cover progress").count()) === 1 && (await page.locator('#waai-summary-cover [data-act="stop"]').count()) === 1, "Summarize now shows the cover, with a progress bar and Stop");
+  await page.screenshot({ path: path.join(out, "summary-cover.png") });
+  let run = await ranSince(before);
+  let sent = (await texts(SELF)).at(-1) ?? "";
+  check(
+    /^\*WhatsApp summary · \d\d:\d\d, /.test(sent) &&
+      sent.includes("*People*") &&
+      sent.includes("• *Yael* (2) – Summary: bring wine. wa.me/972521112233") &&
+      sent.includes("*Groups*") &&
+      sent.includes("• *Board* (3) – For you: @Alex Stone can you send the deck? Other discussions: topics in Board.") &&
+      sent.includes("Still unread from earlier: Acme IR") &&
+      run.chats === 2 &&
+      !run.error,
+    `…then sends one summary to your own chat (${JSON.stringify(sent)} ${JSON.stringify(run)} ${await status()})`,
+  );
+  check((await marked("Board")) && (await marked("Yael")) && (await marked(SELF)) && (await marked("Acme IR")), "the chats read are unread again, and so is your own chat");
+  check((await page.locator("#main header .title span").textContent()) === "Dan Amir", "you're back in the chat you had open");
+  await page.screenshot({ path: path.join(out, "summary-sent.png") });
+
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  check((await texts(SELF)).length === n && run.chats === 0, "nothing new → nothing sent");
+
+  // he reads Yael on his phone while the run is in Board: Yael is left alone
+  await page.evaluate(() => {
+    window.__receiveIn("Board", "the venue is booked");
+    window.__receiveIn("Yael", "are you coming?");
+    window.__onOpen = (c) => c === "Board" && window.__readOnPhone("Yael");
+  });
+  run = await summarizeNow();
+  sent = (await texts(SELF)).at(-1) ?? "";
+  await page.evaluate(() => (window.__onOpen = null));
+  check(sent.includes("*Board* (1)") && !sent.includes("Yael") && !(await marked("Yael")) && (await marked("Board")), `a chat read mid-run is left alone (${JSON.stringify(sent)})`);
+
+  // a scheduled run right after a summary (another PC sent it): nothing read, nothing sent
+  await page.evaluate(() => window.__receiveIn("Yael", "still there?"));
+  n = (await texts(SELF)).length;
+  before = lastRunAt();
+  await app.evaluate(() => globalThis.__waaiSummary.start(false));
+  run = await ranSince(before);
+  check((await texts(SELF)).length === n && run.error === "Sent from another PC" && (await page.evaluate(() => !!document.querySelector('#pane-side [aria-label="1 unread message"]'))), `a scheduled run right after a summary does nothing (${run.error})`);
+
+  // Stop: nothing sent, the chat stays unread
+  await page.evaluate(() => {
+    const mo = new MutationObserver(() => {
+      const b = document.querySelector('#waai-summary-cover [data-act="stop"]');
+      if (b) {
+        mo.disconnect();
+        b.click();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  });
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  check((await texts(SELF)).length === n && run.error === "Stopped" && (await marked("Yael")), `Stop sends nothing and leaves the chats unread (${run.error})`);
+
+  // "Mark as unread" missing from the row's menu: the run stops at once and says so
+  await page.evaluate(() => (window.__noMarkUnread = true));
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  await page.evaluate(() => (window.__noMarkUnread = false));
+  check((await texts(SELF)).length === n && /mark Yael unread/i.test(run.error ?? "") && /mark Yael unread/i.test(await status()), `mark-as-unread missing stops the run (${run.error})`);
+
+  // the warning: Not now skips the run
+  before = lastRunAt();
+  await app.evaluate(() => globalThis.__waaiSummary.warn());
+  await page.locator(".waai-summary-warn").waitFor({ state: "visible", timeout: 3000 });
+  check(/AI summary starts in \d+s/.test(await page.locator(".waai-summary-warn").textContent()), "the warning counts down");
+  await page.locator('.waai-summary-warn [data-act="skip"]').click();
+  run = await ranSince(before);
+  check(run.error === "Skipped" && (await page.locator(".waai-summary-warn").count()) === 0, "the warning's Not now skips the run");
+
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
 } catch (e) {

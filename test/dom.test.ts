@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isSelfRow, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, isSelfRow, menuItemLabel, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -321,12 +321,13 @@ describe("AI summary: the chat list", () => {
     let clicked = "";
     const menu = (items: string[]) => (e: Event) => {
       e.preventDefault();
-      document.getElementById("menus")!.innerHTML = `<div role="application"><ul>${items.map((t) => `<li data-animate-dropdown-item="true"><div>${t}</div></li>`).join("")}</ul></div>`;
+      document.getElementById("menus")!.innerHTML = `<div role="application"><ul>${items.map((t) => `<li data-animate-dropdown-item="true"><svg><title>${t.toLowerCase()}</title></svg><div>${t}</div></li>`).join("")}</ul></div>`;
       document.querySelectorAll<HTMLElement>("#menus li").forEach((li) => li.addEventListener("click", () => (clicked = li.textContent ?? "")));
     };
     named("Yael").addEventListener("contextmenu", menu(["Archive chat", "Mark as unread", "Delete chat"]));
     expect(await markUnreadViaMenu(named("Yael"))).toBe(true);
-    expect(clicked).toBe("Mark as unread");
+    expect(clicked).toBe("mark as unreadMark as unread");
+    expect(menuItemLabel(document.querySelector("#menus li")!)).toBe("Archive chat");
     named("Board").addEventListener("contextmenu", menu(["Archive chat", "Delete chat"]));
     expect(await markUnreadViaMenu(named("Board"), 300)).toBe(false);
   });

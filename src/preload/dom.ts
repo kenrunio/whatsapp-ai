@@ -550,12 +550,15 @@ export function openRow(row: HTMLElement): void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A menu item's label, without its icon's hidden title ("mark as unread" in an svg <title>). */
+export const menuItemLabel = (li: Element) => textOf(li).replace(DIR_MARKS, "").trim();
+
 /** "Mark as unread" from a row's right-click menu; false (menu closed) if it isn't there. */
 export async function markUnreadViaMenu(row: HTMLElement, timeoutMs = 2000): Promise<boolean> {
   const r = row.getBoundingClientRect();
   row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + 10, clientY: r.top + 10 }));
   for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(50)) {
-    const item = openMenuItems().find((li) => /^mark as unread$/i.test((li.textContent ?? "").replace(DIR_MARKS, "").trim()));
+    const item = openMenuItems().find((li) => /^mark as unread$/i.test(menuItemLabel(li)));
     if (item) {
       item.click();
       return true;
