@@ -312,3 +312,5 @@ pressing send.
   (summary.phones), so each person costs the extra lookup only once; groups get no link (Kenny:
   "Groups we will have to skip for now"). WhatsApp's own unread position can't be put back: marking a
   chat unread brings back only the dot; the app's bookmark is what remembers where it got to.
+  The number is read from ⋮ › Contact info (probe17: pressing the name or picture doesn't open it on
+  the real WhatsApp; the number is a selectable "+…" line outside the chat; Escape closes the panel).

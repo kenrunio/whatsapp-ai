@@ -653,6 +653,10 @@ try {
   sent = (await texts(SELF)).at(-1) ?? "";
   await page.evaluate(() => (window.__onOpen = null));
   check(sent.includes("*Yael* (1)") && !sent.includes("Board") && !(await marked("Board")) && (await marked("Yael")), `a chat read mid-run is left alone (${JSON.stringify(sent)})`);
+  check(
+    sent.includes("wa.me/972521112233") && (await page.evaluate(() => window.__infoOpened)) === 1 && savedSettings().summary.phones?.yael === "972521112233" && !(await page.locator("#info").count()),
+    `a person's number is looked up once in Contact info, then remembered (${await page.evaluate(() => window.__infoOpened)}, ${JSON.stringify(savedSettings().summary.phones)})`,
+  );
 
   // a scheduled run right after a summary (another PC sent it): nothing read, nothing sent
   await page.evaluate(() => window.__receiveIn("Yael", "still there?"));

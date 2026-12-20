@@ -30,6 +30,7 @@ import {
   rowName,
   rowPreview,
   isChatOpen,
+  lookUpPhone,
   rowLooksGroup,
   rowUnread,
   rows,
@@ -80,6 +81,8 @@ export function setupSummary(d: SummaryDeps) {
   let fireStop = () => {};
   /** chats this run opened and marked unread again */
   const readInRun = new Set<string>();
+  /** chatKey → numbers looked up in this run ("" = none shown) */
+  let phonesFound: Record<string, string> = {};
 
   const scale = () => (d.fastTiming() ? 0.1 : 1);
   const wait = (ms: number) => sleep(ms * scale());
@@ -443,6 +446,12 @@ export function setupSummary(d: SummaryDeps) {
         if (!(await open(row, c.chat))) throw new Error("not opened");
         opened = true;
         const r = await readNew(o.bookmarks[chatKey(c.chat)], c.count);
+        // a person's number, for the wa.me link: looked up once, then remembered (Kenny, 21 Dec 2026)
+        if (r.read && !r.chat.isGroup && !r.chat.phone) {
+          const key = chatKey(c.chat);
+          if (!(key in o.phones) && !(key in phonesFound)) phonesFound[key] = await lookUpPhone();
+          r.chat.phone = o.phones[key] || phonesFound[key] || "";
+        }
         if (await markUnreadAgain(c.chat, row)) {
           readInRun.add(chatKey(c.chat));
           unmarkedInARow = 0;
@@ -489,6 +498,7 @@ export function setupSummary(d: SummaryDeps) {
     stopRequested = false;
     stopSignal = new Promise((r) => (fireStop = () => r(null)));
     readInRun.clear();
+    phonesFound = {};
     closeDialog();
     warnEl?.remove();
     const startedAt = Date.now();
@@ -503,6 +513,8 @@ export function setupSummary(d: SummaryDeps) {
     } catch (e) {
       outcome = { sent: false, chats: 0, error: e instanceof Stopped ? "Stopped" : e instanceof Error ? e.message : String(e) };
     }
+    // numbers looked up are kept whatever happened to the run
+    if (Object.keys(phonesFound).length) outcome = { ...outcome, phones: phonesFound };
     try {
       allFilterButton()?.click();
       await wait(300);

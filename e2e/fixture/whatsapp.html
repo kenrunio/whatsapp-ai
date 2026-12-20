@@ -179,9 +179,20 @@
       menus.addEventListener("click", (e) => {
         const li = e.target.closest("li");
         if (li?.querySelector("[aria-label]")?.getAttribute("aria-label") === "Mark as unread" && menuRow) window.__markUnread(menuRow.querySelector("span[title]").title);
+        // like WhatsApp, Contact info opens a panel beside the chat with the number in a selectable line
+        if (li?.querySelector("[aria-label]")?.getAttribute("aria-label") === "Contact info") {
+          window.__infoOpened = (window.__infoOpened ?? 0) + 1;
+          const c = chats[window.__current];
+          document.getElementById("info")?.remove();
+          document.body.insertAdjacentHTML("beforeend", `<section id="info" style="position:fixed;right:0;top:0;background:#fff;padding:8px"><div><span>Contact info</span></div><span class="selectable-text copyable-text" dir="auto">${c?.info ?? ""}</span></section>`);
+        }
       });
       document.addEventListener("click", () => (menus.innerHTML = ""));
-      document.addEventListener("keydown", (e) => e.key === "Escape" && (menus.innerHTML = ""));
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (menus.innerHTML) menus.innerHTML = "";
+        else document.getElementById("info")?.remove();
+      });
 
       // notifications, recorded instead of shown; like WhatsApp, the sound is played by the page right after
       window.__shown = [];
@@ -295,7 +306,7 @@
         "Acme IR": { group: true, unread: 0, marked: true, nodes: null, pending: [], init: [msg("Dan", "results out")] },
         // a community: its row opens its group, whose top bar names the group, then the community
         Firefly: { group: true, unread: 0, marked: false, nodes: null, pending: [], sub: "General :)", init: [msg("Dan", "welcome")] },
-        Yael: { group: false, unread: 2, marked: false, nodes: null, pending: [], phone: "972521112233", init: [msg("Yael", "hi"), msg("Yael", "dinner at 8?"), msg("Yael", "bring wine")] },
+        Yael: { group: false, unread: 2, marked: false, nodes: null, pending: [], info: "+972 52-111-2233", init: [msg("Yael", "hi"), msg("Yael", "dinner at 8?"), msg("Yael", "bring wine")] },
         "Alex Stone (You)": { group: false, unread: 0, marked: false, nodes: null, pending: [], init: [msg("Alex Stone", "notes")] },
       };
       // every row, drawn or not (the Unread filter takes rows out of the list, as WhatsApp does)

@@ -557,6 +557,29 @@ const headerLines = () =>
  *  names the group first and the community second. */
 export const isChatOpen = (name: string) => headerLines().slice(0, 2).some((l) => chatKey(l) === chatKey(name));
 
+/** The chat's ⋮ menu button, in its top bar (its first item is "Contact info"). */
+export const chatMenuButton = () =>
+  chatHeader()?.querySelector<HTMLElement>('[aria-label="Menu"], [title="Menu"], [data-icon="menu"]')?.closest<HTMLElement>("button, [role=button]") ?? null;
+
+const shownLeaves = () =>
+  [...document.querySelectorAll<HTMLElement>("span, div, h1, h2, h3")].filter((e) => !e.children.length && e.getBoundingClientRect().height > 0);
+
+/** Is a person's contact info panel open ("Contact info", or "Business info" for a business)? */
+export const contactInfoOpen = () => shownLeaves().some((e) => /^(contact|business) info$/i.test((e.textContent ?? "").replace(DIR_MARKS, "").trim()));
+
+/** The phone number in the open contact info panel, as digits; "" when it shows none. The panel is
+ *  outside the chat and the chat list, whose numbers are someone else's. */
+export function contactInfoPhone(): string {
+  if (!contactInfoOpen()) return "";
+  for (const e of shownLeaves()) {
+    if (e.closest("#main, #pane-side") || !e.closest(".selectable-text, .copyable-text")) continue;
+    const t = (e.textContent ?? "").replace(DIR_MARKS, "").trim();
+    const digits = t.replace(/\D/g, "");
+    if (/^\+[\d\s().-]+$/.test(t) && digits.length >= 7 && digits.length <= 15) return digits;
+  }
+  return "";
+}
+
 /** Does a row look like a group's? Its preview starts with the sender ("Dan:"), which a person's never
  *  does; a group whose last message is his own shows none, so this is a guess for ordering only. */
 export const rowLooksGroup = (row: Element) =>
@@ -603,6 +626,31 @@ export async function markUnreadViaMenu(row: HTMLElement, timeoutMs = 2000): Pro
   }
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
   return false;
+}
+
+/** The open chat's phone number from its contact info (⋮ › Contact info, seen 2026-12-21): opens the
+ *  panel, reads the number, closes it with Escape. "" when it shows none or doesn't open. */
+export async function lookUpPhone(timeoutMs = 3000): Promise<string> {
+  const button = chatMenuButton();
+  if (!button) return "";
+  button.click();
+  let item: HTMLElement | undefined;
+  for (const end = Date.now() + 1500; !item && Date.now() < end; await sleep(50))
+    item = openMenuItems().find((li) => /^(contact|business) info$/i.test(menuItemLabel(li)));
+  const escape = () => (document.activeElement ?? document).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  if (!item) {
+    escape();
+    return "";
+  }
+  item.click();
+  let phone = "";
+  for (const end = Date.now() + timeoutMs; !phone && Date.now() < end; await sleep(100)) phone = contactInfoPhone();
+  // Escape with nothing open would close the chat: only while the panel is open
+  for (let i = 0; i < 3 && contactInfoOpen(); i++) {
+    escape();
+    await sleep(300);
+  }
+  return phone;
 }
 
 /** WhatsApp's "3 unread messages" line in the open chat. */

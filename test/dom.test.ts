@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isChatOpen, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, contactInfoOpen, contactInfoPhone, isChatOpen, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -343,6 +343,23 @@ describe("AI summary: the chat list", () => {
     expect(isSelfChatOpen()).toBe(true);
     head(["Board", "Dan, Yael, You"]);
     expect(isSelfChatOpen()).toBe(false);
+  });
+
+  it("reads the number from an open contact info panel, not from the chat list or the chat", () => {
+    const panel = `<div id="app"><div id="pane-side"><div role="row"><span title="+972 54-000-0000">+972 54-000-0000</span></div></div>
+      <div id="main"><header><span dir="auto" title="Yael">Yael</span></header><span class="selectable-text">+972 50-999-9999</span></div>
+      <section><div><h1>Contact info</h1></div><span class="selectable-text copyable-text" dir="auto">+1 (415) 555-0123</span></section></div>`;
+    document.body.innerHTML = panel;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ height: 10, width: 10, top: 0, left: 0 } as DOMRect);
+    try {
+      expect(contactInfoOpen()).toBe(true);
+      expect(contactInfoPhone()).toBe("14155550123");
+      document.querySelector("section")!.remove();
+      expect(contactInfoOpen()).toBe(false);
+      expect(contactInfoPhone()).toBe("");
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it("knows a chat is open by its top bar's first line, or its second for a community's group", () => {
