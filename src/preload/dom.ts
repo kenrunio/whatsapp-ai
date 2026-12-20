@@ -357,21 +357,22 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
  * those without a readable date kept, rather than none.
  */
 export function conversationContext(since: Date | null): ChatContext {
-  const rs = rows();
-  const blockSel = working(rs, SEL.block) ?? SEL.block[0];
-  const textSel = working(rs.map((r) => r.querySelector(blockSel)).filter((b): b is Element => !!b), SEL.text) ?? SEL.text[0];
-  const first = dayFirst(messageTimes());
   const cut = since ? ymd(since) : "";
-  const list: ChatMessage[] = [];
-  for (const r of rs) {
+  return { chat: chatName(), isGroup: isGroupChat(), messages: rowMessages(rows()).filter((m) => !m.date || m.date >= cut) };
+}
+
+/** Message rows as the AI reads them (one without text as "[photo]" etc.), with id and date. */
+export function rowMessages(rs: HTMLElement[]): ChatMessage[] {
+  const all = rows();
+  const blockSel = working(all, SEL.block) ?? SEL.block[0];
+  const textSel = working(all.map((r) => r.querySelector(blockSel)).filter((b): b is Element => !!b), SEL.text) ?? SEL.text[0];
+  const first = dayFirst(messageTimes());
+  return rs.map((r) => {
     const m = messageOf(r, blockSel, textSel);
     const { time, from } = m ?? parsePrePlain(r.querySelector<HTMLElement>("[data-pre-plain-text]")?.dataset.prePlainText ?? "");
     const d = dateOf(time, first);
-    const date = d ? ymd(d) : undefined;
-    if (date && date < cut) continue;
-    list.push({ id: r.dataset.id ?? "", from, me: isMine(r), time, ...(date ? { date } : {}), text: m?.text || placeholder(r) });
-  }
-  return { chat: chatName(), isGroup: isGroupChat(), messages: list };
+    return { id: r.dataset.id ?? "", from, me: isMine(r), time, ...(d ? { date: ymd(d) } : {}), text: m?.text || placeholder(r) };
+  });
 }
 
 /** The user is using the window elsewhere: typing in another field, or a menu is open. */

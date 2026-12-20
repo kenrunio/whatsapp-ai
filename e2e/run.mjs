@@ -255,7 +255,7 @@ try {
   await page.locator('[aria-label="Menu"]').click();
   const item = page.locator('#menus li[data-waai="settings"]');
   await item.waitFor({ timeout: 3000 });
-  check((await item.textContent()) === "Personal Settings" && (await page.locator("#menus li").count()) === 4, `the ⋮ menu ends with "Personal Settings" (${await item.textContent()})`);
+  check((await item.textContent()) === "Personal Settings" && (await page.locator("#menus li").last().getAttribute("data-waai")) === "settings", `the ⋮ menu ends with "Personal Settings" (${await item.textContent()})`);
   await page.screenshot({ path: path.join(out, "5-menu.png") });
   const [settings] = await Promise.all([app.waitForEvent("window"), item.click()]);
   check((await page.locator("#menus li").count()) === 0, "choosing it closes the menu");

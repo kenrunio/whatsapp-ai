@@ -5,7 +5,10 @@
      user's own messages carry a delivery tick (svg titled wds-ic-read) and sit on the right —
      and a contenteditable message box that, like WhatsApp's Lexical editor, takes pasted text and
      files itself and sends on Enter or its send button. Like Lexical, it pastes over the selection it last heard of from
-     "selectionchange", which comes a moment after the selection changes. -->
+     "selectionchange", which comes a moment after the selection changes.
+     For the AI summary: several chats (clicking a row opens it, with "N unread messages" above its first unread
+     message), unread badges (aria-label "5 unread messages") and the marked-unread dot (aria-label "Marked as
+     unread"), the All / Unread chips, "Mark as unread" in a row's menu, and his own chat "Alex Stone (You)". -->
 <html>
   <head>
     <meta charset="utf-8" />
@@ -40,11 +43,13 @@
   <body>
     <div id="app">
       <div id="side">
+        <div role="tablist"><button role="tab" id="chip-all">All</button><button role="tab" id="chip-unread">Unread</button></div>
         <div id="pane-side" aria-label="Chat list">
-          <div role="row"><div><span dir="auto" title="Dan Amir">Dan Amir</span></div><div><span title="מעולה">מעולה</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg></div></div>
-          <div role="row"><div><span dir="auto" title="Board">Board</span></div><div><span title="Dan: see you">Dan: see you</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg></div></div>
-          <div role="row"><div><span dir="auto" title="Acme IR">Acme IR</span></div><div><span title="Dan: results out">Dan: results out</span></div></div>
-          <div role="row"><div><span dir="auto" title="Yael">Yael</span></div><div><span title="ok">ok</span></div></div>
+          <div role="row"><div><span dir="auto" title="Dan Amir">Dan Amir</span><div class="when">10:05</div></div><div><span title="מעולה">מעולה</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Board">Board</span><div class="when">09:40</div></div><div><span title="Dan: see you">Dan: see you</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Acme IR">Acme IR</span><div class="when">Yesterday</div></div><div><span title="Dan: results out">Dan: results out</span><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Yael">Yael</span><div class="when">09:30</div></div><div><span title="ok">ok</span><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Alex Stone (You)">Alex Stone (You)</span><div class="when">Yesterday</div></div><div><span title="notes">notes</span><span class="badge"></span></div></div>
         </div>
       </div>
       <div id="main">
@@ -100,7 +105,7 @@
       };
       list.addEventListener("scroll", () => {
         lastScroll = Date.now();
-        if (list.scrollTop > 50 || dropped.length || list.scrollHeight < list.clientHeight + 200) return;
+        if (window.__current !== "Dan Amir" || list.scrollTop > 50 || dropped.length || list.scrollHeight < list.clientHeight + 200) return;
         dropped = [...list.querySelectorAll(":scope > [data-id]")].slice(-4);
         dropped.forEach((r) => r.remove());
         window.__drops = (window.__drops ?? 0) + 1;
@@ -145,7 +150,7 @@
         }, 150);
       };
       list.addEventListener("scroll", () => {
-        if (list.scrollTop > 50 || loading || older < chatStart || document.getElementById("older")) return;
+        if (window.__current !== "Dan Amir" || list.scrollTop > 50 || loading || older < chatStart || document.getElementById("older")) return;
         if (older >= onComputer) return loadOlder();
         list.insertAdjacentHTML("afterbegin", '<div id="older" style="text-align:center;padding:8px"><span>Use WhatsApp on your phone to see older messages.</span></div>');
       });
@@ -160,11 +165,17 @@
       document.querySelector('[aria-label="Menu"]').addEventListener("click", (e) => {
         e.stopPropagation();
         if (menus.firstChild) return (menus.innerHTML = "");
-        openMenu(["Contact info", "Select messages", "Close chat"]);
+        openMenu(["Contact info", "Select messages", "Export chat", "Close chat"]);
       });
+      let menuRow = null;
       document.getElementById("pane-side").addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        openMenu(["Archive chat", "Mute notifications", "Pin chat", "Mark as unread", "Delete chat"]);
+        menuRow = e.target.closest('[role="row"]');
+        openMenu(["Archive chat", "Mute notifications", "Pin chat", ...(window.__noMarkUnread ? [] : ["Mark as unread"]), "Delete chat"]);
+      });
+      menus.addEventListener("click", (e) => {
+        const li = e.target.closest("li");
+        if (li?.textContent.trim() === "Mark as unread" && menuRow) window.__markUnread(menuRow.querySelector("span[title]").title);
       });
       document.addEventListener("click", () => (menus.innerHTML = ""));
       document.addEventListener("keydown", (e) => e.key === "Escape" && (menus.innerHTML = ""));
@@ -241,7 +252,10 @@
       });
       const send = () => {
         const t = text().trim();
-        if (t) add(true, "Alex Stone", "10:10", t);
+        if (t) {
+          add(true, "Alex Stone", "10:10", t);
+          window.__setPreview(window.__current, t.split("\n")[0].replace(/\*/g, ""), now());
+        }
         setText("");
       };
       box.addEventListener("keydown", (e) => {
@@ -265,6 +279,106 @@
           for (const p of box.querySelectorAll("p")) if (p.textContent.includes(":)")) p.textContent = p.textContent.replaceAll(":)", "🙂");
         }, 5);
       });
+
+      // ---- the chats (AI summary): each one's rows are kept aside while another is open ----------------
+      window.__current = "Dan Amir";
+      const msg = (from, text, quoteYou = false) => ({ from, text, quoteYou });
+      const chats = {
+        "Dan Amir": { group: false, unread: 0, marked: false, nodes: null, pending: [] },
+        Board: {
+          group: true, unread: 3, marked: false, nodes: null, pending: [],
+          init: [msg("Dan", "see you"), msg("Ruth", "@Alex Stone can you send the deck?"), msg("Dan", "agreed", true), msg("Ruth", "lunch at 1?")],
+        },
+        "Acme IR": { group: true, unread: 0, marked: true, nodes: null, pending: [], init: [msg("Dan", "results out")] },
+        Yael: { group: false, unread: 2, marked: false, nodes: null, pending: [], phone: "972521112233", init: [msg("Yael", "hi"), msg("Yael", "dinner at 8?"), msg("Yael", "bring wine")] },
+        "Alex Stone (You)": { group: false, unread: 0, marked: false, nodes: null, pending: [], init: [msg("Alex Stone", "notes")] },
+      };
+      const rowOf = (name) => [...document.querySelectorAll('#pane-side [role="row"]')].find((r) => r.querySelector("span[title]").title === name);
+      const drawRow = (name) => {
+        const c = chats[name];
+        const badge = rowOf(name)?.querySelector(".badge");
+        if (!badge) return;
+        if (c.unread) badge.outerHTML = `<span class="badge" aria-label="${c.unread} unread message${c.unread === 1 ? "" : "s"}">${c.unread}</span>`;
+        else if (c.marked) badge.outerHTML = '<span class="badge" aria-label="Marked as unread">●</span>';
+        else badge.outerHTML = '<span class="badge"></span>';
+      };
+      window.__setPreview = (name, text, time) => {
+        const r = rowOf(name);
+        if (!r) return;
+        const p = r.querySelectorAll("span[title]")[1];
+        p.title = text;
+        p.textContent = text;
+        r.querySelector(".when").textContent = time;
+      };
+      const addMsg = (name, m) => {
+        const c = chats[name];
+        add(m.from === "Alex Stone", m.from, now(), m.text);
+        const row = list.lastElementChild;
+        if (c.phone) row.dataset.id = `false_${c.phone}@c.us_${row.dataset.id}`;
+        if (m.quoteYou)
+          row.querySelector(".copyable-text").insertAdjacentHTML("afterbegin", '<div role="button" aria-label="Quoted message"><span dir="auto">You</span><span dir="auto" class="quoted-mention">my point</span></div>');
+      };
+      window.__openChat = (name) => {
+        const c = chats[name];
+        if (!c) return;
+        if (window.__current !== name) {
+          chats[window.__current].nodes = [...list.childNodes];
+          list.replaceChildren();
+          window.__current = name;
+          const t = document.querySelector("#main header .title span");
+          t.title = name;
+          t.textContent = name;
+          // like WhatsApp, a group's top bar has "Group video call"
+          const video = document.querySelector('#main header [data-icon="video-call"]').closest("button");
+          video.setAttribute("aria-label", c.group ? "Group video call" : "Video call");
+          video.title = video.getAttribute("aria-label");
+          if (c.nodes) list.append(...c.nodes);
+          else (c.init ?? []).forEach((m) => addMsg(name, m));
+        }
+        list.querySelectorAll(".unread-line").forEach((e) => e.remove());
+        c.pending.forEach((m) => addMsg(name, m));
+        c.pending = [];
+        if (c.unread) {
+          const rs = list.querySelectorAll(":scope > [data-id]");
+          rs[Math.max(0, rs.length - c.unread)]?.insertAdjacentHTML("beforebegin", `<div class="unread-line" style="text-align:center"><span>${c.unread} unread message${c.unread === 1 ? "" : "s"}</span></div>`);
+        }
+        c.unread = 0;
+        c.marked = false;
+        drawRow(name);
+        list.scrollTop = list.scrollHeight;
+        window.__onOpen?.(name);
+      };
+      document.getElementById("pane-side").addEventListener("click", (e) => {
+        const r = e.target.closest('[role="row"]');
+        if (r && e.button === 0) window.__openChat(r.querySelector("span[title]").title);
+      });
+      window.__markUnread = (name) => {
+        chats[name].marked = true;
+        drawRow(name);
+      };
+      window.__readOnPhone = (name) => {
+        chats[name].unread = 0;
+        chats[name].marked = false;
+        drawRow(name);
+      };
+      // a message arrives in another chat (in the open one it is read at once)
+      window.__receiveIn = (name, text) => {
+        const c = chats[name];
+        const m = msg(c.group ? "Dan" : name, text);
+        if (window.__current === name) addMsg(name, m);
+        else {
+          c.pending.push(m);
+          c.unread++;
+          drawRow(name);
+        }
+        window.__setPreview(name, c.group ? `Dan: ${text}` : text, now());
+      };
+      Object.keys(chats).forEach(drawRow);
+      // the chips: Unread shows only the unread chats (as WhatsApp does, until the filter changes)
+      document.getElementById("chip-unread").addEventListener("click", () =>
+        document.querySelectorAll('#pane-side [role="row"]').forEach((r) => (r.style.display = r.querySelector("[aria-label]") ? "" : "none")),
+      );
+      document.getElementById("chip-all").addEventListener("click", () => document.querySelectorAll('#pane-side [role="row"]').forEach((r) => (r.style.display = "")));
     </script>
   </body>
 </html>
