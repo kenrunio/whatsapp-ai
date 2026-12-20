@@ -71,3 +71,116 @@ export function lastRunLine(r: LastRun | null, now: number): string {
   const when = days === 0 ? `${clock(d)} today` : days === 1 ? `${clock(d)} yesterday` : `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${clock(d)}`;
   return `${when} · ${r.error ?? `${r.chats} ${r.chats === 1 ? "chat" : "chats"}`}`;
 }
+
+// ---- the message, built from the AI's answer -------------------------------------------------------
+
+/** One message read for the summary. */
+export interface SumMessage {
+  id: string;
+  from: string;
+  me: boolean;
+  time: string;
+  text: string;
+  /** mentions him or replies to one of his messages */
+  forMe: boolean;
+}
+
+/** One chat read for the summary. */
+export interface SumChat {
+  chat: string;
+  isGroup: boolean;
+  /** digits for a wa.me link; "" = none */
+  phone: string;
+  /** new messages read */
+  count: number;
+  /** older new messages left unread past the cap */
+  skipped: number;
+  messages: SumMessage[];
+  /** id of the newest message read: the chat's next bookmark */
+  lastId: string;
+}
+
+export interface SumInput {
+  chats: SumChat[];
+  /** chats still unread from before, with nothing new */
+  stillUnread: string[];
+  startedAt: number;
+}
+
+/** What the AI answers. */
+export interface SumAi {
+  people: { chat: string; summary: string }[];
+  groups: { chat: string; forYou: string; other: string[] }[];
+}
+
+export const SUMMARY_TITLE = "WhatsApp summary";
+/** under WhatsApp's limit for one message */
+export const MAX_MESSAGE = 60_000;
+
+/** One line, no { }, no doubled full stop at the end. */
+const clean = (s: unknown) =>
+  String(s ?? "")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.\s]+$/, "");
+
+const header = (startedAt: number, part = "") => {
+  const d = new Date(startedAt);
+  return `*${SUMMARY_TITLE} · ${clock(d)}, ${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${part}*`;
+};
+
+function chatLine(c: SumChat, body: string): string {
+  const count = c.skipped > 0 ? `${c.count}, newest ${c.count} read` : `${c.count}`;
+  const text = body || `${c.count} new ${c.count === 1 ? "message" : "messages"}`;
+  const link = !c.isGroup && /^\d{7,15}$/.test(c.phone) ? ` wa.me/${c.phone}` : "";
+  return `• *${clean(c.chat)}* (${count}) – ${text}${body ? "." : ""}${link}`;
+}
+
+/** The summary as one or more WhatsApp messages; none when no chat has anything new. */
+export function summaryMessages(input: SumInput, ai: SumAi): string[] {
+  if (!input.chats.length) return [];
+  const people = new Map((ai?.people ?? []).map((p) => [chatKey(String(p?.chat ?? "")), p]));
+  const groups = new Map((ai?.groups ?? []).map((g) => [chatKey(String(g?.chat ?? "")), g]));
+  const personLines = input.chats.filter((c) => !c.isGroup).map((c) => chatLine(c, clean(people.get(chatKey(c.chat))?.summary)));
+  const groupEntries = input.chats
+    .filter((c) => c.isGroup)
+    .map((c) => {
+      const g = groups.get(chatKey(c.chat));
+      const forYou = clean(g?.forYou);
+      const other = (Array.isArray(g?.other) ? g.other : []).map(clean).filter(Boolean);
+      const body = [forYou && `For you: ${forYou}`, other.length && `Other discussions: ${other.join(", ")}`].filter(Boolean).join(". ");
+      return { forYou: !!forYou, line: chatLine(c, body) };
+    });
+  const groupLines = [...groupEntries.filter((g) => g.forYou), ...groupEntries.filter((g) => !g.forYou)].map((g) => g.line);
+  const sections: { title: string; lines: string[] }[] = [];
+  if (personLines.length) sections.push({ title: "*People*", lines: personLines });
+  if (groupLines.length) sections.push({ title: "*Groups*", lines: groupLines });
+  const tail = input.stillUnread.length ? `Still unread from earlier: ${input.stillUnread.map(clean).join(", ")}` : "";
+
+  // the parts: each starts with the header (numbered when there is more than one), a section's title
+  // is repeated at the top of a part that carries on its lines, and a chat's line is never cut
+  const reserve = header(input.startedAt, " (99/99)").length;
+  const parts: string[][] = [];
+  let cur: string[] = [];
+  let size = reserve;
+  const len = (lines: string[]) => lines.reduce((s, l) => s + l.length + 1, 0);
+  /** `lines`, or `fresh` instead when they start a new part */
+  const add = (lines: string[], fresh = lines) => {
+    if (cur.length && size + len(lines) > MAX_MESSAGE) {
+      parts.push(cur);
+      cur = [];
+      size = reserve;
+      lines = fresh;
+    }
+    cur.push(...lines);
+    size += len(lines);
+  };
+  for (const s of sections) s.lines.forEach((l, n) => add(n === 0 ? ["", s.title, l] : [l], ["", s.title, l]));
+  if (tail) add(["", tail]);
+  parts.push(cur);
+  return parts.map((p, n) => [header(input.startedAt, parts.length > 1 ? ` (${n + 1}/${parts.length})` : ""), ...p].join("\n"));
+}
+
+/** A chat-list preview of a summary ("WhatsApp summary · 13:00, Sun 20 Dec"). */
+export const isSummaryPreview = (preview: string) => new RegExp(`^\\*?${SUMMARY_TITLE} ·`).test(preview.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());

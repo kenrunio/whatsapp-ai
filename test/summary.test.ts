@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chatKey, estimateLeftMs, hhmm, lastRunLine, parseHhmm, validateTimes } from "../src/shared/summary";
+import { MAX_MESSAGE, SumAi, SumChat, SumInput, chatKey, estimateLeftMs, hhmm, isSummaryPreview, lastRunLine, parseHhmm, summaryMessages, validateTimes } from "../src/shared/summary";
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime();
 
@@ -67,5 +67,95 @@ describe("AI summary: the last run", () => {
   });
   it("names the day for older runs", () => {
     expect(lastRunLine({ at: at(13, 13, 2), chats: 3 }, at(20, 15, 0))).toBe("Sun 13 Dec 13:02 · 3 chats");
+  });
+});
+
+const chat = (name: string, o: Partial<SumChat> = {}): SumChat => ({ chat: name, isGroup: false, phone: "", count: 1, skipped: 0, messages: [], lastId: `${name}-last`, ...o });
+const input = (chats: SumChat[], stillUnread: string[] = []): SumInput => ({ chats, stillUnread, startedAt: at(20, 13, 0) });
+
+describe("AI summary: the message", () => {
+  it("builds the two parts with links and counts", () => {
+    const i = input(
+      [
+        chat("Dan Amir", { phone: "972501234567", count: 3 }),
+        chat("Board 2027", { isGroup: true, count: 42 }),
+        chat("Building residents", { isGroup: true, count: 300, skipped: 18 }),
+      ],
+      ["Mum", "Parents of 3B"],
+    );
+    const ai: SumAi = {
+      people: [{ chat: "Dan Amir", summary: "wants to move Thursday's call to 16:00, asks you to confirm." }],
+      groups: [
+        { chat: "Board 2027", forYou: "Ehud needs the Q4 deck by Monday", other: ["venue vote closes tomorrow", "new member Noa joined"] },
+        { chat: "Building residents", forYou: "", other: ["water off Tuesday 9–12"] },
+      ],
+    };
+    expect(summaryMessages(i, ai)).toEqual([
+      [
+        "*WhatsApp summary · 13:00, Sun 20 Dec*",
+        "",
+        "*People*",
+        "• *Dan Amir* (3) – wants to move Thursday's call to 16:00, asks you to confirm. wa.me/972501234567",
+        "",
+        "*Groups*",
+        "• *Board 2027* (42) – For you: Ehud needs the Q4 deck by Monday. Other discussions: venue vote closes tomorrow, new member Noa joined.",
+        "• *Building residents* (300, newest 300 read) – Other discussions: water off Tuesday 9–12.",
+        "",
+        "Still unread from earlier: Mum, Parents of 3B",
+      ].join("\n"),
+    ]);
+  });
+
+  it("puts groups with something for you first", () => {
+    const i = input([chat("Quiet", { isGroup: true }), chat("Loud", { isGroup: true })]);
+    const out = summaryMessages(i, { people: [], groups: [{ chat: "Quiet", forYou: "", other: ["lunch"] }, { chat: "Loud", forYou: "Dan asked you", other: [] }] })[0];
+    expect(out.indexOf("*Loud*")).toBeLessThan(out.indexOf("*Quiet*"));
+    expect(out).toContain("• *Loud* (1) – For you: Dan asked you.");
+    expect(out).not.toContain("*People*");
+  });
+
+  it("still lists a chat the AI left out, and ignores one it made up", () => {
+    const out = summaryMessages(input([chat("Yael", { count: 2 }), chat("Board", { isGroup: true, count: 5 })]), {
+      people: [{ chat: "Somebody else", summary: "invented" }],
+      groups: [{ chat: "board", forYou: "", other: [] }],
+    })[0];
+    expect(out).toContain("• *Yael* (2) – 2 new messages");
+    expect(out).toContain("• *Board* (5) – 5 new messages");
+    expect(out).not.toContain("invented");
+  });
+
+  it("removes { and } and keeps each chat on one line", () => {
+    const out = summaryMessages(input([chat("Dan", { phone: "" })]), { people: [{ chat: "Dan", summary: "use {x}\nnow" }], groups: [] })[0];
+    expect(out).toContain("• *Dan* (1) – use x now.");
+    expect(out).not.toMatch(/[{}]/);
+  });
+
+  it("links only people with a phone number", () => {
+    const out = summaryMessages(input([chat("Dan", { phone: "12" }), chat("G", { isGroup: true, phone: "972501234567" })]), { people: [], groups: [] })[0];
+    expect(out).not.toContain("wa.me");
+  });
+
+  it("sends nothing when no chat has anything new", () => {
+    expect(summaryMessages(input([], ["Mum"]), { people: [], groups: [] })).toEqual([]);
+  });
+
+  it("splits a long summary between chats", () => {
+    const chats = Array.from({ length: 200 }, (_, n) => chat(`Person ${n}`));
+    const people = chats.map((c) => ({ chat: c.chat, summary: "x".repeat(400) }));
+    const parts = summaryMessages(input(chats), { people, groups: [] });
+    expect(parts.length).toBeGreaterThan(1);
+    parts.forEach((p, n) => {
+      expect(p.length).toBeLessThanOrEqual(MAX_MESSAGE);
+      expect(p.startsWith(`*WhatsApp summary · 13:00, Sun 20 Dec (${n + 1}/${parts.length})*`)).toBe(true);
+    });
+    const lines = parts.join("\n").split("\n").filter((l) => l.startsWith("• "));
+    expect(lines).toHaveLength(200);
+    lines.forEach((l) => expect(l).toMatch(/^• \*Person \d+\* \(1\) – x{400}\.$/));
+  });
+
+  it("knows a summary in a chat-list preview", () => {
+    expect(isSummaryPreview("WhatsApp summary · 13:00, Sun 20 Dec")).toBe(true);
+    expect(isSummaryPreview("\u200e*WhatsApp summary · 13:00, Sun 20 Dec*")).toBe(true);
+    expect(isSummaryPreview("Re: WhatsApp summary")).toBe(false);
   });
 });
