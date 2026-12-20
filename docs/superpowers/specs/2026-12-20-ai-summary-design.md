@@ -302,3 +302,13 @@ pressing send.
   read, it stops opening chats and sends what it has. People are read first, then groups, guessed
   from the chat list (an unread group's row shows its sender before the preview). The right-click
   that marks a chat unread goes to the chat's name (on the row it did nothing on the real WhatsApp).
+- 1.2.3 (Kenny, 21 December 2026, after the first summary that arrived): each summary line starts
+  with a left-to-right mark (and each name in the "still unread" lists ends with one), so a line that
+  starts with a Hebrew name keeps its order; a blank line between groups. For people only, the 2
+  messages before the unread ones go to the AI marked [earlier], as context: "Focus is the unread
+  message though." Communities: a community's row opens its group, whose top bar names the group
+  first and the community second, so a chat counts as open by either of the top bar's first two
+  lines (probe16 on the real WhatsApp). Phone numbers are kept per chat once looked up
+  (summary.phones), so each person costs the extra lookup only once; groups get no link (Kenny:
+  "Groups we will have to skip for now"). WhatsApp's own unread position can't be put back: marking a
+  chat unread brings back only the dot; the app's bookmark is what remembers where it got to.

@@ -29,6 +29,7 @@ import {
   rowMessages,
   rowName,
   rowPreview,
+  isChatOpen,
   rowLooksGroup,
   rowUnread,
   rows,
@@ -271,7 +272,7 @@ export function setupSummary(d: SummaryDeps) {
   /** Open a chat and wait for its messages to settle. */
   async function open(row: HTMLElement, chat: string): Promise<boolean> {
     openRow(row);
-    if (!(await until(() => chatKey(chatName()) === chatKey(chat), 5000))) return false;
+    if (!(await until(() => isChatOpen(chat), 5000))) return false;
     await wait(400);
     let n = -1;
     await until(() => {
@@ -369,9 +370,12 @@ export function setupSummary(d: SummaryDeps) {
       forMe: mentionsMe(picked[i], me) || repliesToMe(picked[i]),
     }));
     const isGroup = isGroupChat();
+    // a person's 2 messages before the new ones: context for the AI (people only, Kenny 21 Dec 2026)
+    const at = picked.length ? all.indexOf(picked[0]) : -1;
+    const earlier = isGroup || at <= 0 ? [] : rowMessages(all.slice(Math.max(0, at - 2), at)).map((m) => ({ id: m.id ?? "", from: m.from, me: m.me, time: m.time, text: m.text, forMe: false }));
     return {
       read: messages.length > 0,
-      chat: { isGroup, phone: isGroup ? "" : chatPhone(), count: messages.length, skipped, messages, lastId: messages.at(-1)?.id ?? "" },
+      chat: { isGroup, phone: isGroup ? "" : chatPhone(), count: messages.length, skipped, messages, ...(earlier.length ? { earlier } : {}), lastId: messages.at(-1)?.id ?? "" },
     };
   }
 
@@ -488,7 +492,9 @@ export function setupSummary(d: SummaryDeps) {
     closeDialog();
     warnEl?.remove();
     const startedAt = Date.now();
-    const back = chatName();
+    // the chat-list name of the open chat (a community's group shows the community's name second)
+    const openRowNow = listRows().find((r) => isChatOpen(rowName(r)));
+    const back = (openRowNow && rowName(openRowNow)) || chatName();
     const chipWasOn = unreadFilterOn();
     showCover();
     let outcome: SummaryOutcome;
@@ -500,7 +506,7 @@ export function setupSummary(d: SummaryDeps) {
     try {
       allFilterButton()?.click();
       await wait(300);
-      if (back && chatKey(chatName()) !== chatKey(back)) {
+      if (back && !isChatOpen(back)) {
         const row = await findRow(named(back));
         // opening it again reads it: if this run read it, mark it unread once more
         if (row && (await open(row, back)) && readInRun.has(chatKey(back))) await markUnreadViaMenu((await findRow(named(back))) ?? row);

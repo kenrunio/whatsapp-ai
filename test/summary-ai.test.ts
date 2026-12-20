@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { AiConfig } from "../src/main/ai/client";
 import { FAKE_KEY, startFake } from "../src/main/ai/fake";
-import { summarize, summaryPrompt, summaryTranscripts } from "../src/main/ai/summary";
+import { SUMMARY_SYSTEM, summarize, summaryPrompt, summaryTranscripts } from "../src/main/ai/summary";
 import { Conversations } from "../src/main/conversation";
 import { FORM_DEFAULTS } from "../src/shared/conversation";
 import { SumChat, SumInput, SumMessage } from "../src/shared/summary";
@@ -29,6 +29,19 @@ describe("AI summary: what the model reads", () => {
       new_messages: 3,
       transcript: "[12:58] Dan: hi ⏎ all\n[12:58] [for you] Dan: @Alex Stone deck?\n[12:58] [me] Alex Stone: sent",
     });
+  });
+
+  it("puts a person's earlier messages first, marked [earlier], as context only", () => {
+    const [t] = summaryTranscripts(input([chat("Yael", [m("3", "so is 8 ok?", { from: "Yael" })], { earlier: [m("1", "dinner Thursday?", { me: true, from: "Alex Stone" }), m("2", "sure", { from: "Yael" })] })]));
+    expect(t.transcript).toBe("[12:58] [earlier] [me] Alex Stone: dinner Thursday?\n[12:58] [earlier] Yael: sure\n[12:58] Yael: so is 8 ok?");
+    expect(t.new_messages).toBe(1);
+    expect(SUMMARY_SYSTEM).toMatch(/\[earlier\].*context/);
+  });
+
+  it("drops earlier messages first when it's too long", () => {
+    const out = summaryTranscripts(input([chat("Yael", [m("p1", "y".repeat(90))], { earlier: [m("e1", "e".repeat(90))] }), chat("Board", [m("g1", "x".repeat(90))], { isGroup: true })]), 220);
+    expect(out.map((c) => c.transcript.includes("[earlier]"))).toEqual([false, false]);
+    expect(out.every((c) => c.transcript.length > 0)).toBe(true);
   });
 
   it("trims groups' oldest messages before any person's when it's too long", () => {

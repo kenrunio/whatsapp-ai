@@ -110,10 +110,14 @@ export interface SummaryOutcome {
   bookmarks?: Record<string, string>;
   /** sent, but some chats went wrong ("couldn't read X; couldn't mark Y unread again") */
   problems?: string;
+  /** chatKey → phone numbers looked up in this run ("" = none shown) */
+  phones?: Record<string, string>;
 }
 
 /** main → page: run now */
 export interface SummaryStart {
   manual: boolean;
   bookmarks: Record<string, string>;
+  /** chatKey → phone numbers already looked up */
+  phones: Record<string, string>;
 }

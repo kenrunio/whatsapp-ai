@@ -18,6 +18,7 @@
 
 import type { ChatContext, ChatMessage } from "../shared/ipc";
 import { sameChat } from "../shared/notify";
+import { chatKey } from "../shared/summary";
 
 export const SEL = {
   composer: ['footer div[contenteditable="true"]', '[contenteditable="true"][role="textbox"]', '[contenteditable="true"]'],
@@ -547,6 +548,14 @@ export const isSelfRow = (row: Element) => isSelfName(rowName(row));
 export const isSelfChatOpen = () =>
   [...(chatHeader()?.querySelectorAll<HTMLElement>("span") ?? [])].some((s) => isSelfHeader(s.title || s.textContent || ""));
 export const isSelfHeader = (name: string) => isSelfName(name) || /^message yourself$/i.test(name.replace(DIR_MARKS, "").trim());
+
+/** The top bar's first lines: the chat's name, then (for a community's group) the community's. */
+const headerLines = () =>
+  [...(chatHeader()?.querySelectorAll<HTMLElement>('span[dir="auto"]') ?? [])].map((s) => (s.title || s.textContent || "").trim()).filter(Boolean);
+
+/** Is this chat (a chat-list name) the open one? A community's row opens its group, whose top bar
+ *  names the group first and the community second. */
+export const isChatOpen = (name: string) => headerLines().slice(0, 2).some((l) => chatKey(l) === chatKey(name));
 
 /** Does a row look like a group's? Its preview starts with the sender ("Dan:"), which a person's never
  *  does; a group whose last message is his own shows none, so this is a guess for ordering only. */

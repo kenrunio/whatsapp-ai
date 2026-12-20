@@ -73,6 +73,9 @@ describe("AI summary: the last run", () => {
 const chat = (name: string, o: Partial<SumChat> = {}): SumChat => ({ chat: name, isGroup: false, phone: "", count: 1, skipped: 0, messages: [], lastId: `${name}-last`, ...o });
 const input = (chats: SumChat[], stillUnread: string[] = []): SumInput => ({ chats, stillUnread, startedAt: at(20, 13, 0) });
 
+/** the left-to-right mark that keeps a line (and a Hebrew name in a list) in order */
+const L = "\u200e";
+
 describe("AI summary: the message", () => {
   it("builds the two parts with links and counts", () => {
     const i = input(
@@ -95,13 +98,14 @@ describe("AI summary: the message", () => {
         "*WhatsApp summary · 13:00, Sun 20 Dec*",
         "",
         "*People*",
-        "• *Dan Amir* (3) – wants to move Thursday's call to 16:00, asks you to confirm. wa.me/972501234567",
+        `${L}• *Dan Amir* (3) – wants to move Thursday's call to 16:00, asks you to confirm. wa.me/972501234567`,
         "",
         "*Groups*",
-        "• *Board 2027* (42) – For you: Ehud needs the Q4 deck by Monday. Other discussions: venue vote closes tomorrow, new member Noa joined.",
-        "• *Building residents* (318, newest 300 read) – Other discussions: water off Tuesday 9–12.",
+        `${L}• *Board 2027* (42) – For you: Ehud needs the Q4 deck by Monday. Other discussions: venue vote closes tomorrow, new member Noa joined.`,
         "",
-        "Still unread from earlier: Mum, Parents of 3B",
+        `${L}• *Building residents* (318, newest 300 read) – Other discussions: water off Tuesday 9–12.`,
+        "",
+        `Still unread from earlier: Mum${L}, Parents of 3B${L}`,
       ].join("\n"),
     ]);
   });
@@ -111,17 +115,26 @@ describe("AI summary: the message", () => {
     const text = summaryMessages(i, { people: [{ chat: "Dan Amir", summary: "hi" }], groups: [] })[0];
     expect(text.split("\n").slice(-4)).toEqual([
       "",
-      "Still unread from earlier: Mum",
-      "Couldn't read (open it to check): Firefly 9739 2026",
-      "Read but couldn't mark unread again: Hamevasser Reunion",
+      `Still unread from earlier: Mum${L}`,
+      `Couldn't read (open it to check): Firefly 9739 2026${L}`,
+      `Read but couldn't mark unread again: Hamevasser Reunion${L}`,
     ]);
+  });
+
+  it("keeps a line that starts with a Hebrew name left to right", () => {
+    const out = summaryMessages(input([chat("פורום קשרי משקיעים", { isGroup: true, count: 4 })], ["עדכונים ROOMS", "Liness"]), {
+      people: [],
+      groups: [{ chat: "פורום קשרי משקיעים", forYou: "", other: ["new podcast episode"] }],
+    })[0];
+    expect(out).toContain(`\n${L}• *פורום קשרי משקיעים* (4) – Other discussions: new podcast episode.`);
+    expect(out).toContain(`Still unread from earlier: עדכונים ROOMS${L}, Liness${L}`);
   });
 
   it("puts groups with something for you first", () => {
     const i = input([chat("Quiet", { isGroup: true }), chat("Loud", { isGroup: true })]);
     const out = summaryMessages(i, { people: [], groups: [{ chat: "Quiet", forYou: "", other: ["lunch"] }, { chat: "Loud", forYou: "Dan asked you", other: [] }] })[0];
     expect(out.indexOf("*Loud*")).toBeLessThan(out.indexOf("*Quiet*"));
-    expect(out).toContain("• *Loud* (1) – For you: Dan asked you.");
+    expect(out).toContain(`${L}• *Loud* (1) – For you: Dan asked you.`);
     expect(out).not.toContain("*People*");
   });
 
@@ -130,20 +143,20 @@ describe("AI summary: the message", () => {
       people: [{ chat: "Somebody else", summary: "invented" }],
       groups: [{ chat: "board", forYou: "", other: [] }],
     })[0];
-    expect(out).toContain("• *Yael* (2) – 2 new messages");
-    expect(out).toContain("• *Board* (5) – 5 new messages");
+    expect(out).toContain(`${L}• *Yael* (2) – 2 new messages`);
+    expect(out).toContain(`${L}• *Board* (5) – 5 new messages`);
     expect(out).not.toContain("invented");
   });
 
   it("removes { and } and keeps each chat on one line", () => {
     const out = summaryMessages(input([chat("Dan", { phone: "" })]), { people: [{ chat: "Dan", summary: "use {x}\nnow" }], groups: [] })[0];
-    expect(out).toContain("• *Dan* (1) – use x now.");
+    expect(out).toContain(`${L}• *Dan* (1) – use x now.`);
     expect(out).not.toMatch(/[{}]/);
   });
 
   it("doesn't put a full stop after a question", () => {
     const out = summaryMessages(input([chat("G", { isGroup: true })]), { people: [], groups: [{ chat: "G", forYou: "can you send the deck?", other: ["who's in?"] }] })[0];
-    expect(out).toContain("• *G* (1) – For you: can you send the deck? Other discussions: who's in?");
+    expect(out).toContain(`${L}• *G* (1) – For you: can you send the deck? Other discussions: who's in?`);
     expect(out).not.toContain("?.");
   });
 
@@ -165,9 +178,9 @@ describe("AI summary: the message", () => {
       expect(p.length).toBeLessThanOrEqual(MAX_MESSAGE);
       expect(p.startsWith(`*WhatsApp summary · 13:00, Sun 20 Dec (${n + 1}/${parts.length})*`)).toBe(true);
     });
-    const lines = parts.join("\n").split("\n").filter((l) => l.startsWith("• "));
+    const lines = parts.join("\n").split("\n").filter((l) => l.startsWith(`${L}• `));
     expect(lines).toHaveLength(200);
-    lines.forEach((l) => expect(l).toMatch(/^• \*Person \d+\* \(1\) – x{400}\.$/));
+    lines.forEach((l) => expect(l).toMatch(/^\u200e• \*Person \d+\* \(1\) – x{400}\.$/));
   });
 
   it("knows a summary in a chat-list preview", () => {

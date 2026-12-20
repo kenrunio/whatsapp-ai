@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, isChatOpen, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -343,6 +343,17 @@ describe("AI summary: the chat list", () => {
     expect(isSelfChatOpen()).toBe(true);
     head(["Board", "Dan, Yael, You"]);
     expect(isSelfChatOpen()).toBe(false);
+  });
+
+  it("knows a chat is open by its top bar's first line, or its second for a community's group", () => {
+    const head = (lines: string[]) => (document.body.innerHTML = `<div id="main"><header>${lines.map((l) => `<span dir="auto" title="${l}">${l}</span>`).join("")}</header></div>`);
+    head(["Board", "Dan, Yael, You"]);
+    expect(isChatOpen("Board")).toBe(true);
+    expect(isChatOpen("Yael")).toBe(false);
+    // a community's row opens its group: the group's name, then the community's
+    head(["General :)", "Firefly 9739 2026", "Dan, You"]);
+    expect(isChatOpen("Firefly 9739 2026")).toBe(true);
+    expect(isChatOpen("Dan, You")).toBe(false);
   });
 
   it("takes a row that shows a sender before its preview for a group", () => {

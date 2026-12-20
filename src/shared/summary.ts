@@ -16,10 +16,12 @@ export interface SummarySettings {
   times: number[];
   /** chatKey → id of the last message summarised */
   bookmarks: Record<string, string>;
+  /** chatKey → a person's phone number from their contact info ("" = looked, none shown), so each is looked up once */
+  phones?: Record<string, string>;
   lastRun: LastRun | null;
 }
 
-export const SUMMARY_DEFAULTS: SummarySettings = { enabled: false, times: [480, 780, 1080], bookmarks: {}, lastRun: null };
+export const SUMMARY_DEFAULTS: SummarySettings = { enabled: false, times: [480, 780, 1080], bookmarks: {}, phones: {}, lastRun: null };
 
 export const TIMES_LIMIT = [1, 8] as const;
 
@@ -88,6 +90,8 @@ export interface SumMessage {
 /** One chat read for the summary. */
 export interface SumChat {
   chat: string;
+  /** a person's messages just before the new ones (at most 2), already seen: context for the AI only */
+  earlier?: SumMessage[];
   isGroup: boolean;
   /** digits for a wa.me link; "" = none */
   phone: string;
@@ -144,11 +148,15 @@ export function pickUnread<T>(fresh: T[], known: number | null, cap: number): { 
   return { picked, skipped: Math.max(0, Math.max(known ?? 0, fresh.length) - picked.length) };
 }
 
+/** Left-to-right mark: a WhatsApp line takes its direction from its first letter, so a line starting
+ *  with a Hebrew name would turn right to left and jumble the count and the text after it. */
+const LTR = "\u200e";
+
 function chatLine(c: SumChat, body: string): string {
   const count = c.skipped > 0 ? `${c.count + c.skipped}, newest ${c.count} read` : `${c.count}`;
   const text = body || `${c.count} new ${c.count === 1 ? "message" : "messages"}`;
   const link = !c.isGroup && /^\d{7,15}$/.test(c.phone) ? ` wa.me/${c.phone}` : "";
-  return `• *${clean(c.chat)}* (${count}) – ${body ? sentence(text) : text}${link}`;
+  return `${LTR}• *${clean(c.chat)}* (${count}) – ${body ? sentence(text) : text}${link}`;
 }
 
 /** The summary as one or more WhatsApp messages; none when no chat has anything new. */
@@ -170,7 +178,8 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
   const sections: { title: string; lines: string[] }[] = [];
   if (personLines.length) sections.push({ title: "*People*", lines: personLines });
   if (groupLines.length) sections.push({ title: "*Groups*", lines: groupLines });
-  const list = (label: string, chats: string[] | undefined) => (chats?.length ? [`${label}: ${chats.map(clean).join(", ")}`] : []);
+  // a mark after each name, so two Hebrew names side by side don't swap places
+  const list = (label: string, chats: string[] | undefined) => (chats?.length ? [`${label}: ${chats.map((c) => clean(c) + LTR).join(", ")}`] : []);
   const tail = [
     ...list("Still unread from earlier", input.stillUnread),
     ...list("Couldn't read (open it to check)", input.couldntRead),
@@ -195,7 +204,8 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
     cur.push(...lines);
     size += len(lines);
   };
-  for (const s of sections) s.lines.forEach((l, n) => add(n === 0 ? ["", s.title, l] : [l], ["", s.title, l]));
+  // groups' lines are long: a blank line between them
+  for (const s of sections) s.lines.forEach((l, n) => add(n === 0 ? ["", s.title, l] : s.title === "*Groups*" ? ["", l] : [l], ["", s.title, l]));
   if (tail.length) add(["", ...tail]);
   parts.push(cur);
   return parts.map((p, n) => [header(input.startedAt, parts.length > 1 ? ` (${n + 1}/${parts.length})` : ""), ...p].join("\n"));

@@ -50,6 +50,7 @@
           <div role="row"><div><span dir="auto" title="Dan Amir">Dan Amir</span><div class="when">10:05</div></div><div><span title="מעולה">מעולה</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Board">Board</span><div class="when">09:40</div></div><div><span>Dan:</span> <span title="see you">see you</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Acme IR">Acme IR</span><div class="when">Yesterday</div></div><div><span title="Dan: results out">Dan: results out</span><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Firefly">Firefly</span><div class="when">Yesterday</div></div><div><span title="General :)">General :)</span> <span>Dan:</span> <span title="welcome">welcome</span><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Yael">Yael</span><div class="when">09:30</div></div><div><span title="ok">ok</span><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Alex Stone (You)">Alex Stone (You)</span><div class="when">Yesterday</div></div><div><span title="notes">notes</span><span class="badge"></span></div></div>
         </div>
@@ -292,6 +293,8 @@
           init: [msg("Dan", "see you"), msg("Ruth", "@Alex Stone can you send the deck?"), msg("Dan", "agreed", true), msg("Ruth", "lunch at 1?")],
         },
         "Acme IR": { group: true, unread: 0, marked: true, nodes: null, pending: [], init: [msg("Dan", "results out")] },
+        // a community: its row opens its group, whose top bar names the group, then the community
+        Firefly: { group: true, unread: 0, marked: false, nodes: null, pending: [], sub: "General :)", init: [msg("Dan", "welcome")] },
         Yael: { group: false, unread: 2, marked: false, nodes: null, pending: [], phone: "972521112233", init: [msg("Yael", "hi"), msg("Yael", "dinner at 8?"), msg("Yael", "bring wine")] },
         "Alex Stone (You)": { group: false, unread: 0, marked: false, nodes: null, pending: [], init: [msg("Alex Stone", "notes")] },
       };
@@ -309,7 +312,7 @@
       window.__setPreview = (name, text, time) => {
         const r = rowOf(name);
         if (!r) return;
-        const p = r.querySelectorAll("span[title]")[1];
+        const p = [...r.querySelectorAll("span[title]")].at(-1);
         p.title = text;
         p.textContent = text;
         r.querySelector(".when").textContent = time;
@@ -332,9 +335,11 @@
           const t = document.querySelector("#main header .title span");
           // like WhatsApp, his own chat's top bar: his name, then "… (You)" and "Message yourself"
           const self = name === "Alex Stone (You)";
-          t.title = self ? "Alex Stone" : name;
+          t.title = self ? "Alex Stone" : c.sub ?? name;
           t.textContent = t.title;
           document.querySelector("#main header .title .self-lines")?.remove();
+          document.querySelector("#main header .title .community")?.remove();
+          if (c.sub) t.insertAdjacentHTML("afterend", `<span class="community" dir="auto" title="${name}">${name}</span>`);
           if (self) t.insertAdjacentHTML("afterend", '<span class="self-lines"><span title="Alex Stone (You)">Alex Stone (You)</span> <span>Message yourself</span></span>');
           // like WhatsApp, a group's top bar has "Group video call"
           let video = document.querySelector('#main header button[aria-label$="ideo call"]');

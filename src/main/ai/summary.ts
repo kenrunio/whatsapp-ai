@@ -2,7 +2,7 @@
 // group what is aimed at him plus half a sentence per other topic. The app, not the model, turns the
 // answer into the message (shared/summary.ts), so names and links can't be invented.
 
-import type { SumAi, SumInput } from "../../shared/summary";
+import type { SumAi, SumChat, SumInput, SumMessage } from "../../shared/summary";
 import { AiConfig, completeJson } from "./client";
 import { Clock, Me } from "./compose";
 import { AiError } from "./provider";
@@ -14,6 +14,7 @@ export const SUMMARY_SYSTEM =
   "You summarise the user's unread WhatsApp chats for him (\"me\" is his name), so he can see at a glance what came in. " +
   "Write everything in \"language\", whatever language the chats are in. " +
   "\"chats\" holds each chat's new messages, oldest first: \"kind\" is person or group. Lines marked [for you] mention him or reply to him; lines marked [me] are his own. " +
+  "Lines marked [earlier] come before the new messages and he has already seen them: they are context only, to make sense of the new messages — never summarise them as new. " +
   "For each person: one short sentence saying what they said or want, and what they want from him, if anything. " +
   "For each group: \"forYou\" — what is aimed at him (mentions of him, replies to him, questions or requests to him), in one short sentence, or empty if nothing is; " +
   "\"other\" — the other things that came up, half a sentence each (\"school finishes 14:00 tomorrow\", \"volunteers wanted for the magic show\"), " +
@@ -31,22 +32,23 @@ export interface ChatTranscript {
 
 /** Each chat's new messages as lines; over `max` characters, groups lose their oldest lines first, then people. */
 export function summaryTranscripts(input: SumInput, max = MAX_INPUT): ChatTranscript[] {
-  const chats = input.chats.map((c) => ({
-    c,
-    lines: c.messages.map((m) => {
-      const text = m.text.replace(/\s*(\r\n|\r|\n)\s*/g, " ⏎ ");
-      return `[${m.time}] ${m.forMe ? "[for you] " : ""}${m.me ? "[me] " : ""}${m.from || c.chat}: ${text}`;
-    }),
-  }));
-  const size = () => chats.reduce((s, x) => s + x.lines.reduce((t, l) => t + l.length + 1, 0), 0);
+  const line = (c: SumChat, m: SumMessage, earlier = false) => {
+    const text = m.text.replace(/\s*(\r\n|\r|\n)\s*/g, " ⏎ ");
+    return `[${m.time}] ${earlier ? "[earlier] " : ""}${m.forMe ? "[for you] " : ""}${m.me ? "[me] " : ""}${m.from || c.chat}: ${text}`;
+  };
+  const chats = input.chats.map((c) => ({ c, earlier: (c.earlier ?? []).map((m) => line(c, m, true)), lines: c.messages.map((m) => line(c, m)) }));
+  const size = () => chats.reduce((s, x) => s + [...x.earlier, ...x.lines].reduce((t, l) => t + l.length + 1, 0), 0);
   let total = size();
+  // too long: the context goes first
+  for (const x of chats)
+    while (total > max && x.earlier.length) total -= x.earlier.shift()!.length + 1;
   while (total > max) {
     const pool = chats.filter((x) => x.c.isGroup && x.lines.length);
     const from = (pool.length ? pool : chats.filter((x) => x.lines.length)).sort((a, b) => b.lines.join("\n").length - a.lines.join("\n").length)[0];
     if (!from) break;
     total -= from.lines.shift()!.length + 1;
   }
-  return chats.map(({ c, lines }) => ({ chat: c.chat, kind: c.isGroup ? "group" : "person", new_messages: c.count, transcript: lines.join("\n") }));
+  return chats.map(({ c, earlier, lines }) => ({ chat: c.chat, kind: c.isGroup ? "group" : "person", new_messages: c.count, transcript: [...earlier, ...lines].join("\n") }));
 }
 
 export function summaryPrompt(input: SumInput, me: Me, language: string, clock: Clock): string {

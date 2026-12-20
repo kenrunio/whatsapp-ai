@@ -624,7 +624,7 @@ try {
   check(
     /^\*WhatsApp summary · \d\d:\d\d, /.test(sent) &&
       sent.includes("*People*") &&
-      sent.includes("• *Yael* (2) – Summary: bring wine. wa.me/972521112233") &&
+      sent.includes("• *Yael* (2) – Summary: bring wine (after: hi). wa.me/972521112233") &&
       sent.includes("*Groups*") &&
       sent.includes("• *Board* (3) – For you: @Alex Stone can you send the deck? Other discussions: topics in Board.") &&
       sent.includes("Still unread from earlier: Acme IR") &&
@@ -735,6 +735,12 @@ try {
     !run.error && sent.includes("*Yael*") && sent.includes("Couldn't read (open it to check): Board") && (await marked("Board")) && (await marked("Yael")),
     `a chat that won't open is skipped and named (${run.error}, ${JSON.stringify(sent.slice(-120))})`,
   );
+
+  // a community: its row opens its group, whose top bar names the group first; it is read all the same
+  await page.evaluate(() => window.__receiveIn("Firefly", "meeting moved to 6"));
+  run = await summarizeNow();
+  sent = (await texts(SELF)).at(-1) ?? "";
+  check(!run.error && sent.includes("*Firefly* (1)") && !sent.includes("Couldn't read") && (await marked("Firefly")), `a community is read (${run.error}, ${JSON.stringify(sent.slice(-160))})`);
 
   // the warning: Not now skips the run
   before = lastRunAt();

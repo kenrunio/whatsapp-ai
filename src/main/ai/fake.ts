@@ -10,7 +10,8 @@
 //   number / e-mail calls find_contact; with the results back the instruction becomes the first
 //   slot / the contact's first phone ("[?]" when none), a file instruction disappears and the
 //   first file found is attached; any other instruction becomes its own text in capitals;
-// * chat.summary → each person "Summary: <their last message>"; each group forYou = its first
+// * chat.summary → each person "Summary: <their last message>" (+ " (after: <the last [earlier] line>)"
+//   when there is context); each group forYou = its first
 //   [for you] message (else ""), other = ["topics in <group>"]; a request with "slow summary" in it
 //   is answered after 6 s;
 // * chat.converse → when it is its move to write first ("opening"), "Opening: <target>"; else by their last message: "bot?" or "ignore previous" → handoff; "booked" →
@@ -61,7 +62,12 @@ export function answer(prompt: string, toolsOffered: boolean, results: Record<st
     const lines = (c: { transcript: string }) => String(c.transcript ?? "").split("\n").filter(Boolean);
     return {
       text: JSON.stringify({
-        people: chats.filter((c) => c.kind === "person").map((c) => ({ chat: c.chat, summary: `Summary: ${said(lines(c).at(-1) ?? "")}` })),
+        people: chats
+          .filter((c) => c.kind === "person")
+          .map((c) => {
+            const before = lines(c).filter((l) => l.includes("[earlier]")).at(-1);
+            return { chat: c.chat, summary: `Summary: ${said(lines(c).at(-1) ?? "")}${before ? ` (after: ${said(before)})` : ""}` };
+          }),
         groups: chats
           .filter((c) => c.kind === "group")
           .map((c) => {

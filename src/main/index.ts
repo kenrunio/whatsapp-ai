@@ -418,7 +418,10 @@ function registerSummary(conversations: Conversations) {
     },
     () => getSettings().summary,
   );
-  const begin = (manual: boolean) => win?.webContents.send(CH.sumStart, { manual, bookmarks: getSettings().summary.bookmarks } satisfies SummaryStart);
+  const begin = (manual: boolean) => {
+    const s = getSettings().summary;
+    win?.webContents.send(CH.sumStart, { manual, bookmarks: s.bookmarks, phones: s.phones ?? {} } satisfies SummaryStart);
+  };
   const view = (): SummaryView => {
     const s = getSettings().summary;
     return { enabled: s.enabled, times: s.times, line: lastRunLine(s.lastRun, Date.now()) };
@@ -426,7 +429,9 @@ function registerSummary(conversations: Conversations) {
   const finish = (r: SummaryOutcome) => {
     const s = getSettings().summary;
     const bookmarks = r.sent && r.bookmarks ? { ...s.bookmarks, ...r.bookmarks } : s.bookmarks;
-    setSettings({ summary: { bookmarks, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
+    // numbers looked up are kept whatever happened to the run
+    const phones = { ...(s.phones ?? {}), ...(r.phones ?? {}) };
+    setSettings({ summary: { bookmarks, phones, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
     schedule.finished();
     summaryOpened = null;
     if (r.error && !QUIET.has(r.error)) toast("AI summary", `The summary wasn't sent: ${r.error}`);
