@@ -6,7 +6,7 @@
 // Design: docs/superpowers/specs/2026-12-20-ai-summary-design.md.
 
 import { CH, Result, SummaryOutcome, SummaryStart, SummaryView } from "../shared/ipc";
-import { SumChat, chatKey, estimateLeftMs, hhmm, isSummaryPreview, parseHhmm, pickUnread, validateTimes } from "../shared/summary";
+import { SumChat, chatKey, estimateLeftMs, hhmm, isSummaryPreview, parseHhmm, pickUnread, sentWithin, validateTimes } from "../shared/summary";
 import {
   allFilterButton,
   chatListScroller,
@@ -15,7 +15,7 @@ import {
   composer,
   composerText,
   isGroupChat,
-  isSelfName,
+  isSelfHeader,
   isSelfRow,
   listRows,
   markUnreadViaMenu,
@@ -311,16 +311,22 @@ export function setupSummary(d: SummaryDeps) {
     return [...found.values()];
   }
 
-  /** Was a summary sent to his own chat in the last 2 minutes (by WhatsApp AI on another PC)? */
-  function sentJustNow(): boolean {
+  /** Was a summary sent to his own chat in the last 2 minutes (by WhatsApp AI on another PC)? From his
+   *  chat's row when it is in the list, else from the newest message in his own chat. */
+  async function sentJustNow(): Promise<boolean> {
     const self = listRows().find(isSelfRow);
-    if (!self) return false;
-    const p = rowPreview(self);
-    const t = parseHhmm(p.time);
-    if (!isSummaryPreview(p.text) || t === null) return false;
-    const now = new Date();
-    const ago = (now.getHours() * 60 + now.getMinutes() - t + 1440) % 1440;
-    return ago <= 2;
+    if (self) {
+      const p = rowPreview(self);
+      const t = parseHhmm(p.time);
+      if (!isSummaryPreview(p.text) || t === null) return false;
+      const now = new Date();
+      const ago = (now.getHours() * 60 + now.getMinutes() - t + 1440) % 1440;
+      return ago <= 2;
+    }
+    await openSelf();
+    const newest = rows().at(-1);
+    const m = newest ? rowMessages([newest])[0] : undefined;
+    return !!m && sentWithin(m, new Date(), 2);
   }
 
   /** Scroll the open chat up until its bookmark or WhatsApp's unread line is loaded, or enough messages are. */
@@ -360,20 +366,16 @@ export function setupSummary(d: SummaryDeps) {
     };
   }
 
-  /** Open his own chat: from the chat list, else from New chat › Message yourself (archived, or never used). */
+  /** Open his own chat from New chat › Message yourself (it may be archived or missing from the chat
+   *  list; its top bar then says "Message yourself"). */
   async function openSelf(): Promise<string> {
-    const self = await findRow(isSelfRow);
-    if (self) {
-      const name = rowName(self);
-      if (!(await open(self, name))) throw new Error("Couldn't open your own chat.");
-      return name;
-    }
+    if (isSelfHeader(chatName())) return chatName();
     const button = newChatButton();
-    if (!button) throw new Error("Couldn't find your own chat (Message yourself).");
+    if (!button) throw new Error("Couldn't find New chat, to open your own chat.");
     button.click();
     if (!(await until(() => !!messageYourselfEntry(), 3000))) throw new Error("Couldn't find Message yourself under New chat.");
     openRow(messageYourselfEntry()!);
-    if (!(await until(() => isSelfName(chatName()), 5000))) throw new Error("Couldn't open your own chat from New chat.");
+    if (!(await until(() => isSelfHeader(chatName()), 5000))) throw new Error("Couldn't open your own chat (Message yourself).");
     await wait(400);
     return chatName();
   }
@@ -381,8 +383,8 @@ export function setupSummary(d: SummaryDeps) {
   async function sendToSelf(parts: string[]): Promise<void> {
     const name = await openSelf();
     for (const part of parts) {
-      // only ever into his own chat: its top bar must say "… (You)"
-      if (!isSelfName(chatName()) || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
+      // only ever into his own chat: its top bar must say "Message yourself" (or "… (You)")
+      if (!isSelfHeader(chatName()) || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
       const box = composer();
       if (!box) throw new Error("Couldn't find the message box in your own chat.");
       if (composerText(box).trim()) throw new Error("Your own chat has a message in its box, so the summary wasn't sent.");
@@ -394,7 +396,7 @@ export function setupSummary(d: SummaryDeps) {
       if (!(await until(() => newestRow()?.id !== before && !!newestRow()?.me, 10_000))) throw new Error("The summary didn't send.");
     }
     // mark it unread so the summary shows on his phone (an archived chat isn't in the list: left as it is)
-    const row = await findRow(named(name));
+    const row = await findRow(isSelfRow);
     if (row) await markUnreadViaMenu(row);
   }
 
@@ -403,7 +405,7 @@ export function setupSummary(d: SummaryDeps) {
       allFilterButton()?.click();
       await wait(300);
     }
-    if (!o.manual && sentJustNow()) return { sent: false, chats: 0, error: "Sent from another PC" };
+    if (!o.manual && (await sentJustNow())) return { sent: false, chats: 0, error: "Sent from another PC" };
     const found = await unreadChats();
     checkStop();
     const stillUnread = found.filter((c) => c.count === 0).map((c) => c.chat);

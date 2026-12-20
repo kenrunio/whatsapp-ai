@@ -542,6 +542,8 @@ export function rowPreview(row: Element): { text: string; time: string } {
 /** His own chat: named "<his name> (You)", or "Message yourself" under it. */
 export const isSelfName = (name: string) => /\s\(you\)$/i.test(name.replace(DIR_MARKS, "").trim());
 export const isSelfRow = (row: Element) => isSelfName(rowName(row));
+/** His own chat's top bar: "Message yourself" (as WhatsApp shows it, opened from New chat) or "… (You)". */
+export const isSelfHeader = (name: string) => isSelfName(name) || /^message yourself$/i.test(name.replace(DIR_MARKS, "").trim());
 
 /** The chat list's "New chat" button. */
 export function newChatButton(): HTMLElement | null {

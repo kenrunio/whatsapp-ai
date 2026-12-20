@@ -727,6 +727,13 @@ try {
   n = (await texts(SELF)).length;
   run = await summarizeNow();
   check(!run.error && (await texts(SELF)).length === n + 1, `his own chat not in the list: opened from New chat (${JSON.stringify(run)})`);
+  // …and a scheduled run right after it sees that summary in his own chat
+  await page.evaluate(() => window.__receiveIn("Yael", "and another"));
+  n = (await texts(SELF)).length;
+  before = lastRunAt();
+  await app.evaluate(() => globalThis.__waaiSummary.start(false));
+  run = await ranSince(before);
+  check(run.error === "Sent from another PC" && (await texts(SELF)).length === n, `…and the check for another PC's summary looks inside it (${run.error})`);
 
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });

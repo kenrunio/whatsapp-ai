@@ -285,8 +285,9 @@ pressing send.
 - The Unread chip carries the number of unread chats ("Unread35"); chips show their state with aria-pressed.
 - Message ids no longer hold phone numbers, so wa.me links come only from chats named by their number
   (people not in his contacts).
-- His own chat may not be in the chat list at all: it is opened from New chat › Message yourself, and
-  the summary is sent only when the open chat's top bar ends in "(You)". An archived own chat isn't
-  marked unread afterwards (it isn't in the list).
+- His own chat may not be in the chat list at all (archived): it is always opened from New chat ›
+  Message yourself, whose top bar says "Message yourself"; the summary is sent only when the open
+  chat's top bar says that (or ends in "(You)"). An own chat not in the list isn't marked unread
+  afterwards. The check for another PC's summary then looks at the newest message in his own chat.
+- A chat marked unread shows the label "Unread" in its row (seen by marking a read chat unread and back).
 - Mentions of him show as "@<his first name>…", which the [for you] tag already looks for.
-- Not yet seen: how a marked-unread chat shows in the list, and the open own chat's top bar.

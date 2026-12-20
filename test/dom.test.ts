@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isSelfName, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, isSelfHeader, isSelfName, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -320,6 +320,10 @@ describe("AI summary: the chat list", () => {
     expect(messageYourselfEntry()?.id).toBe("me");
     expect(isSelfName("\u200eAlex Stone (You)")).toBe(true);
     expect(isSelfName("Message yourself")).toBe(false);
+    // his own chat's top bar, opened from New chat
+    expect(isSelfHeader("\u200eMessage yourself")).toBe(true);
+    expect(isSelfHeader("Alex Stone (You)")).toBe(true);
+    expect(isSelfHeader("Dan")).toBe(false);
   });
 
   it("reads a row's last message and its time", () => {

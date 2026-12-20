@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_MESSAGE, SumAi, SumChat, SumInput, chatKey, estimateLeftMs, hhmm, isSummaryPreview, lastRunLine, parseHhmm, pickUnread, summaryMessages, validateTimes } from "../src/shared/summary";
+import { MAX_MESSAGE, SumAi, SumChat, SumInput, chatKey, estimateLeftMs, hhmm, isSummaryPreview, lastRunLine, parseHhmm, pickUnread, sentWithin, summaryMessages, validateTimes } from "../src/shared/summary";
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime();
 
@@ -178,5 +178,25 @@ describe("pickUnread", () => {
 
   it("skips nothing when all the unread ones were read", () => {
     expect(pickUnread([1, 2], 2, 300)).toEqual({ picked: [1, 2], skipped: 0 });
+  });
+});
+
+describe("sentWithin", () => {
+  const now = new Date(2026, 11, 20, 13, 1, 30);
+  const m = (o: Partial<{ me: boolean; text: string; time: string; date: string }>) => ({ me: true, text: "WhatsApp summary · 13:00, Sun 20 Dec\n\nPeople", time: "13:00, 20/12/2026", date: "2026-12-20", ...o });
+
+  it("sees a summary he sent in the last 2 minutes", () => {
+    expect(sentWithin(m({}), now, 2)).toBe(true);
+  });
+
+  it("ignores an older one, one from another day, someone else's, or another message", () => {
+    expect(sentWithin(m({ time: "12:58, 20/12/2026" }), now, 2)).toBe(false);
+    expect(sentWithin(m({ date: "2026-12-19", time: "13:00, 19/12/2026" }), now, 2)).toBe(false);
+    expect(sentWithin(m({ me: false }), now, 2)).toBe(false);
+    expect(sentWithin(m({ text: "notes" }), now, 2)).toBe(false);
+  });
+
+  it("takes a time without a date as today's", () => {
+    expect(sentWithin(m({ time: "13:00", date: undefined }), now, 2)).toBe(true);
   });
 });

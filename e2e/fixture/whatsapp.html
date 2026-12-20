@@ -255,7 +255,7 @@
       const send = () => {
         const t = text().trim();
         if (t) {
-          add(true, "Alex Stone", "10:10", t);
+          add(true, "Alex Stone", now(), t);
           window.__setPreview(window.__current, t.split("\n")[0].replace(/\*/g, ""), now());
         }
         setText("");
@@ -330,8 +330,9 @@
           list.replaceChildren();
           window.__current = name;
           const t = document.querySelector("#main header .title span");
-          t.title = name;
-          t.textContent = name;
+          // like WhatsApp, his own chat's top bar says "Message yourself"
+          t.title = name === "Alex Stone (You)" ? "Message yourself" : name;
+          t.textContent = t.title;
           // like WhatsApp, a group's top bar has "Group video call"
           let video = document.querySelector('#main header button[aria-label$="ideo call"]');
           if (!video && c.group) {

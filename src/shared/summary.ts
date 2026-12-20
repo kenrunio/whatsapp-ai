@@ -193,4 +193,15 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
 }
 
 /** A chat-list preview of a summary ("WhatsApp summary · 13:00, Sun 20 Dec"). */
+/** Was this message a summary he sent in the last `minutes` (from WhatsApp AI on another PC)? */
+export function sentWithin(m: { me: boolean; text: string; time: string; date?: string }, now: Date, minutes: number): boolean {
+  if (!m.me || !isSummaryPreview(m.text)) return false;
+  const t = /^(\d{1,2}):(\d{2})/.exec(m.time.trim());
+  if (!t) return false;
+  const [y, mo, d] = m.date ? m.date.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  const at = new Date(y, mo - 1, d, +t[1], +t[2]).getTime();
+  // minutes only: a message stamped 13:00 was sent between 13:00:00 and 13:00:59
+  return at <= now.getTime() && now.getTime() - at < (minutes + 1) * 60_000;
+}
+
 export const isSummaryPreview = (preview: string) => new RegExp(`^\\*?${SUMMARY_TITLE} ·`).test(preview.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
