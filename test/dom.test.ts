@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isSelfRow, menuItemLabel, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, isSelfName, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -290,6 +290,9 @@ describe("AI summary: the chat list", () => {
     expect(listRows().map(rowName)).toEqual(["Board", "Acme IR", "Yael", "\u200eAlex Stone (You)", "You Tube fans"]);
     expect(chatListScroller()?.id).toBe("pane-side");
     expect(unreadFilterButton()?.textContent).toBe("Unread");
+    // WhatsApp adds the number of unread chats to the chip
+    document.querySelector('[role="tab"]:nth-child(2)')!.textContent = "Unread35";
+    expect(unreadFilterButton()?.textContent).toBe("Unread35");
     expect(allFilterButton()?.textContent).toBe("All");
   });
 
@@ -308,6 +311,15 @@ describe("AI summary: the chat list", () => {
   it("isSelfRow ignores a chat whose last message says \"message yourself\"", () => {
     document.body.innerHTML = `<div id="pane-side" aria-label="Chat list">${listRow("Dan", "you can message yourself there", "12:00")}${listRow("Message yourself", "hi", "12:00")}</div>`;
     expect(listRows().filter(isSelfRow)).toEqual([]);
+  });
+
+  it("finds New chat and its Message yourself entry", () => {
+    document.body.innerHTML = `<div id="side"><header><div role="button" aria-label="New chat"><span data-icon="new-chat-outline"></span></div></header></div>
+      <div id="new"><div role="button" tabindex="0"><div><span>New group</span></div></div><div role="button" tabindex="0" id="me"><div><span dir="auto">Message yourself</span></div></div></div>`;
+    expect(newChatButton()?.getAttribute("aria-label")).toBe("New chat");
+    expect(messageYourselfEntry()?.id).toBe("me");
+    expect(isSelfName("\u200eAlex Stone (You)")).toBe(true);
+    expect(isSelfName("Message yourself")).toBe(false);
   });
 
   it("reads a row's last message and its time", () => {
@@ -377,6 +389,13 @@ describe("AI summary: the unread part of a chat", () => {
     document.body.innerHTML = CHAT(["false_972501234567@c.us_A0"], "");
     expect(chatPhone()).toBe("972501234567");
     document.body.innerHTML = CHAT(["false_123456789012345@lid_A0"], "");
+    expect(chatPhone()).toBe("");
+  });
+
+  it("reads the phone number from the chat's name when WhatsApp names the chat by its number", () => {
+    document.body.innerHTML = CHAT(["3EB0A1"], "").replace(/Board/g, "+972 50-123-4567");
+    expect(chatPhone()).toBe("972501234567");
+    document.body.innerHTML = CHAT(["3EB0A1"], "").replace(/Board/g, "Dan 2");
     expect(chatPhone()).toBe("");
   });
 });

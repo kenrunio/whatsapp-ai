@@ -43,6 +43,8 @@
   <body>
     <div id="app">
       <div id="side">
+        <div role="button" aria-label="New chat" id="new-chat" style="cursor: pointer">✎</div>
+        <div id="new-panel" style="display: none"><div role="button" tabindex="0"><span>New group</span></div><div role="button" tabindex="0" id="msg-yourself"><span dir="auto">Message yourself</span></div></div>
         <div role="tablist"><button role="tab" id="chip-all">All</button><button role="tab" id="chip-unread">Unread</button></div>
         <div id="pane-side" aria-label="Chat list">
           <div role="row"><div><span dir="auto" title="Dan Amir">Dan Amir</span><div class="when">10:05</div></div><div><span title="מעולה">מעולה</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
@@ -398,6 +400,17 @@
       // the chips: Unread shows only the unread chats (as WhatsApp does, until the filter changes)
       document.getElementById("chip-unread").addEventListener("click", () => allRows.forEach((r) => r.querySelector("[aria-label]") || r.remove()));
       const rowParent = allRows[0].parentElement;
+      // New chat › Message yourself opens his own chat, in the list or not (archived)
+      document.getElementById("new-chat").addEventListener("click", () => (document.getElementById("new-panel").style.display = "block"));
+      document.getElementById("msg-yourself").addEventListener("click", () => {
+        document.getElementById("new-panel").style.display = "none";
+        window.__openChat("Alex Stone (You)");
+      });
+      window.__archive = (name) => {
+        const r = rowOf(name);
+        allRows.splice(allRows.indexOf(r), 1);
+        r.remove();
+      };
       document.getElementById("chip-all").addEventListener("click", () => allRows.forEach((r) => rowParent.append(r)));
     </script>
   </body>

@@ -4,6 +4,7 @@
 // read, so nothing becomes read; with --open-unread it also opens the first unread chat to look for
 // WhatsApp's "N unread messages" line, then marks that chat unread again (its sender may get blue ticks).
 //   npm run build && node e2e/probe-summary.mjs [--open-unread]
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
@@ -11,6 +12,10 @@ import electronPath from "electron";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const openUnread = process.argv.includes("--open-unread");
+let myFirst = "";
+try {
+  myFirst = (JSON.parse(readFileSync(path.join(process.env.APPDATA, "WhatsApp AI", "settings.json"), "utf8")).ai?.myName ?? "").split(/\s+/)[0].replace(/[^\p{L}]/gu, "");
+} catch {}
 const app = await electron.launch({ executablePath: electronPath, args: ["."], cwd: root, env: { ...process.env, WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") } });
 const page = await app.firstWindow();
 const out = {};
@@ -35,7 +40,7 @@ try {
       const self = rows.find((r) => /\(you\)$/i.test(name(r)) || /message yourself/i.test(r.textContent ?? ""));
       return {
         "chips above the list": chips.join(" | ").slice(0, 80),
-        "Unread chip found": chips.some((t) => /^unread\b/i.test(t)),
+        "Unread chip found": chips.some((t) => /^unread\s*\d*$/i.test(t)),
         "rows drawn": rows.length,
         "rows with an unread count": rows.filter((r) => labels(r).some((l) => /\d+\s+unread message/i.test(l))).length,
         "rows marked unread (no count)": rows.filter((r) => !labels(r).some((l) => /\d+\s+unread message/i.test(l)) && labels(r).some((l) => /\bunread\b/i.test(l))).length,
@@ -46,6 +51,60 @@ try {
       };
     }, LIST),
   );
+  // the filter chips: their state, and what the Unread filter leaves in the list (then back to All)
+  const chipInfo = () =>
+    page.evaluate(() =>
+      [...(document.getElementById("side") ?? document.body).querySelectorAll('[role="tab"], button')]
+        .filter((b) => /^(all|unread\s*\d*)$/i.test((b.textContent ?? "").trim()))
+        .map((b) => `${(b.textContent ?? "").trim().replace(/\d+/, "N")}: role=${b.getAttribute("role")} selected=${b.getAttribute("aria-selected")} pressed=${b.getAttribute("aria-pressed")} checked=${b.getAttribute("aria-checked")}`)
+        .join(" ; "),
+    );
+  out["chips before"] = await chipInfo();
+  const chip = page.locator("#side").locator('[role="tab"], button').filter({ hasText: /^Unread\s*\d*$/ }).first();
+  if (await chip.count()) {
+    await chip.click();
+    await page.waitForTimeout(1500);
+    out["chips with Unread on"] = await chipInfo();
+    Object.assign(
+      out,
+      await page.evaluate((LIST) => {
+        const rs = [...document.querySelectorAll(LIST)];
+        const unread = (r) => [...r.querySelectorAll("[aria-label]")].some((e) => /unread/i.test(e.getAttribute("aria-label") ?? ""));
+        return { "Unread on: rows drawn": rs.length, "Unread on: drawn rows not unread": rs.filter((r) => !unread(r)).length };
+      }, LIST),
+    );
+    await page.locator("#side").locator('[role="tab"], button').filter({ hasText: /^All$/ }).first().click();
+    await page.waitForTimeout(1500);
+  }
+  // his own chat: scroll the whole list looking for "(You)" (only shapes are printed)
+  Object.assign(
+    out,
+    await page.evaluate(async (LIST) => {
+      const strip = (s) => s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+      const list = document.querySelector("#pane-side") ?? document.querySelector('[aria-label="Chat list"]');
+      let scroller = list;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 2) scroller = scroller.parentElement;
+      const shapes = new Set();
+      let seen = 0;
+      if (scroller) scroller.scrollTop = 0;
+      for (let i = 0; i < 400; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        for (const r of document.querySelectorAll(LIST)) {
+          seen++;
+          const n = strip(r.querySelector("span[title]")?.title ?? "");
+          if (/\byou\b/i.test(n) || /message yourself/i.test(r.textContent ?? "")) shapes.add(n.replace(/[^()\s]+(?=.*\(you\))/gi, "x").replace(/you/i, "You").slice(-20) + (/message yourself/i.test(r.textContent ?? "") ? " [preview: Message yourself]" : ""));
+        }
+        if (!scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) break;
+        scroller.scrollTop += scroller.clientHeight * 0.8;
+      }
+      if (scroller) scroller.scrollTop = 0;
+      return { "rows seen scrolling": seen, "rows naming 'you' (shapes)": [...shapes].join(" | ") || "none" };
+    }, LIST),
+  );
+  await page.waitForTimeout(1500); // the list redraws after scrolling back up: let it settle before picking rows by position
+  // phone numbers anywhere in the page's attributes (counts only)
+  out["attrs with <digits>@c.us"] = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => [...e.attributes].some((a) => /\d{7,15}@(c\.us|s\.whatsapp\.net)/.test(a.value))).length);
+  out["attrs with @lid"] = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => [...e.attributes].some((a) => /@lid/.test(a.value))).length);
   const rows = page.locator(LIST);
   const isUnread = (i) => rows.nth(i).evaluate((r) => [...r.querySelectorAll("[aria-label]")].some((e) => /unread/i.test(e.getAttribute("aria-label") ?? "")));
   // a read row's right-click menu: is "Mark as unread" in it? (nothing is clicked)
@@ -70,7 +129,7 @@ try {
     await rows.nth(i).click();
     await page.waitForSelector("#main header", { timeout: 15_000 });
     await page.waitForTimeout(1500);
-    const c = await page.evaluate(() => {
+    const c = await page.evaluate((first) => {
       const ids = [...document.querySelectorAll("#main div[data-id]")].map((r) => r.dataset.id ?? "");
       const header = document.querySelector("#main header");
       return {
@@ -78,9 +137,12 @@ try {
         "id shape": (ids[0] ?? "").replace(/\d/g, "N").replace(/[A-F]{4,}/g, "X").slice(0, 40),
         "phone in ids": ids.some((id) => /\d{7,15}@c\.us/.test(id)),
         "@ mentions in text": [...document.querySelectorAll("#main .selectable-text")].filter((e) => /(^|\s)@\S/.test(e.textContent ?? "")).length,
+        "@You": [...document.querySelectorAll("#main .selectable-text")].filter((e) => /(^|\s)@you\b/i.test(e.textContent ?? "")).length,
+        "@<my first name>": [...document.querySelectorAll("#main .selectable-text")].filter((e) => first && new RegExp(`(^|\\s)@${first}`, "i").test(e.textContent ?? "")).length,
+        "phone in a 1:1 header": !header.closest("#main")?.querySelector('[aria-label*="group" i]') && /^\+?[\d\s()-]{8,}$/.test((header.querySelector("span[title]")?.title ?? header.querySelector('span[dir="auto"]')?.textContent ?? "").trim()),
         "quoted 'You'": [...document.querySelectorAll('#main .quoted-mention, #main [aria-label*="quoted" i]')].filter((q) => /^you$/i.test(q.closest('[role="button"]')?.querySelector('span[dir="auto"]')?.textContent?.trim() ?? "")).length,
       };
-    });
+    }, myFirst);
     const menuBtn = page.locator("#main header").locator('button, [role="button"]').filter({ has: page.locator("svg, [data-icon]") }).last();
     await menuBtn.click();
     await page.waitForTimeout(800);

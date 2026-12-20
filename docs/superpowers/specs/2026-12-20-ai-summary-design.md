@@ -279,3 +279,14 @@ pressing send.
 - Stop while the AI is writing ends the run at once; the late answer is dropped.
 - If the chat he had open was read by the run, it is marked unread again after going back to it.
 - `e2e/probe-summary.mjs` checks all of this against the real WhatsApp without opening unread chats.
+
+### From the check against the real WhatsApp (2026-12-20)
+
+- The Unread chip carries the number of unread chats ("Unread35"); chips show their state with aria-pressed.
+- Message ids no longer hold phone numbers, so wa.me links come only from chats named by their number
+  (people not in his contacts).
+- His own chat may not be in the chat list at all: it is opened from New chat › Message yourself, and
+  the summary is sent only when the open chat's top bar ends in "(You)". An archived own chat isn't
+  marked unread afterwards (it isn't in the list).
+- Mentions of him show as "@<his first name>…", which the [for you] tag already looks for.
+- Not yet seen: how a marked-unread chat shows in the list, and the open own chat's top bar.

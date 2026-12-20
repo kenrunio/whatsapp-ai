@@ -719,6 +719,15 @@ try {
   run = await ranSince(before);
   check(run.error === "Skipped" && (await page.locator(".waai-summary-warn").count()) === 0, "the warning's Not now skips the run");
 
+  // his own chat archived (not in the chat list): opened from New chat › Message yourself
+  await page.evaluate(() => {
+    window.__archive("Alex Stone (You)");
+    window.__receiveIn("Yael", "one last thing");
+  });
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  check(!run.error && (await texts(SELF)).length === n + 1, `his own chat not in the list: opened from New chat (${JSON.stringify(run)})`);
+
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
 } catch (e) {

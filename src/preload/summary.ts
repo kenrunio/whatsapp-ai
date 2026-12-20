@@ -15,11 +15,14 @@ import {
   composer,
   composerText,
   isGroupChat,
+  isSelfName,
   isSelfRow,
   listRows,
   markUnreadViaMenu,
   mentionsMe,
   messageScroller,
+  messageYourselfEntry,
+  newChatButton,
   newestRow,
   openRow,
   repliesToMe,
@@ -357,15 +360,29 @@ export function setupSummary(d: SummaryDeps) {
     };
   }
 
-  async function sendToSelf(parts: string[]): Promise<void> {
+  /** Open his own chat: from the chat list, else from New chat › Message yourself (archived, or never used). */
+  async function openSelf(): Promise<string> {
     const self = await findRow(isSelfRow);
-    if (!self) throw new Error("Couldn't find your own chat (Message yourself) in the chat list.");
-    const name = rowName(self);
-    if (!(await open(self, name))) throw new Error("Couldn't open your own chat.");
+    if (self) {
+      const name = rowName(self);
+      if (!(await open(self, name))) throw new Error("Couldn't open your own chat.");
+      return name;
+    }
+    const button = newChatButton();
+    if (!button) throw new Error("Couldn't find your own chat (Message yourself).");
+    button.click();
+    if (!(await until(() => !!messageYourselfEntry(), 3000))) throw new Error("Couldn't find Message yourself under New chat.");
+    openRow(messageYourselfEntry()!);
+    if (!(await until(() => isSelfName(chatName()), 5000))) throw new Error("Couldn't open your own chat from New chat.");
+    await wait(400);
+    return chatName();
+  }
+
+  async function sendToSelf(parts: string[]): Promise<void> {
+    const name = await openSelf();
     for (const part of parts) {
-      // only ever into his own chat
-      const row = listRows().find(named(name));
-      if (!row || !isSelfRow(row) || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
+      // only ever into his own chat: its top bar must say "… (You)"
+      if (!isSelfName(chatName()) || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
       const box = composer();
       if (!box) throw new Error("Couldn't find the message box in your own chat.");
       if (composerText(box).trim()) throw new Error("Your own chat has a message in its box, so the summary wasn't sent.");
@@ -376,8 +393,9 @@ export function setupSummary(d: SummaryDeps) {
       send.click();
       if (!(await until(() => newestRow()?.id !== before && !!newestRow()?.me, 10_000))) throw new Error("The summary didn't send.");
     }
-    const row = (await findRow(named(name))) ?? self;
-    await markUnreadViaMenu(row);
+    // mark it unread so the summary shows on his phone (an archived chat isn't in the list: left as it is)
+    const row = await findRow(named(name));
+    if (row) await markUnreadViaMenu(row);
   }
 
   async function runOnce(o: SummaryStart, startedAt: number): Promise<SummaryOutcome> {

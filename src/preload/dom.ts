@@ -519,7 +519,7 @@ function filterChip(name: RegExp): HTMLElement | null {
   return [...side.querySelectorAll<HTMLElement>('[role="tab"], button')].find((b) => name.test((b.textContent ?? "").replace(DIR_MARKS, "").trim()) && !b.closest(CHAT_ROW)) ?? null;
 }
 
-export const unreadFilterButton = () => filterChip(/^unread\b/i);
+export const unreadFilterButton = () => filterChip(/^unread\s*\d*$/i);
 export const allFilterButton = () => filterChip(/^all$/i);
 
 /** Whether a row shows unread, and its count (0 for the marked-unread dot). */
@@ -540,7 +540,20 @@ export function rowPreview(row: Element): { text: string; time: string } {
 }
 
 /** His own chat: named "<his name> (You)", or "Message yourself" under it. */
-export const isSelfRow = (row: Element) => /\s\(you\)$/i.test(rowName(row).replace(DIR_MARKS, "").trim());
+export const isSelfName = (name: string) => /\s\(you\)$/i.test(name.replace(DIR_MARKS, "").trim());
+export const isSelfRow = (row: Element) => isSelfName(rowName(row));
+
+/** The chat list's "New chat" button. */
+export function newChatButton(): HTMLElement | null {
+  const icon = document.querySelector<HTMLElement>('[aria-label="New chat"], [title="New chat"], [data-icon="new-chat-outline"]');
+  return icon?.closest<HTMLElement>('button, [role="button"]') ?? icon;
+}
+
+/** "Message yourself" in the New chat panel: how his own chat opens when it isn't in the chat list. */
+export function messageYourselfEntry(): HTMLElement | null {
+  const label = [...document.querySelectorAll<HTMLElement>("span, div")].find((e) => !e.children.length && /^message yourself$/i.test((e.textContent ?? "").replace(DIR_MARKS, "").trim()));
+  return label?.closest<HTMLElement>('[role="button"], [role="listitem"], [role="row"], [tabindex]') ?? label ?? null;
+}
 
 /** Opens a row's chat, with the mouse events WhatsApp listens for. */
 export function openRow(row: HTMLElement): void {
@@ -607,5 +620,8 @@ export function chatPhone(): string {
     const m = /(\d{7,15})@c\.us/.exec(r.dataset.id ?? "");
     if (m) return m[1];
   }
-  return "";
+  // current WhatsApp keeps numbers out of its ids; a chat not in his contacts is named by its number
+  const name = chatName().replace(DIR_MARKS, "").trim();
+  const digits = name.replace(/\D/g, "");
+  return /^\+?[\d\s().-]+$/.test(name) && digits.length >= 7 && digits.length <= 15 ? digits : "";
 }
