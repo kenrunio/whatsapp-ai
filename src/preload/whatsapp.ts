@@ -26,6 +26,7 @@ let status: PageStatus = {
   theirLanguage: "Hebrew",
   google: false,
   fastTiming: false,
+  myName: "",
   notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
 };
 

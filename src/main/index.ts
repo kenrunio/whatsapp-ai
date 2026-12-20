@@ -6,11 +6,14 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { CH, ChatContext, PageStatus, Result, ReviewReply } from "../shared/ipc";
+import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryOutcome, type SummaryStart, type SummaryView } from "../shared/ipc";
 import { sameChat } from "../shared/notify";
 import { AiConfig, complete } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
 import { converse } from "./ai/converse";
+import { summarize } from "./ai/summary";
+import { SummarySchedule } from "./summary";
+import { lastRunLine, summaryMessages, validateTimes, type SumInput } from "../shared/summary";
 import { Conversations, rememberedForm, savedWith } from "./conversation";
 import { QUIT_ARG, wantsQuit } from "./quit";
 import { ConvDecision, ConvForm, ConvView } from "../shared/conversation";
@@ -145,6 +148,7 @@ function pageStatus(): PageStatus {
     google: google.isSignedIn(),
     notifications: s.notifications,
     fastTiming: !!process.env.WA_AI_FAKE_BASE,
+    myName: s.ai.myName,
   };
 }
 
@@ -220,6 +224,7 @@ function registerIpc() {
     n.show();
   });
   const remembered = (chat: string): ConvForm => rememberedForm(getSettings().conversations, chat);
+  registerSummary(conversations);
   handle(CH.convGet, fromWhatsApp, (chat: string) => ({ view: conversations.get(String(chat)), remembered: remembered(String(chat)), calendar: google.isSignedIn() }));
   handle(CH.convStart, fromWhatsApp, (chat: string, form: ConvForm, startedWithId: string): ConvView => {
     const name = String(chat).trim();
@@ -381,6 +386,102 @@ function setupSession() {
   );
 }
 
+// ---- AI summary: the schedule, the settings and the AI here; the run itself in the page ------------
+
+const toast = (title: string, body: string) => {
+  // the e2e run doesn't put toasts on the screen
+  if (process.env.WA_AI_FAKE_BASE || !Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  n.on("click", showMain);
+  n.show();
+};
+
+/** the page shows the chat list */
+let summaryReady = false;
+/** the chat the run has opened and not yet marked unread again */
+let summaryOpened: string | null = null;
+/** the WhatsApp page started loading again (a reload ends a run) */
+let summaryNavigated = () => {};
+
+/** Outcomes that aren't failures: no notification. */
+const QUIET = new Set(["Stopped", "Skipped", "Sent from another PC"]);
+
+function registerSummary(conversations: Conversations) {
+  const schedule = new SummarySchedule(
+    {
+      now: Date.now,
+      idleSec: () => powerMonitor.getSystemIdleTime(),
+      focused: () => !!win && win.isVisible() && !win.isMinimized() && win.isFocused(),
+      conversationRunning: () => conversations.anyRunning(),
+      pageReady: () => summaryReady,
+      rand: Math.random,
+    },
+    () => getSettings().summary,
+  );
+  const begin = (manual: boolean) => win?.webContents.send(CH.sumStart, { manual, bookmarks: getSettings().summary.bookmarks } satisfies SummaryStart);
+  const view = (): SummaryView => {
+    const s = getSettings().summary;
+    return { enabled: s.enabled, times: s.times, line: lastRunLine(s.lastRun, Date.now()) };
+  };
+  const finish = (r: SummaryOutcome) => {
+    const s = getSettings().summary;
+    const bookmarks = r.sent && r.bookmarks ? { ...s.bookmarks, ...r.bookmarks } : s.bookmarks;
+    setSettings({ summary: { bookmarks, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
+    schedule.finished();
+    summaryOpened = null;
+    if (r.error && !QUIET.has(r.error)) toast("AI summary", `The summary wasn't sent: ${r.error}`);
+  };
+
+  setInterval(() => {
+    const a = schedule.tick();
+    if (a === "start") begin(false);
+    else if (a === "warn") win?.webContents.send(CH.sumWarn, 10);
+  }, 5000);
+
+  summaryNavigated = () => {
+    summaryReady = false;
+    if (!schedule.running) return;
+    const left = summaryOpened;
+    finish({ sent: false, chats: 0, error: left ? `Interrupted — ${left} may now show as read.` : "Interrupted" });
+  };
+
+  handle(CH.sumGet, fromWhatsApp, view);
+  handle(CH.sumSave, fromWhatsApp, (enabled: boolean, times: number[]): SummaryView => {
+    const t = (Array.isArray(times) ? times : []).map(Number);
+    const bad = validateTimes(t);
+    if (bad) throw new Error(bad);
+    const was = getSettings().summary.enabled;
+    setSettings({ summary: { enabled: !!enabled, times: [...t].sort((a, b) => a - b) } });
+    if (enabled && !was) schedule.enabledNow();
+    return view();
+  });
+  handle(CH.sumNow, fromWhatsApp, () => {
+    if (conversations.anyRunning()) throw new Error("Not now: an AI conversation is running.");
+    if (!schedule.manual()) throw new Error("Not now: a summary is already running.");
+    begin(true);
+    return true;
+  });
+  handle(CH.sumReady, fromWhatsApp, () => void (summaryReady = true));
+  handle(CH.sumOpened, fromWhatsApp, (chat: string | null) => void (summaryOpened = chat ? String(chat) : null));
+  handle(CH.sumWrite, fromWhatsApp, async (input: SumInput): Promise<string[]> => {
+    const s = getSettings();
+    const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
+    return summaryMessages(input, ai);
+  });
+  handle(CH.sumFinish, fromWhatsApp, (r: SummaryOutcome) => finish(r ?? { sent: false, chats: 0, error: "Interrupted" }));
+  handle(CH.sumSkip, fromWhatsApp, () => {
+    schedule.skip();
+    setSettings({ summary: { lastRun: { at: Date.now(), chats: 0, error: "Skipped" } } });
+  });
+
+  // the e2e run starts a scheduled run, or the warning, without waiting for the clock
+  if (process.env.WA_AI_FAKE_BASE)
+    (globalThis as Record<string, unknown>).__waaiSummary = {
+      start: (manual: boolean) => schedule.manual() && begin(!!manual),
+      warn: () => win?.webContents.send(CH.sumWarn, 10),
+    };
+}
+
 function createMain() {
   const b = loadBounds();
   win = new BrowserWindow({
@@ -408,6 +509,9 @@ function createMain() {
   if (b.maximized) win.maximize();
   const wc = win.webContents;
   watchConnection(wc);
+  wc.on("did-start-navigation", (e) => {
+    if (e.isMainFrame && !e.isSameDocument) summaryNavigated();
+  });
   void win.loadURL(WA_URL);
 
   // links open in the browser

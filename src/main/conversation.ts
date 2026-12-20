@@ -61,6 +61,11 @@ export class Conversations {
     if (body[why]) this.notify(`AI conversation with ${v.chat}`, body[why]);
   }
 
+  /** Is any AI conversation running (the AI summary waits for it)? */
+  anyRunning(): boolean {
+    return [...this.all.values()].some((v) => v.running);
+  }
+
   mayReply(chat: string): boolean {
     const v = this.get(chat);
     return !!v && v.running && v.sent < v.form.maxReplies;

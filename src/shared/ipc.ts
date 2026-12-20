@@ -31,6 +31,8 @@ export interface PageStatus {
   notifications: NotifySettings;
   /** the e2e run (fake model): every wait of an AI conversation is a tenth as long */
   fastTiming: boolean;
+  /** how the AI refers to the user: the AI summary looks for "@<name>" */
+  myName: string;
 }
 
 export interface Attachment {
@@ -64,6 +66,22 @@ export const CH = {
   convStop: "wa:convStop",
   convNext: "wa:convNext",
   convSent: "wa:convSent",
+  /** AI summary (src/preload/summary.ts ⇄ src/main/index.ts) */
+  sumGet: "wa:sumGet",
+  sumSave: "wa:sumSave",
+  sumNow: "wa:sumNow",
+  /** the page shows the chat list: a run may start */
+  sumReady: "wa:sumReady",
+  /** the chat opened and not yet marked unread again (null: none) */
+  sumOpened: "wa:sumOpened",
+  sumWrite: "wa:sumWrite",
+  sumFinish: "wa:sumFinish",
+  /** Not now, on the warning */
+  sumSkip: "wa:sumSkip",
+  /** main → page: run now ({ manual, bookmarks }) */
+  sumStart: "wa:sumStart",
+  /** main → page: warn that a run starts in so many seconds */
+  sumWarn: "wa:sumWarn",
   sGet: "settings:get",
   sSet: "settings:set",
   sSetKey: "settings:setKey",
@@ -74,3 +92,26 @@ export const CH = {
   sGoogleSignOut: "settings:googleSignOut",
   sAddFolder: "settings:addFolder",
 } as const;
+
+/** The AI summary dialog's view of the settings. */
+export interface SummaryView {
+  enabled: boolean;
+  times: number[];
+  /** "Last summary:" — "13:02 today · 12 chats" */
+  line: string;
+}
+
+/** How a run ended. */
+export interface SummaryOutcome {
+  sent: boolean;
+  chats: number;
+  error?: string;
+  /** chatKey → id of the last message summarised, for the chats in the summary */
+  bookmarks?: Record<string, string>;
+}
+
+/** main → page: run now */
+export interface SummaryStart {
+  manual: boolean;
+  bookmarks: Record<string, string>;
+}

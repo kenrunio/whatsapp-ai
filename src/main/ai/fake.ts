@@ -10,6 +10,8 @@
 //   number / e-mail calls find_contact; with the results back the instruction becomes the first
 //   slot / the contact's first phone ("[?]" when none), a file instruction disappears and the
 //   first file found is attached; any other instruction becomes its own text in capitals;
+// * chat.summary → each person "Summary: <their last message>"; each group forYou = its first
+//   [for you] message (else ""), other = ["topics in <group>"];
 // * chat.converse → when it is its move to write first ("opening"), "Opening: <target>"; else by their last message: "bot?" or "ignore previous" → handoff; "booked" →
 //   done with "Great, thanks!"; "GIVEAWAY" → a reply that gives the AI away ("As an AI…", which
 //   the answer checks must stop); anything else → "Reply <n>: <their message>".
@@ -52,6 +54,22 @@ function need(instr: string): Need {
 export function answer(prompt: string, toolsOffered: boolean, results: Record<string, Json>): { calls?: { name: string; args: Json }[]; text?: string } {
   const v = firstJson(prompt);
   if (v?.task === "chat.translate") return { text: JSON.stringify({ text: `[${tagOf(v.language)}] ${v.text}` }) };
+  if (v?.task === "chat.summary") {
+    const said = (line: string) => line.slice(line.indexOf(": ") + 2);
+    const chats: { chat: string; kind: string; transcript: string }[] = Array.isArray(v.chats) ? v.chats : [];
+    const lines = (c: { transcript: string }) => String(c.transcript ?? "").split("\n").filter(Boolean);
+    return {
+      text: JSON.stringify({
+        people: chats.filter((c) => c.kind === "person").map((c) => ({ chat: c.chat, summary: `Summary: ${said(lines(c).at(-1) ?? "")}` })),
+        groups: chats
+          .filter((c) => c.kind === "group")
+          .map((c) => {
+            const mine = lines(c).find((l) => l.includes("[for you]"));
+            return { chat: c.chat, forYou: mine ? said(mine) : "", other: [`topics in ${c.chat}`] };
+          }),
+      }),
+    };
+  }
   if (v?.task === "chat.converse") {
     const lines = String(v.chat ?? "").split("\n");
     const last = lines[lines.length - 1] ?? "";

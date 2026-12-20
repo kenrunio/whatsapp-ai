@@ -8,6 +8,7 @@ import path from "node:path";
 
 import { AiConfig } from "./ai/client";
 import type { NotifySettings } from "../shared/notify";
+import { SUMMARY_DEFAULTS, type SummarySettings } from "../shared/summary";
 import { AiError, PROVIDERS, Provider } from "./ai/provider";
 
 export interface Settings {
@@ -58,6 +59,8 @@ export interface Settings {
     /** the standing instructions, the same for every chat */
     standing: string;
   };
+  /** AI summary: the schedule, each chat's bookmark and the last run (shared/summary.ts) */
+  summary: SummarySettings;
 }
 
 export function defaultSettings(home = app.getPath("home")): Settings {
@@ -71,6 +74,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
     google: { email: "" },
     conversations: { forms: {}, standing: "" },
+    summary: structuredClone(SUMMARY_DEFAULTS),
   };
 }
 
