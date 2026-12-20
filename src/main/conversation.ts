@@ -3,11 +3,9 @@
 // quits. The reply limit is enforced here, whatever the page does.
 
 import { ConvDecision, ConvForm, ConvView, FORM_DEFAULTS, validateForm } from "../shared/conversation";
+import { chatKey as key } from "../shared/summary";
 
 export type StopReason = "user" | "took-over" | "error" | "handoff" | "done" | "limit";
-
-/** The same chat, however WhatsApp writes its name (direction marks, spaces, case). */
-const key = (chat: string) => chat.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().toLowerCase();
 
 /** What the form remembers: the standing instructions (the same in every chat), and the rest per chat. */
 export interface SavedForms {
