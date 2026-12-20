@@ -543,6 +543,9 @@ export function rowPreview(row: Element): { text: string; time: string } {
 export const isSelfName = (name: string) => /\s\(you\)$/i.test(name.replace(DIR_MARKS, "").trim());
 export const isSelfRow = (row: Element) => isSelfName(rowName(row));
 /** His own chat's top bar: "Message yourself" (as WhatsApp shows it, opened from New chat) or "… (You)". */
+/** Is his own chat the open one? Its top bar has a line "Message yourself" or "… (You)" (the first line is his name). */
+export const isSelfChatOpen = () =>
+  [...(chatHeader()?.querySelectorAll<HTMLElement>("span") ?? [])].some((s) => isSelfHeader(s.title || s.textContent || ""));
 export const isSelfHeader = (name: string) => isSelfName(name) || /^message yourself$/i.test(name.replace(DIR_MARKS, "").trim());
 
 /** The chat list's "New chat" button. */
@@ -559,8 +562,11 @@ export function messageYourselfEntry(): HTMLElement | null {
 
 /** Opens a row's chat, with the mouse events WhatsApp listens for. */
 export function openRow(row: HTMLElement): void {
-  const target = row.querySelector<HTMLElement>('[tabindex], [role="gridcell"]') ?? row;
-  for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+  // on the real WhatsApp only a press on the name opens the chat (seen 2026-12-20); on the cell it does nothing
+  const target = row.querySelector<HTMLElement>("span[title]") ?? row.querySelector<HTMLElement>("span") ?? row;
+  const r = target.getBoundingClientRect();
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }));
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

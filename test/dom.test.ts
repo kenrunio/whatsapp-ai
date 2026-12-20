@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isSelfHeader, isSelfName, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -324,6 +324,25 @@ describe("AI summary: the chat list", () => {
     expect(isSelfHeader("\u200eMessage yourself")).toBe(true);
     expect(isSelfHeader("Alex Stone (You)")).toBe(true);
     expect(isSelfHeader("Dan")).toBe(false);
+  });
+
+  it("opens a row by pressing on its name (WhatsApp listens below the row's cell)", () => {
+    document.body.innerHTML = `<div id="pane-side" aria-label="Chat list">${listRow("Dan", "hi", "12:00")}</div>`;
+    const got: string[] = [];
+    document.querySelector("span[title]")!.addEventListener("mousedown", () => got.push("mousedown"));
+    document.querySelector("span[title]")!.addEventListener("click", () => got.push("click"));
+    openRow(listRows()[0]);
+    expect(got).toEqual(["mousedown", "click"]);
+  });
+
+  it("knows his own chat is open by any line of its top bar", () => {
+    const head = (lines: string[]) => (document.body.innerHTML = `<div id="main"><header>${lines.map((l) => `<span dir="auto" title="${l}">${l}</span>`).join("")}</header></div>`);
+    head(["Alex Stone", "Alex Stone (You)", "Message yourself"]);
+    expect(isSelfChatOpen()).toBe(true);
+    head(["Message yourself"]);
+    expect(isSelfChatOpen()).toBe(true);
+    head(["Board", "Dan, Yael, You"]);
+    expect(isSelfChatOpen()).toBe(false);
   });
 
   it("reads a row's last message and its time", () => {

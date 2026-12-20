@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-ai",
   "productName": "WhatsApp AI",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "WhatsApp Web on the desktop, with English/Hebrew translation and {} AI instructions",
   "author": "Kenny Green",

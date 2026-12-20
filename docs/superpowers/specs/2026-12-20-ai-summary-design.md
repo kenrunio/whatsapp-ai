@@ -291,3 +291,6 @@ pressing send.
   afterwards. The check for another PC's summary then looks at the newest message in his own chat.
 - A chat marked unread shows the label "Unread" in its row (seen by marking a read chat unread and back).
 - Mentions of him show as "@<his first name>…", which the [for you] tag already looks for.
+- 1.2.1: a chat opens only when the press lands on its name (a synthetic press on the row's cell does
+  nothing on the real WhatsApp, so 1.2.0 stopped with "Couldn't open <chat>"). His own chat's top bar has
+  three lines — his name, "… (You)", "Message yourself" — so it is recognised by any of them.

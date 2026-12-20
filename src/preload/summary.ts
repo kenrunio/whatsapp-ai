@@ -15,7 +15,7 @@ import {
   composer,
   composerText,
   isGroupChat,
-  isSelfHeader,
+  isSelfChatOpen,
   isSelfRow,
   listRows,
   markUnreadViaMenu,
@@ -369,13 +369,13 @@ export function setupSummary(d: SummaryDeps) {
   /** Open his own chat from New chat › Message yourself (it may be archived or missing from the chat
    *  list; its top bar then says "Message yourself"). */
   async function openSelf(): Promise<string> {
-    if (isSelfHeader(chatName())) return chatName();
+    if (isSelfChatOpen()) return chatName();
     const button = newChatButton();
     if (!button) throw new Error("Couldn't find New chat, to open your own chat.");
     button.click();
     if (!(await until(() => !!messageYourselfEntry(), 3000))) throw new Error("Couldn't find Message yourself under New chat.");
     openRow(messageYourselfEntry()!);
-    if (!(await until(() => isSelfHeader(chatName()), 5000))) throw new Error("Couldn't open your own chat (Message yourself).");
+    if (!(await until(isSelfChatOpen, 5000))) throw new Error("Couldn't open your own chat (Message yourself).");
     await wait(400);
     return chatName();
   }
@@ -384,7 +384,7 @@ export function setupSummary(d: SummaryDeps) {
     const name = await openSelf();
     for (const part of parts) {
       // only ever into his own chat: its top bar must say "Message yourself" (or "… (You)")
-      if (!isSelfHeader(chatName()) || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
+      if (!isSelfChatOpen() || chatKey(chatName()) !== chatKey(name)) throw new Error("Your own chat isn't the open one, so the summary wasn't sent.");
       const box = composer();
       if (!box) throw new Error("Couldn't find the message box in your own chat.");
       if (composerText(box).trim()) throw new Error("Your own chat has a message in its box, so the summary wasn't sent.");
