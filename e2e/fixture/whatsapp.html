@@ -48,7 +48,7 @@
         <div role="tablist"><button role="tab" id="chip-all">All</button><button role="tab" id="chip-unread">Unread</button></div>
         <div id="pane-side" aria-label="Chat list">
           <div role="row"><div><span dir="auto" title="Dan Amir">Dan Amir</span><div class="when">10:05</div></div><div><span title="מעולה">מעולה</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
-          <div role="row"><div><span dir="auto" title="Board">Board</span><div class="when">09:40</div></div><div><span title="Dan: see you">Dan: see you</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
+          <div role="row"><div><span dir="auto" title="Board">Board</span><div class="when">09:40</div></div><div><span>Dan:</span> <span title="see you">see you</span><svg viewBox="0 0 24 24" width="20" height="20"><title>ic-push-pin</title><path d="M16 9V4h1V2H7v2h1v5l-2 2v2h5v7l1 1 1-1v-7h5v-2z"/></svg><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Acme IR">Acme IR</span><div class="when">Yesterday</div></div><div><span title="Dan: results out">Dan: results out</span><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Yael">Yael</span><div class="when">09:30</div></div><div><span title="ok">ok</span><span class="badge"></span></div></div>
           <div role="row"><div><span dir="auto" title="Alex Stone (You)">Alex Stone (You)</span><div class="when">Yesterday</div></div><div><span title="notes">notes</span><span class="badge"></span></div></div>
@@ -324,7 +324,7 @@
       };
       window.__openChat = (name) => {
         const c = chats[name];
-        if (!c) return;
+        if (!c || window.__noOpen === name) return;
         if (window.__current !== name) {
           chats[window.__current].nodes = [...list.childNodes];
           list.replaceChildren();

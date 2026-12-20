@@ -610,6 +610,10 @@ try {
 
   // Summarize now: Board (3 unread, one mentions him) and Yael (2 unread) are read; Acme IR is only marked unread
   let before = lastRunAt();
+  await page.evaluate(() => {
+    window.__opened = [];
+    window.__onOpen = (c) => window.__opened.push(c);
+  });
   await openSummary();
   await inSum('[data-act="now"]').click();
   await page.locator("#waai-summary-cover").waitFor({ state: "visible", timeout: 5000 });
@@ -629,6 +633,9 @@ try {
     `…then sends one summary to your own chat (${JSON.stringify(sent)} ${JSON.stringify(run)} ${await status()})`,
   );
   check((await marked("Board")) && (await marked("Yael")) && (await marked(SELF)) && (await marked("Acme IR")), "the chats read are unread again, and so is your own chat");
+  const opened = await page.evaluate(() => window.__opened.filter((c) => c === "Board" || c === "Yael"));
+  await page.evaluate(() => (window.__onOpen = null));
+  check(JSON.stringify(opened) === '["Yael","Board"]', `people are read before groups (${JSON.stringify(opened)})`);
   check((await page.locator("#main header .title span").textContent()) === "Dan Amir", "you're back in the chat you had open");
   await page.screenshot({ path: path.join(out, "summary-sent.png") });
 
@@ -636,16 +643,16 @@ try {
   run = await summarizeNow();
   check((await texts(SELF)).length === n && run.chats === 0, "nothing new → nothing sent");
 
-  // he reads Yael on his phone while the run is in Board: Yael is left alone
+  // he reads Board on his phone while the run is in Yael (people come first): Board is left alone
   await page.evaluate(() => {
     window.__receiveIn("Board", "the venue is booked");
     window.__receiveIn("Yael", "are you coming?");
-    window.__onOpen = (c) => c === "Board" && window.__readOnPhone("Yael");
+    window.__onOpen = (c) => c === "Yael" && window.__readOnPhone("Board");
   });
   run = await summarizeNow();
   sent = (await texts(SELF)).at(-1) ?? "";
   await page.evaluate(() => (window.__onOpen = null));
-  check(sent.includes("*Board* (1)") && !sent.includes("Yael") && !(await marked("Yael")) && (await marked("Board")), `a chat read mid-run is left alone (${JSON.stringify(sent)})`);
+  check(sent.includes("*Yael* (1)") && !sent.includes("Board") && !(await marked("Board")) && (await marked("Yael")), `a chat read mid-run is left alone (${JSON.stringify(sent)})`);
 
   // a scheduled run right after a summary (another PC sent it): nothing read, nothing sent
   await page.evaluate(() => window.__receiveIn("Yael", "still there?"));
@@ -708,7 +715,26 @@ try {
   n = (await texts(SELF)).length;
   run = await summarizeNow();
   await page.evaluate(() => (window.__noMarkUnread = false));
-  check((await texts(SELF)).length === n && /mark Yael unread/i.test(run.error ?? "") && /mark Yael unread/i.test(await status()), `mark-as-unread missing stops the run (${run.error})`);
+  sent = (await texts(SELF)).at(-1) ?? "";
+  check(
+    !run.error && (await texts(SELF)).length === n + 1 && sent.includes("Read but couldn't mark unread again: Yael") && /couldn't mark Yael unread again/i.test(await status()),
+    `mark-as-unread missing: the run carries on and names the chat (${run.error}, ${JSON.stringify(sent.slice(-120))})`,
+  );
+
+  // a chat that won't open: skipped, named, still unread; the others are summarised
+  await page.evaluate(() => {
+    window.__receiveIn("Board", "minutes attached");
+    window.__receiveIn("Yael", "call me");
+    window.__noOpen = "Board";
+  });
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  await page.evaluate(() => (window.__noOpen = null));
+  sent = (await texts(SELF)).at(-1) ?? "";
+  check(
+    !run.error && sent.includes("*Yael*") && sent.includes("Couldn't read (open it to check): Board") && (await marked("Board")) && (await marked("Yael")),
+    `a chat that won't open is skipped and named (${run.error}, ${JSON.stringify(sent.slice(-120))})`,
+  );
 
   // the warning: Not now skips the run
   before = lastRunAt();

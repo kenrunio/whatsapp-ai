@@ -105,6 +105,10 @@ export interface SumInput {
   /** chats still unread from before, with nothing new */
   stillUnread: string[];
   startedAt: number;
+  /** chats the run couldn't open or read: still unread */
+  couldntRead?: string[];
+  /** chats read (and summarised) that couldn't be marked unread again: now read */
+  leftRead?: string[];
 }
 
 /** What the AI answers. */
@@ -166,7 +170,12 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
   const sections: { title: string; lines: string[] }[] = [];
   if (personLines.length) sections.push({ title: "*People*", lines: personLines });
   if (groupLines.length) sections.push({ title: "*Groups*", lines: groupLines });
-  const tail = input.stillUnread.length ? `Still unread from earlier: ${input.stillUnread.map(clean).join(", ")}` : "";
+  const list = (label: string, chats: string[] | undefined) => (chats?.length ? [`${label}: ${chats.map(clean).join(", ")}`] : []);
+  const tail = [
+    ...list("Still unread from earlier", input.stillUnread),
+    ...list("Couldn't read (open it to check)", input.couldntRead),
+    ...list("Read but couldn't mark unread again", input.leftRead),
+  ];
 
   // the parts: each starts with the header (numbered when there is more than one), a section's title
   // is repeated at the top of a part that carries on its lines, and a chat's line is never cut
@@ -187,7 +196,7 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
     size += len(lines);
   };
   for (const s of sections) s.lines.forEach((l, n) => add(n === 0 ? ["", s.title, l] : [l], ["", s.title, l]));
-  if (tail) add(["", tail]);
+  if (tail.length) add(["", ...tail]);
   parts.push(cur);
   return parts.map((p, n) => [header(input.startedAt, parts.length > 1 ? ` (${n + 1}/${parts.length})` : ""), ...p].join("\n"));
 }

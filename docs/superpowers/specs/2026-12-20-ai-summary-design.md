@@ -294,3 +294,11 @@ pressing send.
 - 1.2.1: a chat opens only when the press lands on its name (a synthetic press on the row's cell does
   nothing on the real WhatsApp, so 1.2.0 stopped with "Couldn't open <chat>"). His own chat's top bar has
   three lines — his name, "… (You)", "Message yourself" — so it is recognised by any of them.
+- 1.2.2 (Kenny, 21 December 2026: "If there is an error it should anyway continue to the end. Maybe
+  order it by starting with individuals and ending with groups."): a chat that can't be opened, or
+  read but not marked unread again, is skipped and named at the end of the summary ("Couldn't read
+  (open it to check): …", "Read but couldn't mark unread again: …"), and the run carries on; this
+  replaces "stop at once". Safety stop (implementer's call): after three chats in a row that stay
+  read, it stops opening chats and sends what it has. People are read first, then groups, guessed
+  from the chat list (an unread group's row shows its sender before the preview). The right-click
+  that marks a chat unread goes to the chat's name (on the row it did nothing on the real WhatsApp).

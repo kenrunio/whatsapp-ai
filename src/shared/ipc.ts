@@ -108,6 +108,8 @@ export interface SummaryOutcome {
   error?: string;
   /** chatKey → id of the last message summarised, for the chats in the summary */
   bookmarks?: Record<string, string>;
+  /** sent, but some chats went wrong ("couldn't read X; couldn't mark Y unread again") */
+  problems?: string;
 }
 
 /** main → page: run now */

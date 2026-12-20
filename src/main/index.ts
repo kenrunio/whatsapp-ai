@@ -430,6 +430,7 @@ function registerSummary(conversations: Conversations) {
     schedule.finished();
     summaryOpened = null;
     if (r.error && !QUIET.has(r.error)) toast("AI summary", `The summary wasn't sent: ${r.error}`);
+    else if (r.sent && r.problems) toast("AI summary", `Sent, but it ${r.problems}.`);
   };
 
   setInterval(() => {

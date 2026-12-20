@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListScroller, chatPhone, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+import { chatListScroller, chatPhone, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
   `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
@@ -345,6 +345,11 @@ describe("AI summary: the chat list", () => {
     expect(isSelfChatOpen()).toBe(false);
   });
 
+  it("takes a row that shows a sender before its preview for a group", () => {
+    document.body.innerHTML = `<div id="pane-side" aria-label="Chat list">${listRow("Board", "see you", "12:00", "").replace('<span title="see you">', '<span>Dan:</span><span title="see you">')}${listRow("Yael", "ok: see you", "12:00")}</div>`;
+    expect(listRows().map(rowLooksGroup)).toEqual([true, false]);
+  });
+
   it("reads a row's last message and its time", () => {
     document.body.innerHTML = LIST;
     expect(rowPreview(named("Alex Stone"))).toEqual({ text: "WhatsApp summary · 13:00, Sun 20 Dec", time: "13:01" });
@@ -364,7 +369,8 @@ describe("AI summary: the chat list", () => {
       document.getElementById("menus")!.innerHTML = `<div role="application"><ul>${items.map((t) => `<li data-animate-dropdown-item="true"><svg><title>${t.toLowerCase()}</title></svg><div>${t}</div></li>`).join("")}</ul></div>`;
       document.querySelectorAll<HTMLElement>("#menus li").forEach((li) => li.addEventListener("click", () => (clicked = li.textContent ?? "")));
     };
-    named("Yael").addEventListener("contextmenu", menu(["Archive chat", "Mark as unread", "Delete chat"]));
+    // as on the real WhatsApp, the menu listens below the row: on its name
+    named("Yael").querySelector("span[title]")!.addEventListener("contextmenu", menu(["Archive chat", "Mark as unread", "Delete chat"]));
     expect(await markUnreadViaMenu(named("Yael"))).toBe(true);
     expect(clicked).toBe("mark as unreadMark as unread");
     expect(menuItemLabel(document.querySelector("#menus li")!)).toBe("Archive chat");

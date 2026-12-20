@@ -106,6 +106,17 @@ describe("AI summary: the message", () => {
     ]);
   });
 
+  it("names the chats it couldn't read, and those it read but couldn't mark unread again", () => {
+    const i = { ...input([chat("Dan Amir")], ["Mum"]), couldntRead: ["Firefly 9739 2026"], leftRead: ["Hamevasser {Reunion}"] };
+    const text = summaryMessages(i, { people: [{ chat: "Dan Amir", summary: "hi" }], groups: [] })[0];
+    expect(text.split("\n").slice(-4)).toEqual([
+      "",
+      "Still unread from earlier: Mum",
+      "Couldn't read (open it to check): Firefly 9739 2026",
+      "Read but couldn't mark unread again: Hamevasser Reunion",
+    ]);
+  });
+
   it("puts groups with something for you first", () => {
     const i = input([chat("Quiet", { isGroup: true }), chat("Loud", { isGroup: true })]);
     const out = summaryMessages(i, { people: [], groups: [{ chat: "Quiet", forYou: "", other: ["lunch"] }, { chat: "Loud", forYou: "Dan asked you", other: [] }] })[0];

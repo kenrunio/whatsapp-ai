@@ -548,6 +548,11 @@ export const isSelfChatOpen = () =>
   [...(chatHeader()?.querySelectorAll<HTMLElement>("span") ?? [])].some((s) => isSelfHeader(s.title || s.textContent || ""));
 export const isSelfHeader = (name: string) => isSelfName(name) || /^message yourself$/i.test(name.replace(DIR_MARKS, "").trim());
 
+/** Does a row look like a group's? Its preview starts with the sender ("Dan:"), which a person's never
+ *  does; a group whose last message is his own shows none, so this is a guess for ordering only. */
+export const rowLooksGroup = (row: Element) =>
+  [...row.querySelectorAll("span")].some((s) => !s.children.length && /^[^:]{1,40}:$/.test((s.textContent ?? "").replace(DIR_MARKS, "").trim()));
+
 /** The chat list's "New chat" button. */
 export function newChatButton(): HTMLElement | null {
   const icon = document.querySelector<HTMLElement>('[aria-label="New chat"], [title="New chat"], [data-icon="new-chat-outline"]');
@@ -576,8 +581,10 @@ export const menuItemLabel = (li: Element) => textOf(li).replace(DIR_MARKS, "").
 
 /** "Mark as unread" from a row's right-click menu; false (menu closed) if it isn't there. */
 export async function markUnreadViaMenu(row: HTMLElement, timeoutMs = 2000): Promise<boolean> {
-  const r = row.getBoundingClientRect();
-  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + 10, clientY: r.top + 10 }));
+  // like opening, the real WhatsApp answers a right-click on the chat's name, not on the row (seen 2026-12-20)
+  const target = row.querySelector<HTMLElement>("span[title]") ?? row;
+  const r = target.getBoundingClientRect();
+  target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
   for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(50)) {
     const item = openMenuItems().find((li) => /^mark as unread$/i.test(menuItemLabel(li)));
     if (item) {

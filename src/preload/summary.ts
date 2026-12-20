@@ -29,6 +29,7 @@ import {
   rowMessages,
   rowName,
   rowPreview,
+  rowLooksGroup,
   rowUnread,
   rows,
   rowsAfter,
@@ -193,7 +194,8 @@ export function setupSummary(d: SummaryDeps) {
   // ---- the cover -----------------------------------------------------------------------------------
 
   function onEscape(e: KeyboardEvent) {
-    if (e.key !== "Escape" || !cover) return;
+    // only his own Escape: the run presses one itself to close a menu
+    if (e.key !== "Escape" || !cover || !e.isTrusted) return;
     e.preventDefault();
     e.stopPropagation();
     requestStop();
@@ -287,21 +289,21 @@ export function setupSummary(d: SummaryDeps) {
   };
 
   /** The unread chats in the chat list (not his own); `count` 0 = only marked unread. */
-  async function unreadChats(): Promise<{ chat: string; count: number }[]> {
+  async function unreadChats(): Promise<{ chat: string; count: number; group: boolean }[]> {
     const chip = unreadFilterButton();
     const wasOn = chip?.getAttribute("aria-selected") === "true" || chip?.getAttribute("aria-pressed") === "true";
     if (chip && !wasOn) {
       chip.click();
       await wait(300);
     }
-    const found = new Map<string, { chat: string; count: number }>();
+    const found = new Map<string, { chat: string; count: number; group: boolean }>();
     const list = chatListScroller();
     if (list) list.scrollTop = 0;
     for (;;) {
       for (const row of listRows()) {
         const u = rowUnread(row);
         const chat = rowName(row);
-        if (u.unread && chat && !isSelfRow(row) && !found.has(chatKey(chat))) found.set(chatKey(chat), { chat, count: u.count });
+        if (u.unread && chat && !isSelfRow(row) && !found.has(chatKey(chat))) found.set(chatKey(chat), { chat, count: u.count, group: rowLooksGroup(row) });
       }
       if (!list || list.scrollTop + list.clientHeight >= list.scrollHeight - 2) break;
       list.scrollTop += Math.max(100, list.clientHeight * 0.8);
@@ -339,6 +341,13 @@ export function setupSummary(d: SummaryDeps) {
       scroller.scrollTop = 0;
       if (!(await until(() => rows().length > all.length, 2000))) return;
     }
+  }
+
+  /** Mark a chat the run read as unread again, and check it shows so. */
+  async function markUnreadAgain(chat: string, row: HTMLElement): Promise<boolean> {
+    const again = (await findRow(named(chat))) ?? row;
+    if (!(await markUnreadViaMenu(again))) return false;
+    return until(() => rowUnread(listRows().find(named(chat)) ?? again).unread, 1500);
   }
 
   /** Read the open chat's new messages: after its bookmark or WhatsApp's unread line, whichever is newer. */
@@ -409,9 +418,14 @@ export function setupSummary(d: SummaryDeps) {
     const found = await unreadChats();
     checkStop();
     const stillUnread = found.filter((c) => c.count === 0).map((c) => c.chat);
-    const todo = found.filter((c) => c.count > 0);
+    // people first, then groups (as far as the chat list shows which is which)
+    const todo = [...found.filter((c) => c.count > 0 && !c.group), ...found.filter((c) => c.count > 0 && c.group)];
     const chats: SumChat[] = [];
     const done: { ms: number; count: number }[] = [];
+    // a chat that goes wrong is skipped and named at the end of the summary; the run carries on
+    const couldntRead: string[] = [];
+    const leftRead: string[] = [];
+    let unmarkedInARow = 0;
     for (const [i, c] of todo.entries()) {
       checkStop();
       step(`Reading chats: ${i + 1} of ${todo.length}`, i / (todo.length + 1), estimateLeftMs(done, todo.slice(i).map((x) => x.count)));
@@ -420,22 +434,40 @@ export function setupSummary(d: SummaryDeps) {
       // he read it on his phone meanwhile: leave it alone
       if (!row || !rowUnread(row).unread) continue;
       await d.call(CH.sumOpened, c.chat);
-      if (!(await open(row, c.chat))) throw new Error(`Couldn't open ${c.chat}.`);
-      const r = await readNew(o.bookmarks[chatKey(c.chat)], c.count);
-      const again = (await findRow(named(c.chat))) ?? row;
-      if (!(await markUnreadViaMenu(again)) || !(await until(() => rowUnread((listRows().find(named(c.chat)) ?? again)).unread, 1500)))
-        throw new Error(`Couldn't mark ${c.chat} unread again — open it to check.`);
-      readInRun.add(chatKey(c.chat));
+      let opened = false;
+      try {
+        if (!(await open(row, c.chat))) throw new Error("not opened");
+        opened = true;
+        const r = await readNew(o.bookmarks[chatKey(c.chat)], c.count);
+        if (await markUnreadAgain(c.chat, row)) {
+          readInRun.add(chatKey(c.chat));
+          unmarkedInARow = 0;
+        } else {
+          leftRead.push(c.chat);
+          unmarkedInARow++;
+        }
+        if (r.read) chats.push({ chat: c.chat, ...r.chat });
+      } catch (e) {
+        if (e instanceof Stopped) throw e;
+        (opened ? leftRead : couldntRead).push(c.chat);
+      }
       await d.call(CH.sumOpened, null);
-      if (r.read) chats.push({ chat: c.chat, ...r.chat });
       done.push({ ms: Date.now() - t0, count: c.count });
+      // three in a row that stay read: marking unread is broken here, so stop opening chats
+      if (unmarkedInARow >= 3) {
+        couldntRead.push(...todo.slice(i + 1).map((x) => x.chat));
+        break;
+      }
     }
-    if (!chats.length) return { sent: false, chats: 0 };
+    const problems = [couldntRead.length && `couldn't read ${couldntRead.join(", ")}`, leftRead.length && `couldn't mark ${leftRead.join(", ")} unread again`]
+      .filter((x): x is string => !!x)
+      .join("; ");
+    if (!chats.length) return { sent: false, chats: 0, ...(problems ? { error: `Nothing to send: ${problems}.` } : {}) };
     checkStop();
     step("Writing the summary…", todo.length / (todo.length + 1), null);
     cover?.querySelector(".waai-summary-left")?.replaceChildren();
     // Stop ends the wait at once (every chat is unread again by now); a late answer is dropped
-    const w = await Promise.race([d.call<string[]>(CH.sumWrite, { chats, stillUnread, startedAt }), stopSignal]);
+    const w = await Promise.race([d.call<string[]>(CH.sumWrite, { chats, stillUnread, startedAt, couldntRead, leftRead }), stopSignal]);
     if (!w) throw new Stopped();
     if (!w.ok) throw new Error(w.error);
     checkStop();
@@ -444,7 +476,7 @@ export function setupSummary(d: SummaryDeps) {
     await wait(300);
     step("Sending it to you…");
     await sendToSelf(w.value);
-    return { sent: true, chats: chats.length, bookmarks: Object.fromEntries(chats.map((c) => [chatKey(c.chat), c.lastId])) };
+    return { sent: true, chats: chats.length, bookmarks: Object.fromEntries(chats.map((c) => [chatKey(c.chat), c.lastId])), ...(problems ? { problems } : {}) };
   }
 
   async function start(o: SummaryStart) {
@@ -480,6 +512,7 @@ export function setupSummary(d: SummaryDeps) {
       await d.call(CH.sumFinish, outcome);
     }
     if (outcome.error && !QUIET.has(outcome.error)) d.showStatus(`AI summary: ${outcome.error}`, "error");
+    else if (outcome.sent && outcome.problems) d.showStatus(`AI summary of ${outcome.chats} ${outcome.chats === 1 ? "chat" : "chats"} sent, but it ${outcome.problems}.`, "error");
     else if (outcome.sent) d.showStatus(`AI summary of ${outcome.chats} ${outcome.chats === 1 ? "chat" : "chats"} sent to your own chat.`, "ok");
   }
 
