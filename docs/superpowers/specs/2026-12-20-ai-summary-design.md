@@ -37,7 +37,7 @@ Enter"), after the AI conversation: the summary is sent, **only to his own chat*
 - **The summary is marked unread** in his own chat after it is sent, so his phone shows the dot
   and the badge (WhatsApp never notifies you about your own messages, and one sent from a linked
   device into your own chat arrives already read).
-- **Two PCs:** before a run starts, a random wait of **±60 s** (0–120 s); then, if a summary was
+- **Two PCs:** before a run starts, a random wait of **0–60 s** past the time set; then, if a summary was
   sent to his own chat within the last **120 s** (from another PC running WhatsApp AI), this run
   does nothing. Getting two summaries now and then from two set-ups is acceptable.
 - **A chat read on the phone mid-run is left alone:** if a chat is no longer unread when its turn
@@ -115,7 +115,7 @@ midnight), `bookmarks` (chat name → id of the last message summarised), `lastR
   the top of the WhatsApp page, "AI summary starts in 10s · Not now", counting down, and a Windows
   notification if the window is hidden. Not now = this run is skipped (`lastRun.error = "Skipped"`)
   until the next due time. Otherwise it runs.
-- Before the page is asked to run: a **random wait between 0 and 120 s** (the ±60 s jitter), then
+- Before the page is asked to run: a **random wait between 0 and 60 s** past the time set, then
   the duplicate check (step 2 of the run).
 - Only one pending run at a time: if the next time comes while one is still pending, they are one
   run.
