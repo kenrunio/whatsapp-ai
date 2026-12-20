@@ -540,7 +540,7 @@ export function rowPreview(row: Element): { text: string; time: string } {
 }
 
 /** His own chat: named "<his name> (You)", or "Message yourself" under it. */
-export const isSelfRow = (row: Element) => /\(you\)$/i.test(rowName(row).replace(DIR_MARKS, "").trim()) || /message yourself/i.test(row.textContent ?? "");
+export const isSelfRow = (row: Element) => /\s\(you\)$/i.test(rowName(row).replace(DIR_MARKS, "").trim());
 
 /** Opens a row's chat, with the mouse events WhatsApp listens for. */
 export function openRow(row: HTMLElement): void {

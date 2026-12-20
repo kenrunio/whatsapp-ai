@@ -293,7 +293,9 @@
         Yael: { group: false, unread: 2, marked: false, nodes: null, pending: [], phone: "972521112233", init: [msg("Yael", "hi"), msg("Yael", "dinner at 8?"), msg("Yael", "bring wine")] },
         "Alex Stone (You)": { group: false, unread: 0, marked: false, nodes: null, pending: [], init: [msg("Alex Stone", "notes")] },
       };
-      const rowOf = (name) => [...document.querySelectorAll('#pane-side [role="row"]')].find((r) => r.querySelector("span[title]").title === name);
+      // every row, drawn or not (the Unread filter takes rows out of the list, as WhatsApp does)
+      const allRows = [...document.querySelectorAll('#pane-side [role="row"]')];
+      const rowOf = (name) => allRows.find((r) => r.querySelector("span[title]").title === name);
       const drawRow = (name) => {
         const c = chats[name];
         const badge = rowOf(name)?.querySelector(".badge");
@@ -368,11 +370,18 @@
         chats[name].marked = false;
         drawRow(name);
       };
-      // a message arrives in another chat (in the open one it is read at once)
-      window.__receiveIn = (name, text) => {
+      // a message arrives in another chat (in the open one it is read at once, unless the window
+      // isn't in front: then it stays unread there too)
+      window.__receiveIn = (name, text, unfocused = false) => {
         const c = chats[name];
         const m = msg(c.group ? "Dan" : name, text);
-        if (window.__current === name) addMsg(name, m);
+        if (window.__current === name) {
+          addMsg(name, m);
+          if (unfocused) {
+            c.unread++;
+            drawRow(name);
+          }
+        }
         else {
           c.pending.push(m);
           c.unread++;
@@ -387,10 +396,9 @@
         return nodes.filter((n) => n.dataset?.id).map((n) => n.querySelector(".selectable-text span")?.textContent ?? "");
       };
       // the chips: Unread shows only the unread chats (as WhatsApp does, until the filter changes)
-      document.getElementById("chip-unread").addEventListener("click", () =>
-        document.querySelectorAll('#pane-side [role="row"]').forEach((r) => (r.style.display = r.querySelector("[aria-label]") ? "" : "none")),
-      );
-      document.getElementById("chip-all").addEventListener("click", () => document.querySelectorAll('#pane-side [role="row"]').forEach((r) => (r.style.display = "")));
+      document.getElementById("chip-unread").addEventListener("click", () => allRows.forEach((r) => r.querySelector("[aria-label]") || r.remove()));
+      const rowParent = allRows[0].parentElement;
+      document.getElementById("chip-all").addEventListener("click", () => allRows.forEach((r) => rowParent.append(r)));
     </script>
   </body>
 </html>

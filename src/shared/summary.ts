@@ -133,8 +133,15 @@ const header = (startedAt: number, part = "") => {
   return `*${SUMMARY_TITLE} · ${clock(d)}, ${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${part}*`;
 };
 
+/** The unread messages to summarise: the newest `cap` of those found; `known` is WhatsApp's unread count
+ *  when the start of the unread part wasn't found, so the ones not loaded count as skipped too. */
+export function pickUnread<T>(fresh: T[], known: number | null, cap: number): { picked: T[]; skipped: number } {
+  const picked = fresh.slice(-cap);
+  return { picked, skipped: Math.max(0, Math.max(known ?? 0, fresh.length) - picked.length) };
+}
+
 function chatLine(c: SumChat, body: string): string {
-  const count = c.skipped > 0 ? `${c.count}, newest ${c.count} read` : `${c.count}`;
+  const count = c.skipped > 0 ? `${c.count + c.skipped}, newest ${c.count} read` : `${c.count}`;
   const text = body || `${c.count} new ${c.count === 1 ? "message" : "messages"}`;
   const link = !c.isGroup && /^\d{7,15}$/.test(c.phone) ? ` wa.me/${c.phone}` : "";
   return `• *${clean(c.chat)}* (${count}) – ${body ? sentence(text) : text}${link}`;

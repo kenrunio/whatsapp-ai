@@ -670,8 +670,41 @@ try {
   run = await summarizeNow();
   check((await texts(SELF)).length === n && run.error === "Stopped" && (await marked("Yael")), `Stop sends nothing and leaves the chats unread (${run.error})`);
 
+  // Stop while the AI is writing (it takes 6 s here): the cover goes at once, nothing is sent
+  await page.evaluate(() => {
+    window.__receiveIn("Yael", "slow summary please");
+    const mo = new MutationObserver(() => {
+      if (document.querySelector(".waai-summary-step")?.textContent === "Writing the summary…") {
+        mo.disconnect();
+        window.__stoppedAt = Date.now();
+        document.querySelector('#waai-summary-cover [data-act="stop"]').click();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  let took = await page.evaluate(() => Date.now() - window.__stoppedAt);
+  check(run.error === "Stopped" && took < 2500 && (await marked("Yael")), `Stop works while the summary is being written (${run.error}, ${took} ms)`);
+  await page.waitForTimeout(6000);
+  check((await texts(SELF)).length === n, "…and the late answer isn't sent");
+
+  // the chat he had open got a message while the window wasn't in front: still unread afterwards
+  await page.evaluate(() => window.__receiveIn(window.__current, "are you free at 5?", true));
+  const openChat = await page.evaluate(() => window.__current);
+  n = (await texts(SELF)).length;
+  run = await summarizeNow();
+  sent = (await texts(SELF)).at(-1) ?? "";
+  check(
+    !run.error && run.chats >= 1 && sent.includes(`*${openChat}*`) && (await page.evaluate(() => window.__current)) === openChat && (await marked(openChat)),
+    `going back to the chat he had open leaves it unread (${openChat}, ${JSON.stringify(run)}, marked ${await marked(openChat)}, ${JSON.stringify(sent.slice(0, 200))})`,
+  );
+
   // "Mark as unread" missing from the row's menu: the run stops at once and says so
-  await page.evaluate(() => (window.__noMarkUnread = true));
+  await page.evaluate(() => {
+    window.__receiveIn("Yael", "one more thing");
+    window.__noMarkUnread = true;
+  });
   n = (await texts(SELF)).length;
   run = await summarizeNow();
   await page.evaluate(() => (window.__noMarkUnread = false));

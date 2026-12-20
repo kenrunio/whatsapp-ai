@@ -273,5 +273,9 @@ pressing send.
   without a bookmark (WhatsApp shows a count again when new messages arrive; a chat he marked himself
   has no known unread part).
 - The duplicate check is skipped when his own chat's row can't be found in the chat list.
-- The Unread filter chip stays on while the run reads chats, and is set back to All afterwards.
+- The Unread filter chip is on while the run finds and reads chats, and set back to All before the
+  summary is sent (his own chat isn't drawn under it); his own choice of filter is restored afterwards.
+- His own chat is found by its name only ("… (You)"), never by a message's text.
+- Stop while the AI is writing ends the run at once; the late answer is dropped.
+- If the chat he had open was read by the run, it is marked unread again after going back to it.
 - `e2e/probe-summary.mjs` checks all of this against the real WhatsApp without opening unread chats.

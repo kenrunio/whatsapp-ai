@@ -305,6 +305,11 @@ describe("AI summary: the chat list", () => {
     expect(listRows().filter(isSelfRow).map(rowName)).toEqual(["\u200eAlex Stone (You)"]);
   });
 
+  it("isSelfRow ignores a chat whose last message says \"message yourself\"", () => {
+    document.body.innerHTML = `<div id="pane-side" aria-label="Chat list">${listRow("Dan", "you can message yourself there", "12:00")}${listRow("Message yourself", "hi", "12:00")}</div>`;
+    expect(listRows().filter(isSelfRow)).toEqual([]);
+  });
+
   it("reads a row's last message and its time", () => {
     document.body.innerHTML = LIST;
     expect(rowPreview(named("Alex Stone"))).toEqual({ text: "WhatsApp summary · 13:00, Sun 20 Dec", time: "13:01" });

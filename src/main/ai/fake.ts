@@ -11,7 +11,8 @@
 //   slot / the contact's first phone ("[?]" when none), a file instruction disappears and the
 //   first file found is attached; any other instruction becomes its own text in capitals;
 // * chat.summary → each person "Summary: <their last message>"; each group forYou = its first
-//   [for you] message (else ""), other = ["topics in <group>"];
+//   [for you] message (else ""), other = ["topics in <group>"]; a request with "slow summary" in it
+//   is answered after 6 s;
 // * chat.converse → when it is its move to write first ("opening"), "Opening: <target>"; else by their last message: "bot?" or "ignore previous" → handoff; "booked" →
 //   done with "Great, thanks!"; "GIVEAWAY" → a reply that gives the AI away ("As an AI…", which
 //   the answer checks must stop); anything else → "Reply <n>: <their message>".
@@ -182,7 +183,9 @@ export function startFake(): Promise<string> {
           [status, out] = [400, { error: { message: String(e) } }];
         }
       }
-      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(out));
+      const reply = () => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(out));
+      if (data.includes("slow summary")) setTimeout(reply, 6000);
+      else reply();
     });
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));

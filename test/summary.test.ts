@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_MESSAGE, SumAi, SumChat, SumInput, chatKey, estimateLeftMs, hhmm, isSummaryPreview, lastRunLine, parseHhmm, summaryMessages, validateTimes } from "../src/shared/summary";
+import { MAX_MESSAGE, SumAi, SumChat, SumInput, chatKey, estimateLeftMs, hhmm, isSummaryPreview, lastRunLine, parseHhmm, pickUnread, summaryMessages, validateTimes } from "../src/shared/summary";
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime();
 
@@ -99,7 +99,7 @@ describe("AI summary: the message", () => {
         "",
         "*Groups*",
         "• *Board 2027* (42) – For you: Ehud needs the Q4 deck by Monday. Other discussions: venue vote closes tomorrow, new member Noa joined.",
-        "• *Building residents* (300, newest 300 read) – Other discussions: water off Tuesday 9–12.",
+        "• *Building residents* (318, newest 300 read) – Other discussions: water off Tuesday 9–12.",
         "",
         "Still unread from earlier: Mum, Parents of 3B",
       ].join("\n"),
@@ -163,5 +163,20 @@ describe("AI summary: the message", () => {
     expect(isSummaryPreview("WhatsApp summary · 13:00, Sun 20 Dec")).toBe(true);
     expect(isSummaryPreview("\u200e*WhatsApp summary · 13:00, Sun 20 Dec*")).toBe(true);
     expect(isSummaryPreview("Re: WhatsApp summary")).toBe(false);
+  });
+});
+
+describe("pickUnread", () => {
+  it("keeps the newest messages up to the cap and counts the rest as skipped", () => {
+    const fresh = Array.from({ length: 310 }, (_, i) => i);
+    expect(pickUnread(fresh, null, 300)).toEqual({ picked: fresh.slice(10), skipped: 10 });
+  });
+
+  it("counts unread messages that weren't loaded as skipped", () => {
+    expect(pickUnread([1, 2, 3, 4, 5], 12, 300)).toEqual({ picked: [1, 2, 3, 4, 5], skipped: 7 });
+  });
+
+  it("skips nothing when all the unread ones were read", () => {
+    expect(pickUnread([1, 2], 2, 300)).toEqual({ picked: [1, 2], skipped: 0 });
   });
 });

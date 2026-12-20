@@ -6,7 +6,7 @@
 // Design: docs/superpowers/specs/2026-12-20-ai-summary-design.md.
 
 import { CH, Result, SummaryOutcome, SummaryStart, SummaryView } from "../shared/ipc";
-import { SumChat, chatKey, estimateLeftMs, hhmm, isSummaryPreview, parseHhmm, validateTimes } from "../shared/summary";
+import { SumChat, chatKey, estimateLeftMs, hhmm, isSummaryPreview, parseHhmm, pickUnread, validateTimes } from "../shared/summary";
 import {
   allFilterButton,
   chatListScroller,
@@ -19,6 +19,7 @@ import {
   listRows,
   markUnreadViaMenu,
   mentionsMe,
+  messageScroller,
   newestRow,
   openRow,
   repliesToMe,
@@ -69,6 +70,11 @@ export function setupSummary(d: SummaryDeps) {
   let warnEl: HTMLElement | null = null;
   let running = false;
   let stopRequested = false;
+  /** resolves when he presses Stop (so a wait for the AI can end at once) */
+  let stopSignal: Promise<null> = new Promise(() => {});
+  let fireStop = () => {};
+  /** chats this run opened and marked unread again */
+  const readInRun = new Set<string>();
 
   const scale = () => (d.fastTiming() ? 0.1 : 1);
   const wait = (ms: number) => sleep(ms * scale());
@@ -187,8 +193,13 @@ export function setupSummary(d: SummaryDeps) {
     if (e.key !== "Escape" || !cover) return;
     e.preventDefault();
     e.stopPropagation();
+    requestStop();
+  }
+
+  function requestStop() {
     stopRequested = true;
     step("Stopping…");
+    fireStop();
   }
 
   function showCover() {
@@ -206,10 +217,7 @@ export function setupSummary(d: SummaryDeps) {
         <div class="waai-conv-note waai-summary-left"></div>
         <div class="waai-conv-buttons"><button type="button" data-act="stop">Stop</button></div>
       </div>`;
-    cover.querySelector('[data-act="stop"]')!.addEventListener("click", () => {
-      stopRequested = true;
-      step("Stopping…");
-    });
+    cover.querySelector('[data-act="stop"]')!.addEventListener("click", requestStop);
     document.body.append(cover);
     document.addEventListener("keydown", onEscape, true);
     cover.querySelector<HTMLElement>('[data-act="stop"]')!.focus();
@@ -270,6 +278,11 @@ export function setupSummary(d: SummaryDeps) {
     return true;
   }
 
+  const unreadFilterOn = () => {
+    const chip = unreadFilterButton();
+    return chip?.getAttribute("aria-selected") === "true" || chip?.getAttribute("aria-pressed") === "true";
+  };
+
   /** The unread chats in the chat list (not his own); `count` 0 = only marked unread. */
   async function unreadChats(): Promise<{ chat: string; count: number }[]> {
     const chip = unreadFilterButton();
@@ -307,14 +320,27 @@ export function setupSummary(d: SummaryDeps) {
     return ago <= 2;
   }
 
+  /** Scroll the open chat up until its bookmark or WhatsApp's unread line is loaded, or enough messages are. */
+  async function loadBack(bookmark: string | undefined, count: number): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      const all = rows();
+      if ((bookmark && all.some((r) => r.dataset.id === bookmark)) || unreadDivider() || all.length >= Math.min(count, CAP)) return;
+      const scroller = messageScroller();
+      if (!scroller) return;
+      scroller.scrollTop = 0;
+      if (!(await until(() => rows().length > all.length, 2000))) return;
+    }
+  }
+
   /** Read the open chat's new messages: after its bookmark or WhatsApp's unread line, whichever is newer. */
-  function readNew(bookmark: string | undefined, count: number): { chat: Omit<SumChat, "chat">; read: boolean } {
+  async function readNew(bookmark: string | undefined, count: number): Promise<{ chat: Omit<SumChat, "chat">; read: boolean }> {
+    await loadBack(bookmark, count);
     const all = rows();
     const marks = [all.find((r) => bookmark && r.dataset.id === bookmark), unreadDivider()].filter((e): e is HTMLElement => !!e);
     const newest = marks.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1))[0];
     const fresh = newest ? rowsAfter(newest) : all.slice(-count);
-    const skipped = Math.max(0, fresh.length - CAP);
-    const picked = fresh.slice(-CAP);
+    // without either mark, WhatsApp's count says how many there were, loaded or not
+    const { picked, skipped } = pickUnread(fresh, newest ? null : count, CAP);
     const me = d.myName();
     const messages = rowMessages(picked).map((m, i) => ({
       id: m.id ?? "",
@@ -355,6 +381,10 @@ export function setupSummary(d: SummaryDeps) {
   }
 
   async function runOnce(o: SummaryStart, startedAt: number): Promise<SummaryOutcome> {
+    if (unreadFilterOn()) {
+      allFilterButton()?.click();
+      await wait(300);
+    }
     if (!o.manual && sentJustNow()) return { sent: false, chats: 0, error: "Sent from another PC" };
     const found = await unreadChats();
     checkStop();
@@ -371,10 +401,11 @@ export function setupSummary(d: SummaryDeps) {
       if (!row || !rowUnread(row).unread) continue;
       await d.call(CH.sumOpened, c.chat);
       if (!(await open(row, c.chat))) throw new Error(`Couldn't open ${c.chat}.`);
-      const r = readNew(o.bookmarks[chatKey(c.chat)], c.count);
+      const r = await readNew(o.bookmarks[chatKey(c.chat)], c.count);
       const again = (await findRow(named(c.chat))) ?? row;
       if (!(await markUnreadViaMenu(again)) || !(await until(() => rowUnread((listRows().find(named(c.chat)) ?? again)).unread, 1500)))
         throw new Error(`Couldn't mark ${c.chat} unread again — open it to check.`);
+      readInRun.add(chatKey(c.chat));
       await d.call(CH.sumOpened, null);
       if (r.read) chats.push({ chat: c.chat, ...r.chat });
       done.push({ ms: Date.now() - t0, count: c.count });
@@ -383,9 +414,14 @@ export function setupSummary(d: SummaryDeps) {
     checkStop();
     step("Writing the summary…", todo.length / (todo.length + 1), null);
     cover?.querySelector(".waai-summary-left")?.replaceChildren();
-    const w = await d.call<string[]>(CH.sumWrite, { chats, stillUnread, startedAt });
+    // Stop ends the wait at once (every chat is unread again by now); a late answer is dropped
+    const w = await Promise.race([d.call<string[]>(CH.sumWrite, { chats, stillUnread, startedAt }), stopSignal]);
+    if (!w) throw new Stopped();
     if (!w.ok) throw new Error(w.error);
     checkStop();
+    // his own chat may not be drawn while the list shows only unread chats
+    allFilterButton()?.click();
+    await wait(300);
     step("Sending it to you…");
     await sendToSelf(w.value);
     return { sent: true, chats: chats.length, bookmarks: Object.fromEntries(chats.map((c) => [chatKey(c.chat), c.lastId])) };
@@ -395,12 +431,13 @@ export function setupSummary(d: SummaryDeps) {
     if (running) return;
     running = true;
     stopRequested = false;
+    stopSignal = new Promise((r) => (fireStop = () => r(null)));
+    readInRun.clear();
     closeDialog();
     warnEl?.remove();
     const startedAt = Date.now();
     const back = chatName();
-    const chip = unreadFilterButton();
-    const chipWasOn = chip?.getAttribute("aria-selected") === "true" || chip?.getAttribute("aria-pressed") === "true";
+    const chipWasOn = unreadFilterOn();
     showCover();
     let outcome: SummaryOutcome;
     try {
@@ -409,11 +446,14 @@ export function setupSummary(d: SummaryDeps) {
       outcome = { sent: false, chats: 0, error: e instanceof Stopped ? "Stopped" : e instanceof Error ? e.message : String(e) };
     }
     try {
-      if (!chipWasOn) allFilterButton()?.click();
+      allFilterButton()?.click();
+      await wait(300);
       if (back && chatKey(chatName()) !== chatKey(back)) {
         const row = await findRow(named(back));
-        if (row) await open(row, back);
+        // opening it again reads it: if this run read it, mark it unread once more
+        if (row && (await open(row, back)) && readInRun.has(chatKey(back))) await markUnreadViaMenu((await findRow(named(back))) ?? row);
       }
+      if (chipWasOn) unreadFilterButton()?.click();
     } finally {
       hideCover();
       running = false;
