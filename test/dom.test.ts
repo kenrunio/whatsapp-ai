@@ -262,3 +262,115 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
     expect(messages().map((m) => m.me)).toEqual([true, true, true, true, false, false, false]);
   });
 });
+
+// ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
+
+import { chatListScroller, chatPhone, isSelfRow, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
+
+const listRow = (name: string, preview: string, time: string, extra = "") =>
+  `<div role="listitem"><div tabindex="0"><div><span dir="auto" title="${name}">${name}</span><div>${time}</div></div><div><span title="${preview}">${preview}</span>${extra}</div></div></div>`;
+
+const LIST = `
+<div id="side">
+  <div role="tablist"><button role="tab">All</button><button role="tab">Unread</button><button role="tab">Groups</button></div>
+  <div id="pane-side" aria-label="Chat list">
+    ${listRow("Board", "Dan: see you", "13:02", '<span aria-label="5 unread messages">5</span>')}
+    ${listRow("Acme IR", "results out", "Yesterday", '<span aria-label="Marked as unread"></span>')}
+    ${listRow("Yael", "ok", "12:40")}
+    ${listRow("\u200eAlex Stone (You)", "WhatsApp summary · 13:00, Sun 20 Dec", "13:01")}
+    ${listRow("You Tube fans", "hi", "11:00")}
+  </div>
+</div>`;
+
+const named = (name: string) => listRows().find((r) => rowName(r).includes(name))!;
+
+describe("AI summary: the chat list", () => {
+  it("finds the rows, the list's scroller and the filters", () => {
+    document.body.innerHTML = LIST;
+    expect(listRows().map(rowName)).toEqual(["Board", "Acme IR", "Yael", "\u200eAlex Stone (You)", "You Tube fans"]);
+    expect(chatListScroller()?.id).toBe("pane-side");
+    expect(unreadFilterButton()?.textContent).toBe("Unread");
+    expect(allFilterButton()?.textContent).toBe("All");
+  });
+
+  it("reads a row's unread count and the marked-unread dot", () => {
+    document.body.innerHTML = LIST;
+    expect(rowUnread(named("Board"))).toEqual({ unread: true, count: 5 });
+    expect(rowUnread(named("Acme IR"))).toEqual({ unread: true, count: 0 });
+    expect(rowUnread(named("Yael"))).toEqual({ unread: false, count: 0 });
+  });
+
+  it("isSelfRow only matches the (You) chat", () => {
+    document.body.innerHTML = LIST;
+    expect(listRows().filter(isSelfRow).map(rowName)).toEqual(["\u200eAlex Stone (You)"]);
+  });
+
+  it("reads a row's last message and its time", () => {
+    document.body.innerHTML = LIST;
+    expect(rowPreview(named("Alex Stone"))).toEqual({ text: "WhatsApp summary · 13:00, Sun 20 Dec", time: "13:01" });
+    expect(rowPreview(named("Acme IR")).time).toBe("Yesterday");
+  });
+
+  it("marks a row unread from its menu", async () => {
+    document.body.innerHTML = LIST + '<span id="menus"></span>';
+    const rects = HTMLElement.prototype.getClientRects;
+    HTMLElement.prototype.getClientRects = function () {
+      return [{}] as unknown as DOMRectList;
+    };
+    onTestFinished(() => void (HTMLElement.prototype.getClientRects = rects));
+    let clicked = "";
+    const menu = (items: string[]) => (e: Event) => {
+      e.preventDefault();
+      document.getElementById("menus")!.innerHTML = `<div role="application"><ul>${items.map((t) => `<li data-animate-dropdown-item="true"><div>${t}</div></li>`).join("")}</ul></div>`;
+      document.querySelectorAll<HTMLElement>("#menus li").forEach((li) => li.addEventListener("click", () => (clicked = li.textContent ?? "")));
+    };
+    named("Yael").addEventListener("contextmenu", menu(["Archive chat", "Mark as unread", "Delete chat"]));
+    expect(await markUnreadViaMenu(named("Yael"))).toBe(true);
+    expect(clicked).toBe("Mark as unread");
+    named("Board").addEventListener("contextmenu", menu(["Archive chat", "Delete chat"]));
+    expect(await markUnreadViaMenu(named("Board"), 300)).toBe(false);
+  });
+});
+
+const CHAT = (ids: string[], body: string) => `
+<div id="main"><header><span dir="auto" title="Board">Board</span></header><div role="application">
+  <div data-id="${ids[0]}"><div class="copyable-text" data-pre-plain-text="[12:00, 20/12/2026] Dan: "><span class="selectable-text"><span>old</span></span></div></div>
+  <div><span>3 unread messages</span></div>
+  ${body}
+</div></div>`;
+
+const msg = (id: string, text: string, quote = "") =>
+  `<div data-id="${id}"><div class="copyable-text" data-pre-plain-text="[13:00, 20/12/2026] Dan: ">${quote}<span class="selectable-text"><span>${text}</span></span></div></div>`;
+
+describe("AI summary: the unread part of a chat", () => {
+  it("finds WhatsApp's unread line and the messages after it", () => {
+    document.body.innerHTML = CHAT(["A0"], msg("A1", "one") + msg("A2", "two") + msg("A3", "three"));
+    expect(unreadDivider()?.textContent).toBe("3 unread messages");
+    expect(rowsAfter(unreadDivider()!).map((r) => r.dataset.id)).toEqual(["A1", "A2", "A3"]);
+  });
+
+  it("tells a mention of him and a reply to him", () => {
+    document.body.innerHTML = CHAT(
+      ["A0"],
+      msg("A1", "@Alex Stone can you send the deck?") +
+        msg("A2", "@Alex are you in?") +
+        msg("A3", "@Alexandra hi") +
+        msg("A4", "agreed", '<div role="button" aria-label="Quoted message"><span dir="auto">You</span><span class="quoted-mention">my point</span></div>') +
+        msg("A5", "agreed", '<div role="button" aria-label="Quoted message"><span dir="auto">Yael</span><span class="quoted-mention">her point</span></div>'),
+    );
+    const r = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
+    expect(mentionsMe(r("A1"), "Alex Stone")).toBe(true);
+    expect(mentionsMe(r("A2"), "Alex Stone")).toBe(true);
+    expect(mentionsMe(r("A3"), "Alex Stone")).toBe(false);
+    expect(mentionsMe(r("A1"), "")).toBe(false);
+    expect(repliesToMe(r("A4"))).toBe(true);
+    expect(repliesToMe(r("A5"))).toBe(false);
+  });
+
+  it("reads a person's phone number from the message ids, when they show it", () => {
+    document.body.innerHTML = CHAT(["false_972501234567@c.us_A0"], "");
+    expect(chatPhone()).toBe("972501234567");
+    document.body.innerHTML = CHAT(["false_123456789012345@lid_A0"], "");
+    expect(chatPhone()).toBe("");
+  });
+});

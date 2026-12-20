@@ -4,8 +4,13 @@
 // ("[14:05, 23/10/2026] Dan Amir: "), span.selectable-text for the text, and the contenteditable
 // message box in the chat's footer with the send button after it; a reply's quoted message (a
 // clickable box, span.quoted-mention) inside the reply's block, before its text; in the chat list (#pane-side), each [role=row]'s name in its
-// first span[title] and, on pinned chats, an svg titled "ic-push-pin". When WhatsApp changes, this
-// is the file to fix.
+// first span[title] and, on pinned chats, an svg titled "ic-push-pin"; for the AI summary, a row's
+// unread badge (aria-label "5 unread messages", or "Unread" / "Marked as unread" for the dot), its
+// last message in its second span[title] and its time, the "All" / "Unread" filter chips above the
+// list, "Mark as unread" in a row's right-click menu, his own chat named "<name> (You)", the
+// "3 unread messages" line above a chat's first unread message, and a person's phone number in the
+// message ids ("…972501234567@c.us…"; "@lid" ids hide it). When WhatsApp changes, this is the file
+// to fix.
 //
 // Each lookup lists WhatsApp's usual selector first, then plainer ones that still match after a
 // small change (an id, class or attribute renamed), so the features keep working until this file
@@ -488,4 +493,115 @@ export function attachFiles(files: File[]): boolean {
   const target = main.querySelector<HTMLElement>('[role="application"]') ?? main;
   for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
   return true;
+}
+
+// ---- AI summary: the chat list, unread marks and the unread part of a chat ------------------------
+
+const DIR_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** The chat-list rows WhatsApp has drawn (only those near what is on screen). */
+export function listRows(): HTMLElement[] {
+  const list = pick(document, CHAT_LIST);
+  return list ? [...list.querySelectorAll<HTMLElement>(CHAT_ROW)] : [];
+}
+
+/** What scrolls the chat list: the list itself, or the nearest parent that scrolls. */
+export function chatListScroller(): HTMLElement | null {
+  const list = pick(document, CHAT_LIST);
+  for (let e: HTMLElement | null = list; e && e !== document.body; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) return e;
+  return list;
+}
+
+/** A filter chip above the chat list ("All", "Unread"…). */
+function filterChip(name: RegExp): HTMLElement | null {
+  const side = document.getElementById("side") ?? document.body;
+  return [...side.querySelectorAll<HTMLElement>('[role="tab"], button')].find((b) => name.test((b.textContent ?? "").replace(DIR_MARKS, "").trim()) && !b.closest(CHAT_ROW)) ?? null;
+}
+
+export const unreadFilterButton = () => filterChip(/^unread\b/i);
+export const allFilterButton = () => filterChip(/^all$/i);
+
+/** Whether a row shows unread, and its count (0 for the marked-unread dot). */
+export function rowUnread(row: Element): { unread: boolean; count: number } {
+  const labels = [...row.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label") ?? "");
+  const counted = labels.map((l) => /(\d+)\s+unread message/i.exec(l)).find(Boolean);
+  if (counted) return { unread: true, count: Number(counted[1]) };
+  return { unread: labels.some((l) => /\bunread\b/i.test(l)), count: 0 };
+}
+
+const ROW_TIME = /^(\d{1,2}:\d{2}(\s?[ap]m)?|yesterday|today|sunday|monday|tuesday|wednesday|thursday|friday|saturday|\d{1,2}[./]\d{1,2}[./]\d{2,4})$/i;
+
+/** A row's last message (its second span[title]) and the time beside its name. */
+export function rowPreview(row: Element): { text: string; time: string } {
+  const text = row.querySelectorAll<HTMLElement>("span[title]")[1]?.title.trim() ?? "";
+  const time = [...row.querySelectorAll<HTMLElement>("div, span")].find((e) => !e.children.length && ROW_TIME.test((e.textContent ?? "").trim()))?.textContent?.trim() ?? "";
+  return { text, time };
+}
+
+/** His own chat: named "<his name> (You)", or "Message yourself" under it. */
+export const isSelfRow = (row: Element) => /\(you\)$/i.test(rowName(row).replace(DIR_MARKS, "").trim()) || /message yourself/i.test(row.textContent ?? "");
+
+/** Opens a row's chat, with the mouse events WhatsApp listens for. */
+export function openRow(row: HTMLElement): void {
+  const target = row.querySelector<HTMLElement>('[tabindex], [role="gridcell"]') ?? row;
+  for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** "Mark as unread" from a row's right-click menu; false (menu closed) if it isn't there. */
+export async function markUnreadViaMenu(row: HTMLElement, timeoutMs = 2000): Promise<boolean> {
+  const r = row.getBoundingClientRect();
+  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + 10, clientY: r.top + 10 }));
+  for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(50)) {
+    const item = openMenuItems().find((li) => /^mark as unread$/i.test((li.textContent ?? "").replace(DIR_MARKS, "").trim()));
+    if (item) {
+      item.click();
+      return true;
+    }
+  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  return false;
+}
+
+/** WhatsApp's "3 unread messages" line in the open chat. */
+export function unreadDivider(): HTMLElement | null {
+  const main = mainPanel();
+  if (!main) return null;
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const t = walk.currentNode as Text;
+    if (/^\d+\s+unread messages?$/i.test((t.textContent ?? "").trim()) && !t.parentElement?.closest("[data-id]")) return t.parentElement;
+  }
+  return null;
+}
+
+/** The open chat's message rows after `el`. */
+export const rowsAfter = (el: Element) => rows().filter((r) => !!(el.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) && !r.contains(el));
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The message mentions him: "@Alex Stone" or "@Alex". */
+export function mentionsMe(row: HTMLElement, myName: string): boolean {
+  const name = myName.trim();
+  if (!name) return false;
+  const first = name.split(/\s+/)[0];
+  const text = (messageOf(row)?.text ?? textOf(row)).replace(DIR_MARKS, "");
+  return new RegExp(`@(${escapeRe(name)}|${escapeRe(first)})(?![\\p{L}\\p{N}])`, "iu").test(text);
+}
+
+/** The message replies to one of his: its quoted box's author is "You". */
+export function repliesToMe(row: HTMLElement): boolean {
+  const quote = row.querySelector(QUOTE);
+  const author = quote?.querySelector('span[dir="auto"]')?.textContent?.replace(DIR_MARKS, "").trim() ?? "";
+  return /^you$/i.test(author);
+}
+
+/** A person's phone number, from the message ids ("@lid" ids hide it); "" if not shown. */
+export function chatPhone(): string {
+  for (const r of rows()) {
+    const m = /(\d{7,15})@c\.us/.exec(r.dataset.id ?? "");
+    if (m) return m[1];
+  }
+  return "";
 }
