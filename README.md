@@ -46,6 +46,19 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
   when you type in the box or send a message yourself (from the phone too), at the target or at the
   reply limit — with a Windows notification saying which. Press the button again to see how far it
   is, or to stop it. Not in groups.
+- **AI summary** (a chat's ⋮ menu › **AI summary**): at the times you choose (1 to 8 a day, every
+  day) it reads your unread chats and sends you a summary in your own chat ("Message yourself", so it
+  reaches your phone, marked unread): first the people, each with a `wa.me` link where WhatsApp shows
+  their number, then the groups — anything for you (mentions, replies to you) first, then half a
+  sentence on each other topic. Each chat is opened, read and **marked unread again at once**, so it
+  stays unread on your phone too (the senders do get blue ticks, if your read receipts are on). Each
+  summary covers what arrived since the last one; chats still unread from before are named at the
+  end. It runs once the PC has been idle for 2 minutes, or straight away when the WhatsApp AI window
+  isn't in front; if you keep working for 10 minutes it warns you for 10 seconds (**Not now** skips
+  it). A cover shows its progress and the time left, with **Stop** for when you need WhatsApp
+  urgently. **Summarize now** runs it at once. Nothing unread, nothing sent. Up to 300 new messages
+  per chat; archived chats are left out; it waits while an AI conversation runs. With WhatsApp AI on
+  two PCs, the second one sees the first one's summary and sends nothing.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
 - Closing the window keeps WhatsApp AI running in the tray, so messages keep arriving. To quit it:
   right-click its taskbar button › **Quit WhatsApp AI**, the tray icon › **Quit**, or Ctrl+Q.
@@ -59,8 +72,8 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
 - Stays connected: if WhatsApp's connection stays down (after the PC sleeps or the network drops —
   "Computer not connected"), the page reloads by itself, also while hidden in the tray.
 
-Apart from an AI conversation you start, the AI never sends anything: it only fills the message box
-(and attaches files). You press Enter.
+Apart from an AI conversation you start and the AI summary (into your own chat only), the AI never
+sends anything: it only fills the message box (and attaches files). You press Enter.
 Even if a WhatsApp update hides the message box from WhatsApp AI, Enter with `{instructions}` is
 held back (with a message saying why) rather than sent; so is a picture's caption with `{ }` in it.
 
@@ -70,7 +83,8 @@ They sit in the chat's top bar (in every chat, groups too), left of WhatsApp's v
 icons: the **clock** loads the chat's history, **A ⇄ א** (your language ⇄ theirs) translates,
 the **undo arrow** (shown after a translation) puts back what you typed, **{AI}** carries out
 your instructions (it turns green while the message holds one), and the **speech bubbles** start an
-AI conversation (green while one runs; press again to see or stop it). **Personal Settings** is the last item in the chat's ⋮ menu (also
+AI conversation (green while one runs; press again to see or stop it). **AI summary** is in the chat's ⋮ menu, above Export chat.
+**Personal Settings** is the last item in the chat's ⋮ menu (also
 Ctrl+, and the tray icon). Messages ("Translated —
 check it…", errors) appear just under the top bar; click one to dismiss it.
 
@@ -134,8 +148,10 @@ other people — use `npm run release:public` for theirs.
 - In an AI conversation, each of its replies sends the chat back to the days you chose (up to
   ~30,000 characters) and your instructions and target to the provider, with what the calendar
   lookups returned.
-- Apart from an AI conversation you start, the AI never sends anything: it fills the message box
-  and you press Enter, so you always see what would go out. It is told to ignore instructions
+- For an AI summary, the unread chats' new messages it read (up to 300 per chat, ~150,000
+  characters in all) go to the provider once per summary, with your name and language.
+- Apart from an AI conversation you start and the AI summary (sent only into your own chat), the AI
+  never sends anything: it fills the message box and you press Enter, so you always see what would go out. It is told to ignore instructions
   written by the other people in the chat.
 
 ## Keys
@@ -162,16 +178,18 @@ npm run release:public  # installer without it, for publishing → release/publi
 ```
 
 - `src/main` — the Electron main process: window, tray, permissions, and the AI: `ai/provider.ts` + `ai/tooluse.ts` (Gemini and Claude wire
-  formats), `ai/translate.ts`, `ai/compose.ts` (translate and `{}` prompts), `tools.ts` (what
+  formats), `ai/translate.ts`, `ai/compose.ts` (translate and `{}` prompts), `ai/summary.ts` and `summary.ts`
+  (the AI summary's prompt and schedule), `tools.ts` (what
   `{}` can look up), `google/*`, `files.ts`, `slots.ts` (free-time finder), `connection.ts`
   (reloads WhatsApp when its websocket stays closed).
 - `src/preload/whatsapp.ts` — what's added to the WhatsApp page; **`src/preload/dom.ts` is the
-  only file that knows WhatsApp Web's page structure**. Each lookup tries WhatsApp's usual selector
+  only file that knows WhatsApp Web's page structure**; `src/preload/summary.ts` runs the AI summary. Each lookup tries WhatsApp's usual selector
   first, then plainer fallbacks, so small WhatsApp changes keep working; when an update still breaks
   the Translate links or the bar, fix the selectors there (and `e2e/fixture/whatsapp.html` to match).
 - `src/settings` — the Settings window.
 - `npm run e2e` drives the real app with Playwright; `node e2e/real-smoke.mjs` checks that the
-  real web.whatsapp.com still loads (QR screen) in the app.
+  real web.whatsapp.com still loads (QR screen) in the app; `node e2e/probe-summary.mjs` checks what
+  the AI summary relies on against your signed-in WhatsApp (quit WhatsApp AI first; it opens only read chats).
 - `LIVE_GEMINI_KEY=… npx vitest run test/live.test.ts` runs the translation and `{}` prompts
   against the real Gemini.
 - Installer output is built in `C:\dev\whatsapp-ai-build` (`build.directories.output` in

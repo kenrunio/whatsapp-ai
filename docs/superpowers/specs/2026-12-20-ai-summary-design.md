@@ -264,3 +264,14 @@ pressing send.
 - Unit tests for scheduling (due times, idle, merging, resume), building the message from the JSON
   (links, ordering, `{}` removal, splitting), bookmarks; e2e for a full run against the fixture with
   the fake model, including Stop and a chat read mid-run.
+
+## Notes from building it (2026-12-20)
+
+- The warning has no Windows notification: a hidden or unfocused window lets the run start at once,
+  so the warning only ever shows in a window he is using.
+- A chat marked unread with no new count is "still unread from earlier" and isn't opened, with or
+  without a bookmark (WhatsApp shows a count again when new messages arrive; a chat he marked himself
+  has no known unread part).
+- The duplicate check is skipped when his own chat's row can't be found in the chat list.
+- The Unread filter chip stays on while the run reads chats, and is set back to All afterwards.
+- `e2e/probe-summary.mjs` checks all of this against the real WhatsApp without opening unread chats.
