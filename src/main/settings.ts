@@ -68,6 +68,22 @@ export interface Settings {
     /** chat ids left out of search */
     excluded: string[];
   };
+  /** the AI assistant in a WhatsApp group of his own (src/main/assistant) */
+  assistant: {
+    enabled: boolean;
+    /** the group's name = the assistant's name ("" = not set) */
+    name: string;
+    /** the group, once found (renames are followed) */
+    groupId: string;
+    /** answer from this PC (only one PC should answer) */
+    answerHere: boolean;
+    /** ids of the answers sent (the newest 300) */
+    answered: string[];
+    /** the name the group's description was last set for */
+    descSet: string;
+    /** the time of the last question handled (ms): catch-up starts after it */
+    lastT: number;
+  };
 }
 
 export function defaultSettings(home = app.getPath("home")): Settings {
@@ -83,10 +99,11 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     conversations: { forms: {}, standing: "" },
     summary: structuredClone(SUMMARY_DEFAULTS),
     archive: { enabled: false, excluded: [] },
+    assistant: { enabled: false, name: "", groupId: "", answerHere: true, answered: [], descSet: "", lastT: 0 },
   };
 }
 
-type Patch = { [K in keyof Settings]?: Partial<Settings[K]> };
+export type Patch = { [K in keyof Settings]?: Partial<Settings[K]> };
 
 /** Saved values over the defaults, section by section (a new setting gets its default). */
 export function mergeSettings(base: Settings, patch: Patch): Settings {

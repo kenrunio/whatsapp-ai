@@ -77,6 +77,20 @@ export function answer(prompt: string, toolsOffered: boolean, results: Record<st
       }),
     };
   }
+  if (v?.task === "chat.assistant") {
+    // remember X → remember; otherwise search for the longest word (of the forward, if any)
+    const q = String(v.question ?? "");
+    const out = (answer: string) => ({ text: JSON.stringify({ answer }) });
+    const rem = /remember (?:that )?(.+)/i.exec(q);
+    if (toolsOffered && Object.keys(results).length === 0) {
+      if (rem) return { calls: [{ name: "remember", args: { text: rem[1], asked: true } }] };
+      const words = String(v.forwarded ?? q).split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort((a, b) => b.length - a.length);
+      return { calls: [{ name: "search_messages", args: { words: words.slice(0, 1) } }] };
+    }
+    if (rem) return out("OK");
+    const hit = results.search_messages?.messages?.[0];
+    return out(hit ? `Found: ${hit.text} (${hit.chat}, ${hit.time})` : "I couldn't find it.");
+  }
   if (v?.task === "chat.converse") {
     const lines = String(v.chat ?? "").split("\n");
     const last = lines[lines.length - 1] ?? "";

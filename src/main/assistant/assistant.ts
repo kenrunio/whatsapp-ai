@@ -1,0 +1,350 @@
+// The AI assistant: answers what he writes in a WhatsApp group of his own (named in Personal Settings;
+// the name is also the assistant's). Background reading delivers his messages; the answer goes back
+// into that group only, after checking — right before sending — that it is still that group and that
+// he is still its only member. Every answer starts with the assistant's name in bold.
+// Design: docs/superpowers/specs/2026-12-21-background-reading-design.md §4.
+
+import { hostname } from "node:os";
+
+import type { AskInput } from "../ai/assistant";
+import type { ToolRunner } from "../ai/client";
+import type { Archive } from "../archive/db";
+import type { Patch, Settings } from "../settings";
+import { clock } from "../tools";
+import { MAX_MESSAGE } from "../../shared/summary";
+import type { BgChat, BgEvent, BgMsg } from "../../shared/bg";
+import { assistantRunner } from "./tools";
+
+export interface AssistantReader {
+  call<T>(op: string, ...args: unknown[]): Promise<T>;
+}
+
+export interface AssistantDeps {
+  reader: AssistantReader;
+  archive: () => Archive | null;
+  settings: () => Settings;
+  save: (p: Patch) => void;
+  /** one answer from the AI (with the assistant's tools) */
+  ask: (input: AskInput, run: ToolRunner) => Promise<string>;
+  now?: () => number;
+  pcName?: string;
+  forwardWindowMs?: number;
+  typingEveryMs?: number;
+  limitMs?: number;
+}
+
+const HOUR = 3600_000;
+const MAX_PER_HOUR = 30;
+const CATCH_UP_MS = 12 * HOUR;
+const TEXT_KINDS = new Set(["text"]);
+const LIKE_FORWARD = new Set(["contact", "location", "poll"]);
+
+export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp AI is running.`;
+
+interface Job {
+  q: BgMsg;
+  question: string;
+  forwarded?: string;
+  /** a fixed reply, no AI ("I can only read text") */
+  reply?: string;
+}
+
+class TooSlow extends Error {}
+
+export class Assistant {
+  private queue: Promise<void> = Promise.resolve();
+  private pendingForward: { msgs: BgMsg[]; timer: ReturnType<typeof setTimeout> } | null = null;
+  private sending = new Set<string>();
+  private sentTimes: number[] = [];
+  private limitNoticeAt = 0;
+  private why = "";
+  private stopped = false;
+
+  constructor(private d: AssistantDeps) {}
+
+  private get now() {
+    return (this.d.now ?? Date.now)();
+  }
+  private get s() {
+    return this.d.settings().assistant;
+  }
+  private get name() {
+    return this.s.name.trim();
+  }
+  private prefix(name = this.name) {
+    return `*${name}:*`;
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.pendingForward) clearTimeout(this.pendingForward.timer);
+    this.pendingForward = null;
+  }
+
+  /** Wait for the questions in hand to be answered (tests, quitting). */
+  async idle() {
+    for (;;) {
+      const q = this.queue;
+      await q;
+      if (q === this.queue && !this.pendingForward) return;
+      if (this.pendingForward) await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  status(): string {
+    const s = this.s;
+    if (!s.enabled) return "Off";
+    if (!this.name) return "Give the assistant a name first.";
+    if (!this.d.archive()) return "The assistant needs the archive on.";
+    if (!s.answerHere) return "Not answering from this PC.";
+    return this.why || `Answering in the group ${this.name}.`;
+  }
+
+  private active() {
+    const s = this.s;
+    return !this.stopped && s.enabled && s.answerHere && !!this.name && !!s.groupId && !!this.d.archive();
+  }
+
+  private async onlyMe(chatId: string): Promise<boolean> {
+    const [members, me] = await Promise.all([this.d.reader.call<string[]>("participants", chatId), this.d.reader.call<{ pn: string; lid: string }>("me")]);
+    const mine = new Set([me.pn, me.lid].filter(Boolean));
+    return members.length > 0 && members.every((m) => mine.has(m));
+  }
+
+  /** Find the group: by its remembered id, else by name with only him in it. */
+  async findGroup(): Promise<{ ok: boolean; why?: string; chatId?: string }> {
+    const s = this.s;
+    const fail = (why: string) => {
+      this.why = why;
+      return { ok: false, why };
+    };
+    if (!this.name) return fail("Give the assistant a name first.");
+    const chats = await this.d.reader.call<BgChat[]>("chats");
+    let found = s.groupId ? chats.find((c) => c.id === s.groupId) : undefined;
+    if (!found) {
+      const named = chats.filter((c) => c.isGroup && c.name.trim() === this.name);
+      const mine: BgChat[] = [];
+      for (const c of named) if (await this.onlyMe(c.id)) mine.push(c);
+      if (!mine.length) return fail(named.length ? `The group ${this.name} has other people in it: make one with only you.` : `There is no group called ${this.name} with only you in it.`);
+      if (mine.length > 1) return fail(`There are ${mine.length} groups called ${this.name}: rename or leave the others.`);
+      found = mine[0];
+    }
+    const why = await this.checkTarget(found.id);
+    if (why) return fail(why);
+    if (s.groupId !== found.id) this.d.save({ assistant: { groupId: found.id, lastT: s.lastT || this.now } });
+    if (this.s.descSet !== this.name) {
+      try {
+        await this.d.reader.call("setDescription", found.id, description(this.d.pcName ?? hostname()));
+        this.d.save({ assistant: { descSet: this.name } });
+      } catch {
+        // tried again next time
+      }
+    }
+    this.why = "";
+    return { ok: true, chatId: found.id };
+  }
+
+  /** null = it is still his assistant group (following a rename), else why not. */
+  async checkTarget(chatId: string): Promise<string | null> {
+    if (!chatId || chatId !== (this.s.groupId || chatId)) return "That isn't the assistant's group.";
+    const chats = await this.d.reader.call<BgChat[]>("chats");
+    const c = chats.find((x) => x.id === chatId);
+    if (!c || !c.isGroup) return `The group ${this.name} is gone.`;
+    if (!(await this.onlyMe(chatId))) return `Someone else is in ${this.name}: not answering until it's only you.`;
+    const name = c.name.trim();
+    if (name && name !== this.name) this.d.save({ assistant: { name } });
+    return null;
+  }
+
+  private isAnswer(m: BgMsg): boolean {
+    if (this.s.answered.includes(m.id)) return true;
+    if (this.sending.has(m.text)) return true;
+    return /^\*[^*\n]{1,60}:\*/.test(m.text) && m.text.startsWith(this.prefix());
+  }
+
+  private isQuestion(m: BgMsg): boolean {
+    return m.chatId === this.s.groupId && m.fromMe && !this.isAnswer(m);
+  }
+
+  onEvent(e: BgEvent) {
+    if (e.kind !== "msg" || !this.active() || !this.isQuestion(e.msg)) return;
+    this.take(e.msg);
+  }
+
+  private take(m: BgMsg) {
+    if (m.forwarded || LIKE_FORWARD.has(m.kind)) {
+      // held for a minute: his next message is the question about it
+      if (this.pendingForward) {
+        clearTimeout(this.pendingForward.timer);
+        this.pendingForward.msgs.push(m);
+      } else this.pendingForward = { msgs: [m], timer: setTimeout(() => undefined, 0) };
+      this.pendingForward.timer = setTimeout(() => this.flushForward(), this.d.forwardWindowMs ?? 60_000);
+      return;
+    }
+    const fwd = this.pendingForward;
+    if (fwd) {
+      clearTimeout(fwd.timer);
+      this.pendingForward = null;
+    }
+    const forwarded = fwd ? fwd.msgs.map(textOf).join("\n\n") : undefined;
+    if (!TEXT_KINDS.has(m.kind) && !m.text.trim()) this.enqueue({ q: m, question: "", reply: "I can only read text." });
+    else this.enqueue({ q: m, question: m.text, forwarded });
+  }
+
+  private flushForward() {
+    const fwd = this.pendingForward;
+    if (!fwd) return;
+    this.pendingForward = null;
+    this.enqueue({ q: fwd.msgs[fwd.msgs.length - 1], question: "What is this about?", forwarded: fwd.msgs.map(textOf).join("\n\n") });
+  }
+
+  private enqueue(job: Job) {
+    this.queue = this.queue.then(() => this.answer(job)).catch(() => undefined);
+  }
+
+  /** Questions asked while this PC was off: the last 12 hours answered, older ones named in one line. */
+  async catchUpQuestions(): Promise<void> {
+    if (!this.active()) return;
+    const s = this.s;
+    const since = s.lastT || this.now;
+    if (!s.lastT) this.d.save({ assistant: { lastT: since } });
+    const msgs = (await this.d.reader.call<BgMsg[]>("messages", s.groupId, { sinceMs: since, loadEarlier: true, max: 200 })).filter((m) => this.isQuestion(m)).sort((a, b) => a.t - b.t);
+    if (!msgs.length) return;
+    const old = msgs.filter((m) => this.now - m.t > CATCH_UP_MS);
+    const recent = msgs.filter((m) => this.now - m.t <= CATCH_UP_MS);
+    if (old.length) {
+      const last = old[old.length - 1];
+      const list = old.map((m) => `“${(textOf(m) || "(no text)").slice(0, 200)}”`).join(", ");
+      this.enqueue({ q: last, question: "", reply: `Missed while this PC was off: ${list}` });
+    }
+    for (const m of recent) this.take(m);
+  }
+
+  private async history(): Promise<{ q: string; a: string }[]> {
+    try {
+      const msgs = (await this.d.reader.call<BgMsg[]>("messages", this.s.groupId, { sinceMs: this.now - 7 * 24 * HOUR, max: 60 })).sort((a, b) => a.t - b.t);
+      const out: { q: string; a: string }[] = [];
+      let q: string | null = null;
+      for (const m of msgs) {
+        if (!m.fromMe) continue;
+        if (this.isAnswer(m)) {
+          if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").slice(0, 2000) });
+          q = null;
+        } else q = textOf(m).slice(0, 2000);
+      }
+      return out.slice(-10);
+    } catch {
+      return [];
+    }
+  }
+
+  private async answer(job: Job) {
+    if (!this.active()) return;
+    const groupId = this.s.groupId;
+    const qId = job.q.id;
+    this.d.save({ assistant: { lastT: Math.max(this.s.lastT, job.q.t) } });
+    // the answer limit
+    this.sentTimes = this.sentTimes.filter((t) => this.now - t < HOUR);
+    if (this.sentTimes.length >= MAX_PER_HOUR) {
+      if (this.now - this.limitNoticeAt < HOUR) return;
+      this.limitNoticeAt = this.now;
+      const again = new Date(this.sentTimes[0] + HOUR);
+      job = { ...job, reply: `That's ${MAX_PER_HOUR} answers this hour: I'll answer again from ${String(again.getHours()).padStart(2, "0")}:${String(again.getMinutes()).padStart(2, "0")}.` };
+    }
+
+    const calls = this.d.reader;
+    const quiet = async (op: string, ...args: unknown[]) => {
+      try {
+        await calls.call(op, ...args);
+      } catch {
+        // the reaction and typing are only signs
+      }
+    };
+    let text: string;
+    const saved = { added: [] as string[], removed: [] as string[] };
+    let typing: ReturnType<typeof setInterval> | null = null;
+    if (job.reply !== undefined) text = job.reply;
+    else {
+      await quiet("react", groupId, qId, "👀");
+      await quiet("typing", groupId, true);
+      typing = setInterval(() => void quiet("typing", groupId, true), this.d.typingEveryMs ?? 8000);
+      try {
+        const archive = this.d.archive();
+        const input: AskInput = {
+          name: this.name,
+          myName: this.d.settings().ai.myName,
+          clock: clock(this.d.settings().calendar.timeZone, this.now),
+          memory: archive?.notes() ?? [],
+          history: await this.history(),
+          question: job.question,
+          ...(job.forwarded ? { forwarded: job.forwarded } : {}),
+        };
+        const run = assistantRunner({ archive: this.d.archive, settings: this.d.settings(), question: job.question, saved });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new TooSlow()), this.d.limitMs ?? 120_000);
+        });
+        try {
+          text = (await Promise.race([this.d.ask(input, run), limit])) || "I couldn't find it.";
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch (e) {
+        text = e instanceof TooSlow ? "That took too long, try asking it more narrowly." : `I couldn't answer that: ${e instanceof Error ? e.message : String(e)}`;
+      } finally {
+        if (typing) clearInterval(typing);
+        await quiet("typing", groupId, false);
+      }
+    }
+
+    const notes = [...saved.added.map((t) => `📝 Remembered: ${t}`), ...saved.removed.map((t) => `🗑 Forgotten: ${t}`)];
+    const body = `${text.replace(/[{}]/g, "").trim()}${notes.length ? `\n\n${notes.join("\n")}` : ""}`;
+
+    // checked right before sending
+    const why = await this.checkTarget(groupId).catch((e) => `Couldn't check the group: ${e instanceof Error ? e.message : String(e)}`);
+    if (why) {
+      this.why = why;
+      await quiet("react", groupId, qId, "");
+      return;
+    }
+    this.why = "";
+    const parts = split(`${this.prefix()} ${body}`, MAX_MESSAGE);
+    const ids: string[] = [];
+    for (const p of parts) {
+      this.sending.add(p);
+      try {
+        ids.push(await calls.call<string>("sendText", groupId, p));
+      } catch (e) {
+        this.why = `Couldn't send the answer: ${e instanceof Error ? e.message : String(e)}`;
+        break;
+      } finally {
+        this.sending.delete(p);
+      }
+    }
+    if (ids.length) {
+      this.sentTimes.push(this.now);
+      this.d.save({ assistant: { answered: [...this.s.answered, ...ids].slice(-300) } });
+    }
+    if (job.reply === undefined) await quiet("react", groupId, qId, "");
+    await quiet("markUnread", groupId);
+  }
+}
+
+function textOf(m: BgMsg): string {
+  return m.text.trim() || `(${m.kind})`;
+}
+
+/** Split at line breaks into parts of at most max characters. */
+export function split(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    let cut = rest.lastIndexOf("\n", max);
+    if (cut < max / 2) cut = max;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}

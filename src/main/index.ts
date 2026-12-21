@@ -30,6 +30,9 @@ import { Reader } from "./bg/reader";
 import { loadMap } from "./bg/map";
 import { ArchiveSync } from "./archive/sync";
 import { applyArchive, currentArchive } from "./archive/service";
+import { Assistant } from "./assistant/assistant";
+import { ASSISTANT_SPECS } from "./assistant/tools";
+import { answerQuestion } from "./ai/assistant";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
 
@@ -298,6 +301,7 @@ function registerIpc() {
       // just turned on: read what WhatsApp holds now
       if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).catch(() => undefined);
     }
+    if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
     return changed();
   });
   handle(CH.sSetKey, fromSettings, async (provider: Provider, key: string) => {
@@ -510,6 +514,24 @@ export const reader = new Reader(() => win?.webContents ?? null);
 /** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
 let summaryBusy = false;
 export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy });
+export const assistant = new Assistant({
+  reader,
+  archive: currentArchive,
+  settings: getSettings,
+  save: (p) => {
+    setSettings(p);
+    settingsWin?.webContents.send(CH.settingsChanged);
+  },
+  ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, ASSISTANT_SPECS, run))).answer,
+});
+reader.on((e) => assistant.onEvent(e));
+
+/** The assistant: find its group, then answer what was asked while this PC was off. */
+async function assistantStarted() {
+  if (!getSettings().assistant.enabled || !currentArchive() || !reader.healthy) return;
+  const g = await assistant.findGroup();
+  if (g.ok) await assistant.catchUpQuestions();
+}
 
 /** After each page load: wait for WhatsApp, then catch up and (once) read the history. */
 async function readingStarted() {
@@ -518,6 +540,7 @@ async function readingStarted() {
   if (!h.ok) return;
   if (!currentArchive()) return;
   await sync.catchUp();
+  await assistantStarted().catch((e) => console.error("assistant:", e));
   await sync.history();
 }
 
