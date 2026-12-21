@@ -14,4 +14,9 @@ contextBridge.exposeInMainWorld("settingsApi", {
   googleSignIn: call(CH.sGoogleSignIn),
   googleSignOut: call(CH.sGoogleSignOut),
   addFolder: call(CH.sAddFolder),
+  chats: call(CH.sChats),
+  deleteArchive: call(CH.sArchiveDelete),
+  createAssistant: call(CH.sAssistantCreate),
+  removeNote: call(CH.sNoteRemove),
+  editNote: call(CH.sNoteEdit),
 });

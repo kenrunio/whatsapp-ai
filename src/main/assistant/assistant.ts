@@ -146,6 +146,15 @@ export class Assistant {
     return { ok: true, chatId: found.id };
   }
 
+  /** Personal Settings › Create the group: a new group with only him in it, named for the assistant. */
+  async createGroup(): Promise<{ ok: boolean; why?: string; chatId?: string }> {
+    const name = this.name;
+    if (!name || /[{}]/.test(name) || name.length > 100) throw new Error("Give the assistant a name first (without { or }).");
+    const id = await this.d.reader.call<string>("createGroup", name);
+    this.d.save({ assistant: { groupId: id, descSet: "", lastT: this.now } });
+    return this.findGroup();
+  }
+
   /** null = it is still his assistant group (following a rename), else why not. */
   async checkTarget(chatId: string): Promise<string | null> {
     if (!chatId || chatId !== (this.s.groupId || chatId)) return "That isn't the assistant's group.";

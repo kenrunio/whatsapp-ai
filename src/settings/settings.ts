@@ -2,7 +2,8 @@
 
 import { LANGUAGES } from "../shared/languages";
 
-type Provider = "gemini" | "claude";
+type Provider = "gemini" | "claude" | "openai" | "xai" | "cli";
+interface Note { id: number; text: string; kind: "asked" | "learned"; created: number }
 interface View {
   settings: {
     ai: { provider: Provider; model: string; recommended: Record<Provider, string>; myLanguage: string; theirLanguage: string; myName: string; myGender: string };
@@ -11,7 +12,13 @@ interface View {
     app: { closeToTray: boolean; startAtLogin: boolean };
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
     google: { email: string };
+    archive: { enabled: boolean; excluded: string[] };
+    assistant: { enabled: boolean; name: string; answerHere: boolean; groupId: string };
   };
+  archive: { messages: number; chats: number; since: number | null; progress: { done: number; total: number; failed: string[] }; notes: Note[]; healedAt: number | null } | null;
+  reading: "ok" | "update" | "waiting";
+  assistantStatus: string;
+  sleep: string | null;
   keys: Record<Provider, boolean>;
   googleClient: boolean;
   googleSignedIn: boolean;
@@ -30,6 +37,11 @@ interface Api {
   googleSignIn(): Promise<R<View>>;
   googleSignOut(): Promise<R<View>>;
   addFolder(): Promise<R<View>>;
+  chats(): Promise<R<{ id: string; name: string }[]>>;
+  deleteArchive(): Promise<R<View>>;
+  createAssistant(): Promise<R<View>>;
+  removeNote(id: number): Promise<R<View>>;
+  editNote(id: number, text: string): Promise<R<View>>;
 }
 const api = (window as unknown as { settingsApi: Api }).settingsApi;
 
@@ -64,6 +76,11 @@ function render() {
   $("version").textContent = `Version ${view.version}`;
   $<HTMLSelectElement>("provider").value = s.ai.provider;
   const prov = view.providers[s.ai.provider];
+  const cli = s.ai.provider === "cli";
+  $("cliNote").hidden = !cli;
+  $("keyRow").hidden = cli;
+  $("keyState").hidden = cli;
+  $("modelNote").textContent = cli ? 'Leave it on "Recommended" to use the CLI\'s own model, or pick one.' : 'The list comes from your API key: "Recommended" follows the newest fast model it can use.';
   $("keyState").textContent = view.keys[s.ai.provider] ? `A ${prov.label} key is saved.` : `No ${prov.label} key saved yet.`;
   $("key").placeholder = view.keys[s.ai.provider] ? "•••••••• (saved — type a new one to replace it)" : "Paste your API key";
   renderModels();
@@ -143,9 +160,124 @@ function render() {
   );
   if (!n.always.length) always.innerHTML = '<li class="muted">None yet.</li>';
 
+  renderArchive();
+  renderAssistant();
+
   $<HTMLInputElement>("closeToTray").checked = s.app.closeToTray;
   $<HTMLInputElement>("startAtLogin").checked = s.app.startAtLogin;
   $("dataFolder").textContent = view.dataFolder;
+}
+
+const num = (n: number) => n.toLocaleString("en-US");
+const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+let chatNames = new Map<string, string>();
+
+function renderArchive() {
+  const s = view.settings;
+  const a = view.archive;
+  $<HTMLInputElement>("archiveOn").checked = s.archive.enabled;
+  let state = "Off.";
+  if (a) {
+    const p = a.progress;
+    state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.since ? `, since ${day(a.since)}` : ""}.` : "On. Nothing kept yet.";
+    if (p.total && p.done < p.total) state += ` Reading what WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats…`;
+    if (p.failed.length) state += ` Couldn't read: ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${p.failed.length - 5} more` : ""} (tried again next start).`;
+  }
+  $("archiveState").textContent = state;
+  const reading = $("readingState");
+  reading.className = `small${view.reading === "update" ? " warn" : ""}`;
+  reading.textContent =
+    view.reading === "ok"
+      ? `Background reading works.${a?.healedAt ? ` Fixed itself after a WhatsApp update on ${day(a.healedAt)}.` : ""}`
+      : view.reading === "update"
+        ? "Background reading needs an update: WhatsApp changed and WhatsApp AI couldn't work out the new format. Reading is paused."
+        : "Background reading starts once WhatsApp has loaded.";
+  const ul = $("excluded");
+  ul.replaceChildren(
+    ...s.archive.excluded.map((id) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Include again";
+      b.addEventListener("click", () => void run(api.set({ archive: { excluded: view.settings.archive.excluded.filter((x) => x !== id) } }), "Saved"));
+      li.append(chatNames.get(id) ?? id.replace(/@.*/, ""), b);
+      return li;
+    }),
+  );
+  if (!s.archive.excluded.length) ul.innerHTML = '<li class="muted">None: the assistant can search every chat kept.</li>';
+  $<HTMLButtonElement>("deleteArchive").disabled = !a;
+  $("deleteArchive").title = a ? "" : "Not now: the archive is off";
+}
+
+function renderAssistant() {
+  const s = view.settings.assistant;
+  $<HTMLInputElement>("assistantOn").checked = s.enabled;
+  if (document.activeElement !== $("assistantName")) $("assistantName").value = s.name;
+  $<HTMLInputElement>("answerHere").checked = s.answerHere;
+  $("assistantState").textContent = view.assistantStatus;
+  const sleep = $("sleepWarning");
+  sleep.hidden = !(s.enabled && view.sleep);
+  sleep.textContent = view.sleep ?? "";
+  const ul = $("notes");
+  const notes = view.archive?.notes ?? [];
+  ul.replaceChildren(
+    ...notes.map((n) => {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = n.text;
+      const kind = document.createElement("span");
+      kind.className = "note-kind";
+      kind.textContent = n.kind === "asked" ? "you asked" : "it noted";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => {
+        const box = document.createElement("input");
+        box.type = "text";
+        box.className = "note-edit";
+        box.value = n.text;
+        box.setAttribute("aria-label", "The note");
+        const save = () => void run(api.editNote(n.id, box.value), "Saved");
+        box.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") render();
+        });
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.textContent = "Save";
+        ok.addEventListener("click", save);
+        li.replaceChildren(box, ok);
+        box.focus();
+      });
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "Forget";
+      del.addEventListener("click", () => void run(api.removeNote(n.id), "Forgotten"));
+      li.append(text, kind, edit, del);
+      return li;
+    }),
+  );
+  if (!notes.length) ul.innerHTML = `<li class="muted">${view.archive ? "Nothing yet. Write “remember …” in the group." : "The assistant's memory is kept in the archive: turn the archive on."}</li>`;
+}
+
+async function loadChats() {
+  const r = await api.chats();
+  if (!r.ok) return;
+  chatNames = new Map(r.value.map((c) => [c.id, c.name]));
+  const pick = $<HTMLSelectElement>("excludePick");
+  const first = pick.options[0];
+  pick.replaceChildren(
+    first,
+    ...[...r.value]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => {
+        const o = document.createElement("option");
+        o.value = c.id;
+        o.textContent = c.name;
+        return o;
+      }),
+  );
+  renderArchive();
 }
 
 /** A language pick-list, with the saved value kept even if it isn't in the list. */
@@ -188,7 +320,7 @@ function renderModels() {
 /** The models this key can use, from the provider (when a key is saved). */
 async function loadModels() {
   models = [];
-  if (!view.keys[view.settings.ai.provider]) return renderModels();
+  if (view.settings.ai.provider === "cli" || !view.keys[view.settings.ai.provider]) return renderModels();
   const r = await api.listModels(view.settings.ai.provider, "");
   if (r.ok) models = r.value.models;
   const v = await api.get();
@@ -266,6 +398,51 @@ async function init() {
   });
   $("googleSignOut").addEventListener("click", () => void run(api.googleSignOut(), "Signed out"));
   $("addFolder").addEventListener("click", () => void run(api.addFolder()));
+
+  void loadChats();
+  onChange("archiveOn", (_v, el) => ({ archive: { enabled: el.checked } }));
+  onChange("assistantOn", (_v, el) => ({ assistant: { enabled: el.checked } }));
+  onChange("answerHere", (_v, el) => ({ assistant: { answerHere: el.checked } }));
+  $("assistantName").addEventListener("change", () => {
+    const name = $("assistantName").value.trim();
+    if (/[{}]/.test(name)) return toast("Choose a name without { or }.", true);
+    void run(api.set({ assistant: { name, groupId: "", descSet: "" } }), "Saved");
+  });
+  $("addExcluded").addEventListener("click", () => {
+    const id = $<HTMLSelectElement>("excludePick").value;
+    if (!id) return toast("Choose a chat first.", true);
+    const excluded = [...new Set([...view.settings.archive.excluded, id])];
+    $<HTMLSelectElement>("excludePick").value = "";
+    void run(api.set({ archive: { excluded } }), "Left out");
+  });
+  $("createAssistant").addEventListener("click", async () => {
+    const b = $<HTMLButtonElement>("createAssistant");
+    const name = $("assistantName").value.trim();
+    if (!name) return toast("Give the assistant a name first.", true);
+    if (name !== view.settings.assistant.name) await run(api.set({ assistant: { name, groupId: "", descSet: "" } }));
+    b.disabled = true;
+    b.textContent = "Creating…";
+    await run(api.createAssistant(), `The group ${name} is ready in WhatsApp`);
+    b.disabled = false;
+    b.textContent = "Create the group";
+  });
+  const dlg = $<HTMLDialogElement>("confirmDelete");
+  $("deleteArchive").addEventListener("click", () => dlg.showModal());
+  $("cancelDelete").addEventListener("click", () => dlg.close());
+  $("confirmDeleteBtn").addEventListener("click", async () => {
+    dlg.close();
+    await run(api.deleteArchive(), "The archive is deleted");
+  });
+  // the archive's progress and the assistant's status change while the window is open
+  setInterval(() => {
+    if (document.hidden || document.activeElement?.classList.contains("note-edit")) return;
+    void api.get().then((r) => {
+      if (!r.ok) return;
+      view = r.value;
+      renderArchive();
+      renderAssistant();
+    });
+  }, 5000);
 }
 
 void init();

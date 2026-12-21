@@ -89,6 +89,12 @@ export const CH = {
   sGoogleSignIn: "settings:googleSignIn",
   sGoogleSignOut: "settings:googleSignOut",
   sAddFolder: "settings:addFolder",
+  /** the chats WhatsApp shows, for leaving some out of the assistant's search */
+  sChats: "settings:chats",
+  sArchiveDelete: "settings:archiveDelete",
+  sAssistantCreate: "settings:assistantCreate",
+  sNoteRemove: "settings:noteRemove",
+  sNoteEdit: "settings:noteEdit",
 } as const;
 
 /** The AI summary dialog's view of the settings. */

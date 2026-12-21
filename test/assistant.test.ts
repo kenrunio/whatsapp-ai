@@ -59,6 +59,12 @@ class FakeReader {
       case "setDescription":
         this.descriptions.push(args[1]);
         return true as T;
+      case "createGroup": {
+        const id = `12036399${++n}@g.us`;
+        this.chats.push(chat(id, args[0]));
+        this.members[id] = [ME_LID];
+        return id as T;
+      }
     }
     throw new Error(op);
   }
@@ -240,6 +246,25 @@ describe("the assistant", () => {
     off.stop();
     expect(asked).toEqual([]);
     expect(r.sent.map((x) => x.text)).toEqual(["*Edith:* The archive is off: turn it on in Personal Settings to ask me about your WhatsApp."]);
+  });
+  it("Create the group: a group of his own with the assistant's name and the description", async () => {
+    r.chats = r.chats.filter((c) => c.id !== GROUP);
+    settings = mergeSettings(settings, { assistant: { name: "Friday", groupId: "" } });
+    a = make();
+    const before = r.descriptions.length;
+    const out = await a.createGroup();
+    expect(out.ok).toBe(true);
+    expect(r.chats.at(-1)?.name).toBe("Friday");
+    expect(settings.assistant.groupId).toBe(out.chatId);
+    expect(r.descriptions.length).toBe(before + 1);
+    expect(r.descriptions.at(-1)).toMatch(/only answer while .* is on/i);
+    expect(a.status()).toBe("Answering in the group Friday.");
+  });
+  it("Create the group: not without a name, nor with braces in it", async () => {
+    settings = mergeSettings(settings, { assistant: { name: "" } });
+    await expect(make().createGroup()).rejects.toThrow(/name/);
+    settings = mergeSettings(settings, { assistant: { name: "{x}" } });
+    await expect(make().createGroup()).rejects.toThrow(/name/);
   });
   it("not answering from this PC: nothing", async () => {
     settings = mergeSettings(settings, { assistant: { answerHere: false } } as any);

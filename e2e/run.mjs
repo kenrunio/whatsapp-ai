@@ -682,8 +682,50 @@ try {
   check((await fakeState()).sent.length === n && /someone else/i.test(run.error ?? ""), `someone else in the Summaries group: nothing is sent (${run.error})`);
   await page.evaluate(({ SUMS_ID }) => window.__fakeWa.removeMember(SUMS_ID, "972501234567@c.us"), { SUMS_ID });
 
+  // Personal Settings › AI, Archive and AI assistant, against the fake WhatsApp's in-page data
+  await settings.bringToFront();
+  const provs = await settings.locator("#provider option").evaluateAll((os) => os.map((o) => o.value));
+  check(["gemini", "claude", "openai", "xai", "cli"].every((p) => provs.includes(p)), `Settings offers Gemini, Claude, OpenAI, xAI and the Claude CLI (${provs})`);
+  await settings.locator("#provider").selectOption("cli");
+  await settings.waitForFunction(() => document.getElementById("keyRow").hidden && !document.getElementById("cliNote").hidden);
+  check(true, "the Claude CLI needs no API key: the key row hides, its note shows");
+  await settings.locator("#provider").selectOption("gemini");
+  await settings.locator("#archiveOn").check();
+  await settings.locator("#archiveState", { hasText: /messages in \d+ chats/ }).waitFor({ timeout: 20000 });
+  check(savedSettings().archive.enabled, `Archive on: the archive reads what WhatsApp Web holds (${await settings.locator("#archiveState").textContent()})`);
+  check(/Background reading works/.test(await settings.locator("#readingState").textContent()), "Settings says background reading works");
+  await settings.locator("#excludePick option", { hasText: "Acme IR" }).waitFor({ state: "attached", timeout: 5000 });
+  await settings.locator("#excludePick").selectOption({ label: "Acme IR" });
+  await settings.locator("#addExcluded").click();
+  await settings.locator("#excluded li", { hasText: "Acme IR" }).waitFor({ timeout: 3000 });
+  check(savedSettings().archive.excluded.includes("120363222222@g.us"), "a chat left out of the assistant's search is listed and saved");
+  await settings.locator("#assistantOn").check();
+  await settings.locator("#assistantName").fill("Edith");
+  await settings.locator("#createAssistant").click();
+  await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });
+  const made = await fakeState();
+  const EDITH = savedSettings().assistant.groupId;
+  check(made.created.some((c) => c.name === "Edith" && c.id === EDITH) && made.descriptions.some((d) => d.chatId === EDITH && /only answer while .* is on/.test(d.text)), `Create the group: the group Edith, only him in it, with its description (${JSON.stringify(made.descriptions.at(-1))})`);
+  n = (await fakeState()).sent.length;
+  await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "remember the gate code is 4321", { fromMe: true }), { EDITH });
+  await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
+  const answer = (await fakeState()).sent.at(-1);
+  check(answer.chatId === EDITH && !/[{}]/.test(answer.text) && answer.text !== "remember the gate code is 4321", `a question in Edith is answered there (${JSON.stringify(answer.text)})`);
+  check((await fakeState()).typing.length > 0, "…with the typing indicator while it works");
+  await settings.locator("#notes li", { hasText: "4321" }).waitFor({ timeout: 8000 });
+  check(true, "…and what it was asked to remember shows under What it remembers");
+  await settings.locator("#notes li", { hasText: "4321" }).getByRole("button", { name: "Forget" }).click();
+  await settings.locator("#notes li", { hasText: "4321" }).waitFor({ state: "detached", timeout: 3000 });
+  check(true, "Forget removes a note");
+
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
+  // Delete the archive: confirmed, with what it does and doesn't do
+  await settings.locator("#deleteArchive").click();
+  check(await settings.locator("#confirmDelete").evaluate((d) => d.open && /can't be undone/.test(d.textContent)), "Delete the archive asks first, and says it can't be undone");
+  await settings.locator("#confirmDeleteBtn").click();
+  await settings.locator("#archiveState", { hasText: "Off." }).waitFor({ timeout: 5000 });
+  check(!savedSettings().archive.enabled, "…and then deletes it and turns it off");
 } catch (e) {
   failures++;
   console.error("✗", e);

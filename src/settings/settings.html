@@ -18,14 +18,18 @@
     <main>
       <section>
         <h2>AI</h2>
-        <p class="muted">Translation and {instructions} use your own API key with Google Gemini or Anthropic Claude.</p>
+        <p class="muted">One AI for everything: translation, {instructions}, the summary and the assistant.</p>
         <label>Provider
           <select id="provider">
             <option value="gemini">Google Gemini</option>
             <option value="claude">Anthropic Claude</option>
+            <option value="openai">OpenAI</option>
+            <option value="xai">xAI Grok</option>
+            <option value="cli">Claude CLI on this PC</option>
           </select>
         </label>
-        <label>API key
+        <p class="muted small" id="cliNote" hidden>Uses the Claude CLI installed on this PC, signed in with your own Claude account; no API key. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp AI's own tools.</p>
+        <label id="keyRow">API key
           <span class="row">
             <input id="key" type="password" autocomplete="off" spellcheck="false" />
             <button id="saveKey" type="button">Save key</button>
@@ -40,6 +44,38 @@
         </label>
         <p class="muted small" id="modelNote">The list comes from your API key: "Recommended" follows the newest fast model it can use.</p>
         <p id="testResult" class="result"></p>
+      </section>
+
+      <section>
+        <h2>Archive</h2>
+        <p class="muted">Keeps the text of your chats on this PC, encrypted, so the assistant can search them. From the time it is on onward, plus what WhatsApp Web holds. No photos, voice notes or view-once messages.</p>
+        <label class="check"><input id="archiveOn" type="checkbox" /> Keep an archive on this PC</label>
+        <p class="small" id="archiveState"></p>
+        <p class="small" id="readingState"></p>
+        <h3>Left out of the assistant's search</h3>
+        <ul id="excluded"></ul>
+        <span class="row">
+          <select id="excludePick"><option value="">Choose a chat…</option></select>
+          <button id="addExcluded" type="button">Leave out</button>
+        </span>
+        <p><button id="deleteArchive" type="button">Delete the archive…</button></p>
+      </section>
+
+      <section>
+        <h2>AI assistant</h2>
+        <p class="muted">A WhatsApp group with only you in it. Everything you write there is a question about your WhatsApp; the assistant answers in the group, under the group's name.</p>
+        <label class="check"><input id="assistantOn" type="checkbox" /> Use an AI assistant</label>
+        <label>Its name (the group's name)
+          <span class="row">
+            <input id="assistantName" type="text" spellcheck="false" maxlength="100" />
+            <button id="createAssistant" type="button">Create the group</button>
+          </span>
+        </label>
+        <label class="check"><input id="answerHere" type="checkbox" /> Answer from this PC (turn off on a second PC)</label>
+        <p class="small" id="assistantState"></p>
+        <p class="small warn" id="sleepWarning" hidden></p>
+        <h3>What it remembers</h3>
+        <ul id="notes"></ul>
       </section>
 
       <section>
@@ -130,6 +166,12 @@
         </span>
       </section>
     </main>
+    <dialog id="confirmDelete">
+      <h2>Delete the archive?</h2>
+      <p>Every message kept on this PC and everything the assistant remembers are deleted, and the archive is turned off. Your chats in WhatsApp are not touched.</p>
+      <p>This can't be undone: turned on again, it starts from what WhatsApp Web holds then.</p>
+      <p class="row end"><button id="cancelDelete" type="button" autofocus>Cancel</button> <button id="confirmDeleteBtn" type="button" class="danger">Delete the archive</button></p>
+    </dialog>
     <div id="toast" role="status"></div>
     <script src="settings.js"></script>
   </body>

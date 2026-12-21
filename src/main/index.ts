@@ -35,7 +35,8 @@ import { healReading } from "./bg/selfheal";
 import { selfhealSystem } from "./ai/selfheal";
 import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
-import { applyArchive, currentArchive } from "./archive/service";
+import { applyArchive, currentArchive, eraseArchive } from "./archive/service";
+import { readSleep, sleepWarning } from "./sleep";
 import { Assistant } from "./assistant/assistant";
 import { ASSISTANT_SPECS } from "./assistant/tools";
 import { answerQuestion } from "./ai/assistant";
@@ -184,6 +185,10 @@ async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelLi
 }
 
 /** Run an AI call; if the provider has retired the default model, refresh the recommendation and try once more. */
+/** Personal Settings' sleep warning, read when the window asks for its view */
+let sleepNote: string | null = null;
+let sleepReadAt = 0;
+
 /** The Claude CLI gets WhatsApp AI's tools through its MCP server, one token per request. */
 let toolHost: Promise<ToolHost> | null = null;
 function withCliTools(cfg: AiConfig): AiConfig {
@@ -298,8 +303,18 @@ function registerIpc() {
   });
 
   // Settings window
+  const archiveView = () => {
+    const a = currentArchive();
+    if (!a) return null;
+    const notes = a.notes();
+    return { ...a.stats(), progress: sync.progress(), notes, healedAt: Number(a.getKv("healedAt")) || null };
+  };
   const view = () => ({
     settings: getSettings(),
+    archive: archiveView(),
+    reading: reader.lastHealth ? (reader.healthy ? "ok" : "update") : "waiting",
+    assistantStatus: assistant.status(),
+    sleep: sleepNote,
     keys: { gemini: !!getSecret("geminiKey"), claude: !!getSecret("claudeKey"), openai: !!getSecret("openaiKey"), xai: !!getSecret("xaiKey"), cli: true },
     googleClient: !!google.client(),
     googleSignedIn: google.isSignedIn(),
@@ -312,7 +327,45 @@ function registerIpc() {
     applyLoginItem();
     return view();
   };
-  handle(CH.sGet, fromSettings, view);
+  handle(CH.sGet, fromSettings, () => {
+    // the power plan, read in the background at most once a minute (the window asks every few
+    // seconds and shows it on the next ask)
+    if (Date.now() - sleepReadAt > 60_000) {
+      sleepReadAt = Date.now();
+      void readSleep().then((s) => (sleepNote = sleepWarning(s)));
+    }
+    return view();
+  });
+  handle(CH.sChats, fromSettings, async () => {
+    const chats = reader.healthy ? await reader.call<BgChat[]>("chats").catch(() => [] as BgChat[]) : [];
+    const list = chats.length ? chats : (currentArchive()?.listChats({}) ?? []).map((c) => ({ id: c.id, name: c.name }));
+    return list.map((c) => ({ id: c.id, name: c.name })).filter((c) => c.name);
+  });
+  handle(CH.sArchiveDelete, fromSettings, () => {
+    // turned off first (closed), then the files deleted
+    setSettings({ archive: { enabled: false } });
+    openArchive();
+    eraseArchive();
+    void assistantStarted().catch(() => undefined);
+    return changed();
+  });
+  handle(CH.sAssistantCreate, fromSettings, async () => {
+    const r = await assistant.createGroup();
+    if (!r.ok) throw new Error(r.why ?? "The group wasn't made.");
+    return changed();
+  });
+  handle(CH.sNoteRemove, fromSettings, (id: number) => {
+    currentArchive()?.removeNote(Number(id));
+    return view();
+  });
+  handle(CH.sNoteEdit, fromSettings, (id: number, text: string) => {
+    const a = currentArchive();
+    const t = String(text ?? "").trim().slice(0, 500);
+    if (!a || !t) throw new Error("Write the note first.");
+    a.removeNote(Number(id));
+    a.addNote(t, "asked");
+    return view();
+  });
   // a chat's right-click menu › Always notify
   handle(CH.alwaysNotify, fromWhatsApp, (chat: string, on: boolean) => {
     const name = String(chat).trim();
