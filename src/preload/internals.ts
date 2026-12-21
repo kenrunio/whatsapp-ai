@@ -306,8 +306,11 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       const known = new Set(chatMsgs(c).map((m) => wid(get(m, map.msg.id))));
       await mod.sendTextMsgToChat(c, text);
       for (let i = 0; i < 100; i++) {
-        const mine = chatMsgs(c).filter((m) => !known.has(wid(get(m, map.msg.id))) && get(m, map.msg.fromMe) && toMsg(m).text === text);
+        const fresh = chatMsgs(c).filter((m) => !known.has(wid(get(m, map.msg.id))) && get(m, map.msg.fromMe));
+        const mine = fresh.filter((m) => toMsg(m).text === text);
         if (mine.length) return wid(get(mine[mine.length - 1], map.msg.id));
+        // the text may not read (WhatsApp changed): the one new message of his is it
+        if (i >= 40 && fresh.length === 1) return wid(get(fresh[0], map.msg.id));
         await sleep(50);
       }
       throw new Error("The message didn't show as sent.");

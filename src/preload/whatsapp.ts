@@ -18,6 +18,7 @@ import { attachFiles, menuItemLabel, isGroupChat, chatContext, chatName, chatRow
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
+import { screenSend } from "./screensend";
 
 const call = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<Result<T>>;
 
@@ -735,6 +736,11 @@ function start() {
   });
   summary = setupSummary({ call, showStatus });
   ipcRenderer.on(CH.sumDone, (_e, o: SummaryOutcome) => summary?.done(o));
+  ipcRenderer.on(CH.screenSend, (_e, id: number, chat: string, text: string) => {
+    void screenSend(String(chat), String(text))
+      .catch(() => false)
+      .then((ok) => ipcRenderer.send(CH.screenSent, id, ok));
+  });
   void refreshStatus();
   void webFrame.executeJavaScript(NOTIFICATION_HOOK);
   document.addEventListener("waai-notification", judgeNotification);

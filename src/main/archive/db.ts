@@ -272,6 +272,11 @@ export class Archive {
     return rows.map((r) => ({ id: r.id, name: r.name, isGroup: !!r.is_group, messages: r.n, first: timeText(r.first), last: timeText(r.last) }));
   }
 
+  /** The newest text messages kept (what self-healing checks a new map against). */
+  recentMessages(n: number): { id: string; chatId: string; text: string }[] {
+    return this.db.prepare("SELECT id, chat_id AS chatId, text FROM messages WHERE kind = 'text' AND text != '' ORDER BY t DESC LIMIT ?").all(Math.max(1, Math.min(n, 1000))) as { id: string; chatId: string; text: string }[];
+  }
+
   stats(): { messages: number; chats: number; since: number | null } {
     const m = this.db.prepare("SELECT count(*) AS n, min(t) AS since FROM messages").get() as { n: number; since: number | null };
     const c = this.db.prepare("SELECT count(*) AS n FROM chats").get() as { n: number };

@@ -147,6 +147,16 @@ describe("messages", () => {
   });
 });
 
+describe("recent messages", () => {
+  it("the newest text messages, for checking a reading map", () => {
+    a.addMessage(msg(DAN, "older", { t: 1 }));
+    a.addMessage(msg(DAN, "", { kind: "photo", t: 2 }));
+    a.addMessage(msg(DAN, "newer", { t: 3 }));
+    expect(a.recentMessages(5).map((m) => m.text)).toEqual(["newer", "older"]);
+    expect(a.recentMessages(1)[0]).toMatchObject({ chatId: DAN, text: "newer" });
+  });
+});
+
 describe("notes and the reading map", () => {
   it("notes round-trip", () => {
     const n1 = a.addNote("My son is Ben", "asked");

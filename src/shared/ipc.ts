@@ -74,6 +74,10 @@ export const CH = {
   sumCreateGroup: "wa:sumCreateGroup",
   /** main → page: a run ended (SummaryOutcome), for the status line */
   sumDone: "wa:sumDone",
+  /** main → page: send on screen (WhatsApp's own send broke): (request id, chat name, text) */
+  screenSend: "wa:screenSend",
+  /** page → main: (request id, sent) */
+  screenSent: "wa:screenSent",
   /** background reading: page script → preload → main ({__waaiEvt: nonce, event}) */
   bgEvent: "wa:bgEvent",
   sGet: "settings:get",

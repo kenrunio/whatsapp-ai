@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryOutcome, type SummaryView } from "../shared/ipc";
 import { sameChat } from "../shared/notify";
-import { AiConfig, complete } from "./ai/client";
+import { AiConfig, complete, completeJson } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
 import { converse } from "./ai/converse";
 import { summarize } from "./ai/summary";
@@ -29,7 +29,10 @@ import { ConnectionWatch } from "./connection";
 import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings, type Patch } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
-import { loadMap } from "./bg/map";
+import { loadMap, saveMap } from "./bg/map";
+import { healReading } from "./bg/selfheal";
+import { selfhealSystem } from "./ai/selfheal";
+import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
 import { applyArchive, currentArchive } from "./archive/service";
 import { Assistant } from "./assistant/assistant";
@@ -421,7 +424,7 @@ const toast = (title: string, body: string) => {
 /** Outcomes that aren't failures: no notification. */
 const QUIET = new Set(["Sent from another PC"]);
 
-const groupDeps = () => ({ reader, settings: getSettings, save: (p: Patch) => void setSettings(p) });
+const groupDeps = () => ({ reader: sender, settings: getSettings, save: (p: Patch) => void setSettings(p) });
 
 function registerSummary(conversations: Conversations) {
   const schedule = new SummarySchedule(
@@ -458,7 +461,7 @@ function registerSummary(conversations: Conversations) {
     try {
       r = await runSummary({
         ...groupDeps(),
-        healthy: async () => reader.healthy || (await reader.health()).ok,
+        healthy: async () => reader.healthy || (await reader.health()).ok || (await heal()),
         write: async (input) => {
           const s = getSettings();
           const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
@@ -517,11 +520,77 @@ function registerSummary(conversations: Conversations) {
 // ---- background reading (src/main/bg, src/preload/internals.ts) --------------------------------------
 
 export const reader = new Reader(() => win?.webContents ?? null);
+
+/** Sending on screen (src/preload/screensend.ts), when WhatsApp's own send broke. */
+let screenReq = 0;
+const screenWaits = new Map<number, (ok: boolean) => void>();
+function screenSend(chatName: string, text: string): Promise<boolean> {
+  const wc = win?.webContents;
+  if (!wc) return Promise.resolve(false);
+  const id = ++screenReq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      screenWaits.delete(id);
+      resolve(false);
+    }, 30_000);
+    screenWaits.set(id, (ok) => {
+      clearTimeout(timer);
+      screenWaits.delete(id);
+      resolve(ok);
+    });
+    wc.send(CH.screenSend, id, chatName, text);
+  });
+}
+
+/** The reader the assistant and the summary send through: WhatsApp's own send, else the screen. */
+const sender = {
+  call: async <T>(op: string, ...args: unknown[]): Promise<T> => {
+    if (op !== "sendText") return reader.call<T>(op, ...args);
+    try {
+      return await reader.call<T>(op, ...args);
+    } catch (e) {
+      const [chatId, text] = args as [string, string];
+      const chats = await reader.call<BgChat[]>("chats").catch(() => [] as BgChat[]);
+      const s = getSettings();
+      const name = chats.find((c) => c.id === chatId)?.name || (chatId === s.assistant.groupId ? s.assistant.name : chatId === s.summary.groupId ? s.summary.groupName : "");
+      if (name && (await screenSend(name, text))) return "" as T;
+      throw e;
+    }
+  },
+};
+
+/** Self-healing (src/main/bg/selfheal.ts): at most once per WhatsApp version and app run. */
+let healing: Promise<boolean> | null = null;
+let healTriedFor: string | null = null;
+function heal(): Promise<boolean> {
+  const version = reader.lastHealth?.version ?? "";
+  if (healing) return healing;
+  if (healTriedFor === version) return Promise.resolve(false);
+  healTriedFor = version;
+  healing = healReading({
+    reader,
+    archive: currentArchive,
+    ask: (prompt) => withModel((cfg) => completeJson(cfg, selfhealSystem(), prompt, { timeoutMs: 120_000 })),
+    target: async () => {
+      const s = getSettings();
+      if (s.assistant.groupId) return { id: s.assistant.groupId, name: s.assistant.name };
+      if (s.summary.groupId) return { id: s.summary.groupId, name: s.summary.groupName };
+      return null;
+    },
+    screenSend,
+    notify: (m) => toast("WhatsApp AI", m),
+    saveMap,
+  })
+    .then((r) => r === "healed")
+    .catch(() => false)
+    .finally(() => (healing = null));
+  return healing;
+}
 /** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
 let summaryBusy = false;
 export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy });
 export const assistant = new Assistant({
-  reader,
+  reader: sender,
   archive: currentArchive,
   settings: getSettings,
   save: (p) => {
@@ -541,9 +610,10 @@ async function assistantStarted() {
 
 /** After each page load: wait for WhatsApp, then catch up and (once) read the history. */
 async function readingStarted() {
-  await reader.inject(loadMap());
+  await reader.inject(currentArchive()?.getMap() ?? loadMap());
   const h = await reader.ready();
-  if (!h.ok) return;
+  // WhatsApp loaded but reads wrong: work out its new format
+  if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
   if (!currentArchive()) return;
   await sync.catchUp();
   await assistantStarted().catch((e) => console.error("assistant:", e));
@@ -564,6 +634,9 @@ function openArchive() {
 function startReading(wc: WebContents) {
   openArchive();
   wc.on("did-finish-load", () => void readingStarted().catch((e) => console.error("reading:", e)));
+  ipcMain.on(CH.screenSent, (e, id: number, ok: boolean) => {
+    if (e.sender === win?.webContents) screenWaits.get(Number(id))?.(!!ok);
+  });
   ipcMain.on(CH.bgEvent, (e, data) => {
     if (e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame) reader.relay(data);
   });

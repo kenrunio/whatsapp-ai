@@ -77,6 +77,20 @@ export function answer(prompt: string, toolsOffered: boolean, results: Record<st
       }),
     };
   }
+  if (v?.task === "chat.selfheal") {
+    // keep the current paths the shape still has; a missing one is the key holding the marker's text
+    const shape: Record<string, { sample?: unknown }> = v.message_shape ?? {};
+    const map = structuredClone(v.current_map);
+    for (const [field, p] of Object.entries(map.msg as Record<string, string[]>)) {
+      if (p[0] in shape) continue;
+      if (field === "body") {
+        const key = Object.keys(shape).find((k) => !k.includes(".") && shape[k].sample === v.marker?.text);
+        if (key) map.msg[field] = [key];
+      }
+    }
+    if (v.where) map.where = v.where;
+    return { text: JSON.stringify({ map }) };
+  }
   if (v?.task === "chat.assistant") {
     // remember X → remember; otherwise search for the longest word (of the forward, if any)
     const q = String(v.question ?? "");
