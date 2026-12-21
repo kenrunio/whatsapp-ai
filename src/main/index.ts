@@ -796,6 +796,7 @@ export const memory = new Memory(
 
 export const assistant = new Assistant({
   memory: () => memory,
+  log: (e) => phoneLog({ at: new Date().toISOString(), ...e }),
   reader: sender,
   archive: currentArchive,
   settings: getSettings,

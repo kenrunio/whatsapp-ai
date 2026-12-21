@@ -34,6 +34,7 @@ class FakeReader {
   typing: boolean[] = [];
   unread: string[] = [];
   descriptions: string[] = [];
+  descFails = "";
   edits: { id: string; text: string }[] = [];
   revoked: string[] = [];
   editBroken = false;
@@ -80,6 +81,7 @@ class FakeReader {
         this.unread.push(args[0]);
         return true as T;
       case "setDescription":
+        if (this.descFails) throw new Error(this.descFails);
         this.descriptions.push(args[1]);
         return true as T;
       case "createGroup": {
@@ -105,6 +107,7 @@ let mem: Memory;
 let dotsMs = 60_000;
 let summarized: any[] = [];
 
+const logged: Record<string, unknown>[] = [];
 const make = () =>
   new Assistant({
     reader: r,
@@ -117,6 +120,7 @@ const make = () =>
       return answerWith(i, run);
     },
     pcName: "LAPTOP",
+    log: (e) => logged.push(e),
     healthy: () => readingOk,
     forwardWindowMs: 40,
     typingEveryMs: 10,
@@ -189,6 +193,18 @@ describe("the assistant", () => {
     await a.findGroup();
     expect(r.descriptions).toHaveLength(1);
     expect(r.descriptions[0]).toMatch(/^Edith is your AI assistant inside WhatsApp\. .* when your computer is on and connected\.$/);
+  });
+  it("the description can't be set: the reason goes to the diary (without numbers), and it is tried again", async () => {
+    settings = mergeSettings(settings, { assistant: { descSet: "" } });
+    r.descFails = "not-authorized for 120363432938911212@g.us";
+    logged.length = 0;
+    a = make();
+    expect((await a.findGroup()).ok).toBe(true);
+    expect(logged).toEqual([{ assistant: "description not set", why: "not-authorized for #@g.us" }]);
+    r.descFails = "";
+    r.descriptions = [];
+    await a.findGroup();
+    expect(r.descriptions).toHaveLength(1);
   });
   it("the description uses the name he gave her", async () => {
     r.chats.find((c) => c.id === GROUP)!.name = "Friday";

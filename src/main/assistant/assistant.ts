@@ -31,6 +31,8 @@ export interface AssistantDeps {
   ask: (input: AskInput, run: ToolRunner) => Promise<string>;
   now?: () => number;
   pcName?: string;
+  /** the diary (counts and reasons only: no names, numbers or text) */
+  log?: (entry: Record<string, unknown>) => void;
   /** background reading works (false while a WhatsApp change is being healed) */
   healthy?: () => boolean;
   forwardWindowMs?: number;
@@ -155,8 +157,9 @@ export class Assistant {
       try {
         await this.d.reader.call("setDescription", found.id, desc);
         this.d.save({ assistant: { descSet: desc } });
-      } catch {
-        // tried again next time
+      } catch (e) {
+        // tried again next time; why goes to the diary, any number in it taken out
+        this.d.log?.({ assistant: "description not set", why: String((e as Error)?.message ?? e).replace(/\d{5,}/g, "#").slice(0, 160) });
       }
     }
     this.why = "";
