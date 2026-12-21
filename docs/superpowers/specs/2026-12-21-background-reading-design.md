@@ -608,3 +608,5 @@ What this means in the code:
   The pass keeps a diary, `phone-pass.log` in the data folder (per chat: rank, kind, result, ms; no names,
   numbers or text; starts again past 2 MB), and `WA_AI_PHONE_DRY=1` runs it without asking the phone or saving
   (`e2e/probe-phone-dry.mjs`). The tick box is left-aligned.
+- **1.5.5**: 1.5.4's diary on his PC: the phone answers in about 2 s with up to 50 messages; requests for chats
+  with nothing kept on this PC (value 0 all the same) go unanswered, so those chats are no longer asked.

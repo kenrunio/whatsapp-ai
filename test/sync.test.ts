@@ -427,6 +427,18 @@ describe("older messages from the phone, in layers of three months", () => {
     expect(a.getKv("phone.v4.state")).toBeFalsy();
     expect(s.progress().phone.finishedAt).toBe(0);
   });
+  it("a chat with nothing kept on this PC isn't asked (the phone ignores those requests): no waits because of it", async () => {
+    for (const id of ["972500000021@c.us", "972500000022@c.us", "972500000023@c.us"]) {
+      r.chats.push(chat(id, id, 1));
+      r.phone[id] = [m(id, id + "-old", at(1, 1))];
+    }
+    await s.history();
+    r.calls.length = 0;
+    await s.phone();
+    expect(asked().some((id) => String(id).startsWith("9725000000"))).toBe(false);
+    expect(slept).not.toContain(600_000);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
   it("WhatsApp has the feature off: stops, and tries again at the next start", async () => {
     await s.history();
     r.off = true;

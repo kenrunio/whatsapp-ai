@@ -241,6 +241,13 @@ export class ArchiveSync {
           mark(c);
           continue;
         }
+        // nothing kept from it on this PC: the phone ignores a request for such a chat (seen 21 Dec 2026), and
+        // each ignored one counts toward WhatsApp's brake. Not asked; it is looked at again in the next layer
+        if (!oldest) {
+          tally.empty = (tally.empty ?? 0) + 1;
+          mark(c);
+          continue;
+        }
         const t0 = Date.now();
         const res = await this.phoneChat(c, back);
         const what = typeof res === "object" ? "paused" : res;
