@@ -18,7 +18,8 @@ export interface SummarySettings {
   bookmarks: Record<string, string>;
   lastRun: LastRun | null;
   /** where it goes: a group of his own (groupName), or the assistant's group */
-  target: "group" | "assistant";
+  /** his summaries group, the assistant's group, or his own chat (Message yourself) */
+  target: "group" | "assistant" | "me";
   groupName: string;
   /** the summaries group, once found (renames are followed) */
   groupId: string;

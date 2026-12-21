@@ -578,16 +578,10 @@ try {
     return savedSettings().summary.lastRun;
   };
   const fakeState = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__fakeWa.state)));
-  const openSummary = async () => {
-    await page.locator('[aria-label="Menu"]').click();
-    await page.locator('#menus li[data-waai="summary"]').click();
-    await page.locator(".waai-summary").waitFor({ state: "visible" });
-  };
-  const inSum = (sel) => page.locator(`.waai-summary ${sel}`);
+  // set up in Personal Settings, under the AI assistant
   const summarizeNow = async () => {
     const before = lastRunAt();
-    await openSummary();
-    await inSum('[data-act="now"]').click();
+    await settings.locator("#sumNow:not([disabled])").click();
     return ranSince(before);
   };
   const DAN_ID = "972501234567@c.us";
@@ -596,25 +590,26 @@ try {
   const ACME_ID = "120363222222@g.us";
 
   await page.locator('[aria-label="Menu"]').click();
-  await page.locator('#menus li[data-waai="summary"]').waitFor({ timeout: 3000 });
-  const order = await page.evaluate(() => [...document.querySelectorAll("#menus li")].map((li) => li.dataset.waai || li.querySelector("[aria-label]")?.getAttribute("aria-label")));
-  check(order.indexOf("summary") === order.indexOf("Export chat") - 1 && order.at(-1) === "settings", `AI summary sits above Export chat in the ⋮ menu (${order.join(", ")})`);
-  await page.locator('#menus li[data-waai="summary"]').click();
-  await page.locator(".waai-summary").waitFor({ state: "visible" });
-  check(/no group called Summaries/i.test(await inSum(".waai-summary-group").textContent()) && (await inSum('[data-act="create"]').count()) === 1, "no summaries group yet: the dialog says so and offers to create it");
-  await inSum('[data-act="create"]').click();
-  await page.waitForFunction(() => /Created the group/.test(document.querySelector(".waai-summary-group")?.textContent ?? ""), null, { timeout: 5000 });
+  await page.locator('#menus li[data-waai="settings"]').waitFor({ timeout: 3000 });
+  check((await page.locator('#menus li[data-waai="summary"]').count()) === 0, "the ⋮ menu no longer has AI summary: it is in Personal Settings");
+  await page.evaluate(() => (document.getElementById("menus").innerHTML = ""));
+  await settings.bringToFront();
+  await settings.locator('input[name="sumTarget"][value="group"]').check();
+  await settings.locator("#sumState", { hasText: /no group called Summaries/i }).waitFor({ timeout: 5000 });
+  check(await settings.locator("#sumCreate").isVisible(), "no summaries group yet: Personal Settings says so and offers to create it");
+  check(await settings.locator('input[name="sumTarget"][value="me"]').count() === 1, "…and offers to send it to himself instead");
+  await settings.locator("#sumCreate").click();
+  await settings.waitForFunction(() => document.getElementById("sumCreate").hidden, null, { timeout: 5000 });
   let st = await fakeState();
   const SUMS_ID = st.created[0]?.id;
   check(st.created[0]?.name === "Summaries" && savedSettings().summary.groupId === SUMS_ID && /^Your WhatsApp summaries\./.test(st.descriptions.at(-1)?.text ?? ""), `Create the group makes it, with its description (${JSON.stringify(st.created)} ${JSON.stringify(st.descriptions)})`);
-  await inSum('[name="enabled"]').check();
-  await inSum('[name="count"]').fill("2");
-  await inSum('[name="time"]').nth(0).fill("08:00");
-  await inSum('[name="time"]').nth(1).fill("18:00");
-  await page.screenshot({ path: path.join(out, "summary-dialog.png") });
-  await inSum('[data-act="save"]').click();
-  await page.locator(".waai-summary").waitFor({ state: "detached" });
-  check(savedSettings().summary.enabled === true && JSON.stringify(savedSettings().summary.times) === "[480,1080]" && savedSettings().summary.target === "group", `the dialog saves 2 times a day (${JSON.stringify(savedSettings().summary)})`);
+  await settings.locator("#sumOn").check();
+  await settings.locator("#sumCount").fill("2");
+  await settings.locator("#sumTimes input").nth(0).fill("08:00");
+  await settings.locator("#sumTimes input").nth(1).fill("18:00");
+  for (let i = 0; i < 50 && JSON.stringify(savedSettings().summary.times) !== "[480,1080]"; i++) await page.waitForTimeout(100);
+  check(savedSettings().summary.enabled === true && JSON.stringify(savedSettings().summary.times) === "[480,1080]" && savedSettings().summary.target === "group", `Personal Settings saves 2 times a day (${JSON.stringify(savedSettings().summary)})`);
+  await page.bringToFront();
 
   // unread: Yael 2 (a person), Board 2 (one mentions him), Acme IR only marked unread
   await page.evaluate(
@@ -687,19 +682,26 @@ try {
   const provs = await settings.locator("#provider option").evaluateAll((os) => os.map((o) => o.value));
   check(["gemini", "claude", "openai", "xai", "cli"].every((p) => provs.includes(p)), `Settings offers Gemini, Claude, OpenAI, xAI and the Claude CLI (${provs})`);
   await settings.locator("#provider").selectOption("cli");
-  await settings.waitForFunction(() => document.getElementById("keyRow").hidden && !document.getElementById("cliNote").hidden);
-  check(true, "the Claude CLI needs no API key: the key row hides, its note shows");
+  await settings.waitForFunction(() => document.getElementById("keyRow").hidden && !document.getElementById("cliBox").hidden);
+  await settings.locator("#cliState", { hasText: /Found|isn't on this PC/ }).waitFor({ timeout: 15000 });
+  check(true, `the Claude CLI needs no API key: the key row hides, its install steps or where it is show (${await settings.locator("#cliState").textContent()})`);
+  check((await settings.locator("#cliCmd").textContent()) === "irm https://claude.ai/install.ps1 | iex", "…with the line to paste into PowerShell");
+  await settings.locator('#model option[value="haiku"]').waitFor({ state: "attached", timeout: 5000 });
+  check(true, "…and its models listed as soon as it is chosen");
   await settings.locator("#provider").selectOption("gemini");
-  await settings.locator("#archiveOn").check();
-  await settings.locator("#archiveState", { hasText: /messages in \d+ chats/ }).waitFor({ timeout: 20000 });
-  check(savedSettings().archive.enabled, `Archive on: the archive reads what WhatsApp Web holds (${await settings.locator("#archiveState").textContent()})`);
-  check(/Background reading works/.test(await settings.locator("#readingState").textContent()), "Settings says background reading works");
-  await settings.locator("#excludePick option", { hasText: "Acme IR" }).waitFor({ state: "attached", timeout: 5000 });
-  await settings.locator("#excludePick").selectOption({ label: "Acme IR" });
-  await settings.locator("#addExcluded").click();
-  await settings.locator("#excluded li", { hasText: "Acme IR" }).waitFor({ timeout: 3000 });
-  check(savedSettings().archive.excluded.includes("120363222222@g.us"), "a chat left out of the assistant's search is listed and saved");
+  // the AI search button with no assistant yet: Personal Settings, at the AI assistant
+  await page.bringToFront();
+  await page.locator("#waai-aisearch").click();
+  await settings.waitForFunction(() => document.getElementById("assistant").classList.contains("flash"), null, { timeout: 5000 });
+  check(true, "the AI search button, nothing set up yet: opens Personal Settings at the AI assistant");
+  await settings.bringToFront();
   await settings.locator("#assistantOn").check();
+  await settings.locator("#searchOffNote").waitFor({ state: "visible", timeout: 3000 });
+  check(true, "AI search off: the assistant suggests turning it on");
+  await settings.locator("#turnOnSearch").click();
+  await settings.locator("#archiveState", { hasText: /messages in \d+ chats/ }).waitFor({ timeout: 20000 });
+  check(savedSettings().archive.enabled && (await settings.locator("#searchOffNote").isHidden()), `Turn on AI search: it reads what WhatsApp Web holds (${await settings.locator("#archiveState").textContent()})`);
+  check(/Background reading works/.test(await settings.locator("#readingState").textContent()), "Settings says background reading works");
   await settings.locator("#assistantName").fill("Edith");
   await settings.locator("#createAssistant").click();
   await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });
@@ -712,11 +714,26 @@ try {
   const answer = (await fakeState()).sent.at(-1);
   check(answer.chatId === EDITH && !/[{}]/.test(answer.text) && answer.text !== "remember the gate code is 4321", `a question in Edith is answered there (${JSON.stringify(answer.text)})`);
   check((await fakeState()).typing.length > 0, "…with the typing indicator while it works");
-  await settings.locator("#notes li", { hasText: "4321" }).waitFor({ timeout: 8000 });
-  check(true, "…and what it was asked to remember shows under What it remembers");
-  await settings.locator("#notes li", { hasText: "4321" }).getByRole("button", { name: "Forget" }).click();
-  await settings.locator("#notes li", { hasText: "4321" }).waitFor({ state: "detached", timeout: 3000 });
-  check(true, "Forget removes a note");
+  await page.waitForTimeout(500);
+  await settings.locator("#openMemory").click();
+  await settings.locator("#memoryDlg[open] #memoryView li", { hasText: "4321" }).waitFor({ timeout: 8000 });
+  check(/You asked me to remember/.test(await settings.locator("#memoryView").textContent()), "…and Open its memory shows it, under You asked me to remember");
+  await settings.screenshot({ path: path.join(out, "7-memory.png") });
+  await settings.locator("#memoryEditBtn").click();
+  const md = await settings.locator("#memoryEdit").inputValue();
+  await settings.locator("#memoryEdit").fill(md.replace(/^- .*4321.*$/m, "").replace("## About me", "## About me\n\nMy wife is Dana."));
+  await settings.locator("#memorySave").click();
+  await settings.locator("#memoryView p", { hasText: "My wife is Dana." }).waitFor({ timeout: 3000 });
+  check(!/4321/.test(await settings.locator("#memoryView").textContent()), "Edit and Save: a note removed and his own words added");
+  await settings.locator("#memoryClose").click();
+
+  // the AI search button with the assistant set up: opens its group
+  await page.bringToFront();
+  await page.evaluate(() => window.__addChat("Edith"));
+  await page.locator("#waai-aisearch").click();
+  await page.waitForFunction(() => window.__current === "Edith", null, { timeout: 5000 });
+  check((await fakeState()).opened.includes(EDITH), "the AI search button opens the assistant's group");
+  await settings.bringToFront();
 
   // searching the archive: a question finds a message read in the background
   await page.evaluate(({ YAEL_ID }) => window.__fakeWa.incoming(YAEL_ID, "the dinner is at Mashya on Thursday", { senderName: "Yael" }), { YAEL_ID });
@@ -760,7 +777,7 @@ try {
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
   // Delete the archive: confirmed, with what it does and doesn't do
   await settings.locator("#deleteArchive").click();
-  check(await settings.locator("#confirmDelete").evaluate((d) => d.open && /can't be undone/.test(d.textContent)), "Delete the archive asks first, and says it can't be undone");
+  check(await settings.locator("#confirmDelete").evaluate((d) => d.open && /can't be undone/.test(d.textContent)), "Delete what AI search kept asks first, and says it can't be undone");
   await settings.locator("#confirmDeleteBtn").click();
   await settings.locator("#archiveState", { hasText: "Off." }).waitFor({ timeout: 5000 });
   check(!savedSettings().archive.enabled, "…and then deletes it and turns it off");

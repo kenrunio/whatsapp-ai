@@ -1,8 +1,8 @@
 // WhatsApp AI: WhatsApp Web in a desktop window (calls, notifications, files, tray — like
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
-import { BrowserWindow, Menu, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { BrowserWindow, Menu, clipboard, safeStorage, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -29,9 +29,11 @@ import { ConnectionWatch } from "./connection";
 import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings, type Patch } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
+import { Memory } from "./assistant/memory";
 import { allowedTools, mcpConfigFor, removeConfig, startToolHost, type ToolHost } from "./mcp-host";
 import { loadMap, saveMap } from "./bg/map";
 import { healReading, healTarget, safeMap } from "./bg/selfheal";
+import { cliStatus } from "./ai/cli";
 import { fallbackSender } from "./bg/send";
 import { selfhealSystem } from "./ai/selfheal";
 import type { BgChat } from "../shared/bg";
@@ -39,7 +41,7 @@ import { ArchiveSync } from "./archive/sync";
 import { applyArchive, currentArchive, eraseArchive } from "./archive/service";
 import { readSleep, sleepWarning } from "./sleep";
 import { Assistant } from "./assistant/assistant";
-import { ASSISTANT_SPECS } from "./assistant/tools";
+import { assistantSpecs } from "./assistant/tools";
 import { answerQuestion } from "./ai/assistant";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
@@ -174,9 +176,11 @@ const DAY = 24 * 3600 * 1000;
 /** Ask the provider which models this key can use; its recommendation becomes the default. */
 async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelList> {
   const fake = process.env.WA_AI_FAKE_BASE;
-  if (provider === "cli") return { models: [], recommended: null };
+  // the CLI takes Claude Code's own model names
+  if (provider === "cli") return { models: CLI_MODELS, recommended: null };
   const key = typedKey.trim() || getSecret(keyName(provider)) || (fake ? FAKE_KEY : "");
-  if (!key) throw new Error(`Enter your ${PROVIDERS[provider].label} API key first.`);
+  // no key yet: the well-known models, so the list isn't empty; the key's own list replaces it
+  if (!key) return { models: KNOWN_MODELS[provider], recommended: null };
   const list = await fetchModels({ provider, base: fake ?? PROVIDERS[provider].base, key, demo: !!fake }, PROVIDERS[provider].defaultModel);
   if (list.recommended && !fake) {
     const ai = getSettings().ai;
@@ -186,6 +190,33 @@ async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelLi
 }
 
 /** Run an AI call; if the provider has retired the default model, refresh the recommendation and try once more. */
+/** Claude Code's install line (its official installer) and setup guide, shown in Personal Settings */
+const CLI_INSTALL = "irm https://claude.ai/install.ps1 | iex";
+const CLI_GUIDE = "https://docs.claude.com/en/docs/claude-code/setup";
+/** Shown before a key is saved (a provider only lists its models to a key holder). */
+const KNOWN_MODELS: Record<Provider, { id: string; label: string }[]> = {
+  gemini: [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }],
+  claude: [
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 — fastest" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5 — strongest" },
+  ],
+  openai: [
+    { id: "gpt-5-mini", label: "GPT-5 mini" },
+    { id: "gpt-5", label: "GPT-5" },
+  ],
+  xai: [
+    { id: "grok-4-fast", label: "Grok 4 Fast" },
+    { id: "grok-4", label: "Grok 4" },
+  ],
+  cli: [],
+};
+const CLI_MODELS = [
+  { id: "haiku", label: "Haiku — fastest" },
+  { id: "sonnet", label: "Sonnet" },
+  { id: "opus", label: "Opus — strongest, slowest" },
+];
+
 /** Personal Settings' sleep warning, read when the window asks for its view */
 let sleepNote: string | null = null;
 let sleepReadAt = 0;
@@ -295,6 +326,23 @@ function registerIpc() {
   ipcMain.on(CH.openSettings, (e) => {
     if (e.sender === win?.webContents) openSettings();
   });
+  // the AI search button: the assistant's group, or Personal Settings at what still needs setting up
+  handle(CH.aiSearch, fromWhatsApp, async () => {
+    const st = getSettings();
+    const aiReady = st.ai.provider === "cli" || !!getSecret(keyName(st.ai.provider)) || !!process.env.WA_AI_FAKE_BASE;
+    const a = st.assistant;
+    if (!aiReady || !a.enabled || !a.name || !a.groupId) {
+      openSettings(aiReady ? "assistant" : "ai");
+      return { settings: true, name: a.name };
+    }
+    try {
+      await reader.call("openChat", a.groupId);
+      return { opened: true, name: a.name };
+    } catch {
+      // the page opens it from the chat list instead
+      return { opened: false, name: a.name };
+    }
+  });
   ipcMain.on(CH.notificationClicked, (e) => {
     if (e.sender === win?.webContents) showMain();
   });
@@ -307,8 +355,7 @@ function registerIpc() {
   const archiveView = () => {
     const a = currentArchive();
     if (!a) return null;
-    const notes = a.notes();
-    return { ...a.stats(), progress: sync.progress(), notes, healedAt: Number(a.getKv("healedAt")) || null };
+    return { ...a.stats(), progress: sync.progress(), healedAt: Number(a.getKv("healedAt")) || null };
   };
   const view = () => ({
     settings: getSettings(),
@@ -338,12 +385,18 @@ function registerIpc() {
     }
     return view();
   });
-  handle(CH.sChats, fromSettings, async () => {
-    const chats = reader.healthy ? await reader.call<BgChat[]>("chats").catch(() => [] as BgChat[]) : [];
-    const list = chats.length ? chats : (currentArchive()?.listChats({}) ?? []).map((c) => ({ id: c.id, name: c.name }));
-    return list.map((c) => ({ id: c.id, name: c.name })).filter((c) => c.name);
+  handle(CH.sCliStatus, fromSettings, () => cliStatus());
+  handle(CH.sCopyCliCmd, fromSettings, () => {
+    clipboard.writeText(CLI_INSTALL);
+    return true;
+  });
+  handle(CH.sOpenCliGuide, fromSettings, () => {
+    void shell.openExternal(CLI_GUIDE);
+    return true;
   });
   handle(CH.sArchiveDelete, fromSettings, () => {
+    // the assistant's memory is its own file: 1.3.0's notes are moved into it before the archive goes
+    memory.notes();
     // turned off first (closed), then the files deleted
     setSettings({ archive: { enabled: false } });
     openArchive();
@@ -356,16 +409,12 @@ function registerIpc() {
     if (!r.ok) throw new Error(r.why ?? "The group wasn't made.");
     return changed();
   });
-  handle(CH.sNoteRemove, fromSettings, (id: number) => {
-    currentArchive()?.removeNote(Number(id));
-    return view();
-  });
-  handle(CH.sNoteEdit, fromSettings, (id: number, text: string) => {
-    const a = currentArchive();
-    const t = String(text ?? "").trim().slice(0, 500);
-    if (!a || !t) throw new Error("Write the note first.");
-    a.editNote(Number(id), t);
-    return view();
+  // the assistant's memory, as markdown: shown and edited in a dialog
+  handle(CH.sMemoryGet, fromSettings, () => memory.markdown());
+  handle(CH.sMemorySave, fromSettings, (md: string) => {
+    if (typeof md !== "string") throw new Error("Nothing to save.");
+    memory.setMarkdown(md);
+    return memory.markdown();
   });
   // a chat's right-click menu › Always notify
   handle(CH.alwaysNotify, fromWhatsApp, (chat: string, on: boolean) => {
@@ -450,10 +499,12 @@ function registerIpc() {
 
 // ---- windows -------------------------------------------------------------------------------------
 
-function openSettings() {
+/** Personal Settings, at a section ("ai", "assistant") when one is given. */
+function openSettings(section = "") {
   if (settingsWin) {
     settingsWin.show();
     settingsWin.focus();
+    if (section) settingsWin.webContents.send(CH.sGoto, section);
     return;
   }
   settingsWin = new BrowserWindow({
@@ -467,7 +518,7 @@ function openSettings() {
     webPreferences: { preload: path.join(__dirname, "preload-settings.js"), contextIsolation: true, sandbox: true },
   });
   settingsWin.setMenu(null);
-  void settingsWin.loadFile(path.join(__dirname, "settings.html"));
+  void settingsWin.loadFile(path.join(__dirname, "settings.html"), section ? { hash: section } : undefined);
   settingsWin.on("closed", () => (settingsWin = null));
 }
 
@@ -514,7 +565,8 @@ function registerSummary(conversations: Conversations) {
     const s = st.summary;
     let groupProblem = "";
     let canCreate = false;
-    if (s.target === "assistant") groupProblem = st.assistant.groupId ? "" : "The assistant's group isn't set up yet (Personal Settings).";
+    if (s.target === "me") groupProblem = "";
+    else if (s.target === "assistant") groupProblem = st.assistant.groupId ? "" : "Your AI assistant's group isn't set up yet: create it above.";
     else if (!reader.healthy) groupProblem = "WhatsApp isn't ready yet.";
     else {
       const f = await findOwnGroup(reader, s.groupName, s.groupId, "the summary").catch((e) => ({ ok: false as const, why: String(e?.message ?? e), missing: false }));
@@ -531,6 +583,7 @@ function registerSummary(conversations: Conversations) {
     setSettings({ summary: { bookmarks, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
     schedule.finished();
     win?.webContents.send(CH.sumDone, r);
+    settingsWin?.webContents.send(CH.sumDone, r);
     if (r.error && !QUIET.has(r.error)) toast("AI summary", `The summary wasn't sent: ${r.error}`);
   };
   const run = async () => {
@@ -558,8 +611,9 @@ function registerSummary(conversations: Conversations) {
     if (schedule.tick() === "start") void run();
   }, 5000);
 
-  handle(CH.sumGet, fromWhatsApp, view);
-  handle(CH.sumSave, fromWhatsApp, async (enabled: boolean, times: number[], target: string, groupName: string): Promise<SummaryView> => {
+  // set up in Personal Settings, under the AI assistant
+  handle(CH.sumGet, fromSettings, view);
+  handle(CH.sumSave, fromSettings, async (enabled: boolean, times: number[], target: string, groupName: string): Promise<SummaryView> => {
     const t = (Array.isArray(times) ? times : []).map(Number);
     const bad = validateTimes(t);
     if (bad) throw new Error(bad);
@@ -567,20 +621,20 @@ function registerSummary(conversations: Conversations) {
     if (/[{}]/.test(name) || name.length > 100) throw new Error("Choose another name for the group.");
     const s = getSettings().summary;
     const was = s.enabled;
-    const to = target === "assistant" ? "assistant" : "group";
+    const to = target === "assistant" || target === "me" ? target : "group";
     // another name: look for the group again
     const moved = name !== s.groupName ? { groupId: "", descSet: "" } : {};
     setSettings({ summary: { enabled: !!enabled, times: [...t].sort((a, b) => a - b), target: to, groupName: name, ...moved } });
     if (enabled && !was) schedule.enabledNow();
     return view();
   });
-  handle(CH.sumNow, fromWhatsApp, () => {
+  handle(CH.sumNow, fromSettings, () => {
     if (conversations.anyRunning()) throw new Error("Not now: an AI conversation is running.");
     if (!schedule.manual()) throw new Error("Not now: a summary is already running.");
     void run();
     return true;
   });
-  handle(CH.sumCreateGroup, fromWhatsApp, async (groupName: string) => {
+  handle(CH.sumCreateGroup, fromSettings, async (groupName: string) => {
     const name = String(groupName ?? "").trim() || "Summaries";
     if (/[{}]/.test(name) || name.length > 100) throw new Error("Choose another name for the group.");
     setSettings({ summary: { groupName: name, groupId: "", descSet: "" } });
@@ -661,7 +715,23 @@ function heal(): Promise<boolean> {
 /** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
 let summaryBusy = false;
 export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy });
+/** The assistant's memory: a markdown document, encrypted on disk with Windows' protection for this
+ *  app (like the API keys); shown and edited in Personal Settings. */
+const memoryFile = () => path.join(app.getPath("userData"), "assistant-memory.md.enc");
+export const memory = new Memory(
+  {
+    read: () => (existsSync(memoryFile()) ? safeStorage.decryptString(readFileSync(memoryFile())) : null),
+    write: (md) => {
+      writeFileSync(`${memoryFile()}.tmp`, safeStorage.encryptString(md));
+      renameSync(`${memoryFile()}.tmp`, memoryFile());
+    },
+  },
+  () => getSettings().assistant.name,
+  () => currentArchive()?.notes() ?? null,
+);
+
 export const assistant = new Assistant({
+  memory: () => memory,
   reader: sender,
   archive: currentArchive,
   settings: getSettings,
@@ -669,7 +739,7 @@ export const assistant = new Assistant({
     setSettings(p);
     settingsWin?.webContents.send(CH.settingsChanged);
   },
-  ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, ASSISTANT_SPECS, run))).answer,
+  ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, assistantSpecs(input.search), run))).answer,
   healthy: () => reader.healthy,
 });
 reader.on((e) => assistant.onEvent(e));
@@ -705,7 +775,8 @@ function openArchive() {
   const s = getSettings().archive;
   archiveProblem = "";
   try {
-    applyArchive(s.enabled, s.excluded);
+    // AI search keeps and searches every chat (1.3.0's "left out" list is no longer used)
+    applyArchive(s.enabled, []);
   } catch (e) {
     archiveProblem = e instanceof Error ? e.message : String(e);
     console.error("archive:", e);
@@ -865,7 +936,7 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open WhatsApp AI", click: showMain },
-      { label: "Personal Settings…", click: openSettings },
+      { label: "Personal Settings…", click: () => openSettings() },
       { type: "separator" },
       { label: "Quit", click: quit },
     ]),
@@ -884,7 +955,7 @@ function createMenu() {
       {
         label: "&WhatsApp AI",
         submenu: [
-          { label: "Personal Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
+          { label: "Personal Settings…", accelerator: "CmdOrCtrl+,", click: () => openSettings() },
           { type: "separator" },
           { label: "Reload", accelerator: "F5", click: () => win?.reload() },
           { label: "Open data folder", click: () => void shell.openPath(app.getPath("userData")) },

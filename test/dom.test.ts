@@ -265,6 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
+import { chatListHeaderSlot, rowNamed } from "../src/preload/dom";
 import { chatListScroller, chatPhone, contactInfoOpen, contactInfoPhone, isChatOpen, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
@@ -454,5 +455,23 @@ describe("AI summary: the unread part of a chat", () => {
     expect(chatPhone()).toBe("972501234567");
     document.body.innerHTML = CHAT(["3EB0A1"], "").replace(/Board/g, "Dan 2");
     expect(chatPhone()).toBe("");
+  });
+});
+
+describe("the AI search button's place", () => {
+  it("goes just before New chat's outermost wrapper, in its row of icons", () => {
+    document.body.innerHTML = `<div id="side"><header><div id="title">WhatsApp</div><div id="icons"><span id="wrap"><div><button aria-label="New chat"><span data-icon="new-chat-outline"></span></button></div></span><div><button aria-label="Menu"></button></div></div></header></div>`;
+    const slot = chatListHeaderSlot();
+    expect(slot?.parent.id).toBe("icons");
+    expect(slot?.before.id).toBe("wrap");
+  });
+  it("no New chat button: nowhere", () => {
+    document.body.innerHTML = `<div id="side"></div>`;
+    expect(chatListHeaderSlot()).toBeNull();
+  });
+  it("finds a chat-list row by its exact name", () => {
+    document.body.innerHTML = LIST;
+    expect(rowName(rowNamed("Yael")!)).toBe("Yael");
+    expect(rowNamed("Yae")).toBeNull();
   });
 });

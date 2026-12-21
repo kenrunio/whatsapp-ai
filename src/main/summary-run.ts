@@ -84,6 +84,11 @@ export interface GroupDeps {
 /** The summaries group's id (finding it by name the first time), or why there is none. */
 async function target(d: GroupDeps): Promise<{ id: string } | { why: string }> {
   const st = d.settings();
+  // his own chat ("Message yourself"): only he is in it by nature
+  if (st.summary.target === "me") {
+    const me = await d.reader.call<{ pn: string; lid: string }>("me");
+    return me.pn ? { id: me.pn } : { why: "WhatsApp hasn't said who you are yet" };
+  }
   if (st.summary.target === "assistant") {
     const id = st.assistant.groupId;
     if (!id) return { why: "No assistant group" };

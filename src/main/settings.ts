@@ -178,7 +178,7 @@ export const keyName = (p: Provider): SecretName => (p === "gemini" ? "geminiKey
 export function archiveKey(archiveExists: boolean): Buffer {
   const have = getSecret("archiveKey");
   if (have && /^[0-9a-f]{64}$/.test(have)) return Buffer.from(have, "hex");
-  if (archiveExists) throw new Error("The archive's key can't be read (Windows' protection for this app's secrets changed?). The archive is left untouched; delete it in Personal Settings to start a new one.");
+  if (archiveExists) throw new Error("AI search's key can't be read (Windows' protection for this app's secrets changed?). What it kept is left untouched; delete it in Personal Settings to start again.");
   const k = randomBytes(32);
   setSecret("archiveKey", k.toString("hex"));
   return k;

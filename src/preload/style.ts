@@ -142,5 +142,8 @@ export const ICONS: Record<string, string> = {
   converse: svg("M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"),
   // AI summary (Material "article")
   summary: svg("M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"),
+  // AI search: a magnifying glass with "AI" in the lens
+  aisearch:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.3 15.3 21 21" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><text x="10" y="12.5" text-anchor="middle" font-size="7" font-weight="700" font-family="Segoe UI, Arial, sans-serif" fill="currentColor">AI</text></svg>',
   settings: svg("M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"),
 };

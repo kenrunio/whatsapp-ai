@@ -493,3 +493,28 @@ What this means in the code:
   to the summaries group; with the fake internals' field names changed, self-healing (with the
   fake model answering the map) restores reading; with the fake internal send removed, sending
   falls back to the screen.
+
+## 1.3.1 changes (Kenny, 21 December 2026)
+
+- **The archive is "AI search"**: one switch, "Turn on AI search"; on, every chat is kept and
+  searchable. The "left out of the assistant's search" list is gone (too complex).
+- **The assistant without AI search** answers general questions (calendar and contacts still
+  work) instead of refusing; Personal Settings suggests turning AI search on.
+- **One PC**: "Answer from this PC" is gone; the assistant always answers. Two PCs answer twice.
+- **Memory is a markdown page** (`src/main/assistant/memory.ts`), encrypted with Windows'
+  protection for the app (`assistant-memory.md.enc` in the data folder), shown and edited in a
+  dialog in Personal Settings. Parts: About me (his words, given with every question), You asked
+  me to remember (his), Noted from your chats (data). 1.3.0's notes move in from the archive once
+  it is open. Deleting what AI search kept leaves the memory.
+- **The AI summary is set up in Personal Settings**, under the AI assistant (the ⋮ menu item and
+  the in-page dialog are gone). It can go to himself (his own chat, "Message yourself"), the
+  assistant's group, or a named group of only him. Sending into his own chat reverses the earlier
+  "remove Message yourself" decision, at his request.
+- **AI search button** at the top of the chat list (beside New chat): opens the assistant's group
+  (WhatsApp's `Cmd.openChatBottom`, else the chat-list row); not set up, it opens Personal
+  Settings at the AI or the AI assistant section.
+- **Claude CLI**: Settings shows the PowerShell install line (`irm https://claude.ai/install.ps1 | iex`),
+  a link to Claude Code's setup guide, and whether claude.exe was found (also in
+  `%USERPROFILE%\.local\bin`, before Windows' PATH reaches this app). Models: haiku, sonnet, opus.
+- **Models** are listed as soon as a provider is chosen: well-known ones until a key is saved,
+  then the provider's own list (providers list models only to key holders).

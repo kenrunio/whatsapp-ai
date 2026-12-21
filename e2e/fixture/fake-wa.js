@@ -37,7 +37,7 @@
   const Contact = new Collection();
   const Groups = new Collection();
   let seq = 1000;
-  const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], sendBroken: false };
+  const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], opened: [], sendBroken: false };
 
   function makeMsg(chatId, o) {
     const id = o.id ?? `${o.fromMe ? "true" : "false"}_${chatId}_M${seq++}`;
@@ -116,6 +116,13 @@
     },
     WAWebCmd: {
       Cmd: {
+        // the current WhatsApp takes { chat }; older ones the chat itself
+        openChatBottom: async (o) => {
+          const chat = o && o.chat ? o.chat : o;
+          state.opened.push(chat.id._serialized);
+          if (typeof window !== "undefined" && window.__openChat) window.__openChat(chat.name ?? chat.formattedTitle);
+          return true;
+        },
         markChatUnread: async (chat, on) => {
           if (on) {
             chat.unreadCount = chat.unreadCount > 0 ? chat.unreadCount : -1;

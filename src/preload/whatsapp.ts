@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, menuItemLabel, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, chatListHeaderSlot, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -162,6 +162,43 @@ async function translateScreen() {
 
 let bar: HTMLElement | null = null;
 let statusEl: HTMLElement | null = null;
+/** the AI search button, at the top of the chat list beside New chat */
+let searchBtn: HTMLElement | null = null;
+
+function buildSearchButton() {
+  const b = el("button", "waai waai-btn waai-aisearch");
+  b.type = "button";
+  b.id = "waai-aisearch";
+  b.title = "AI search: ask your AI assistant";
+  b.setAttribute("aria-label", "AI search");
+  b.innerHTML = ICONS.aisearch;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    void aiSearch();
+  });
+  searchBtn = b;
+}
+
+/** Opens the assistant's group; not set up yet: Personal Settings, at what's missing. */
+async function aiSearch() {
+  const r = await call<{ settings?: boolean; opened?: boolean; name: string }>(CH.aiSearch);
+  if (!r.ok) return showStatus(r.error, "error");
+  if (r.value.settings) return showStatus("Set up your AI assistant in Personal Settings, then this button opens it.", "info");
+  if (r.value.opened) return;
+  const row = rowNamed(r.value.name);
+  if (row) openRow(row);
+  else showStatus(`Couldn't open ${r.value.name}: look for it in your chat list.`, "error");
+}
+
+function placeSearchButton(dark: boolean) {
+  if (!searchBtn) return;
+  const slot = chatListHeaderSlot();
+  if (!slot) return searchBtn.remove();
+  if (searchBtn.parentElement !== slot.parent || searchBtn.nextSibling !== slot.before) slot.parent.insertBefore(searchBtn, slot.before);
+  searchBtn.classList.toggle("waai-dark", dark);
+  const c = getComputedStyle(slot.before.querySelector("button, [role=button]") ?? slot.before).color;
+  if (searchBtn.style.color !== c) searchBtn.style.color = c;
+}
 let working = false;
 /**
  * per chat: what the user wrote, and the box's text right after the translation replaced it — as
@@ -294,10 +331,6 @@ function addMenuItems() {
     const last = items[items.length - 1];
     const item = menuItem(last, "settings", ICONS.settings, SETTINGS_ITEM, () => ipcRenderer.send(CH.openSettings));
     if (item) last.after(item);
-    // AI summary: above "Export chat", else just before Personal Settings
-    const exportItem = items.find((i) => /^export chat$/i.test(menuItemLabel(i)));
-    const sum = menuItem(last, "summary", ICONS.summary, "AI summary", () => summary?.openDialog());
-    if (sum) (exportItem ?? item ?? last).before(sum);
   }
 }
 
@@ -317,6 +350,7 @@ function placeBar() {
   const slot = headerSlot();
   const dark = document.body.classList.contains("dark") || document.documentElement.classList.contains("dark");
   statusEl.classList.toggle("waai-dark", dark);
+  placeSearchButton(dark);
   if (!slot) {
     if (bar.isConnected) bar.remove();
     // no chat open, so no top bar to sit under: a message (e.g. from the chat list's menu) goes top right
@@ -727,6 +761,7 @@ function start() {
   style.textContent = CSS;
   document.head.append(style);
   buildBar();
+  buildSearchButton();
   conversation = setupConversation({
     call,
     showStatus,

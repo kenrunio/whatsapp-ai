@@ -3,7 +3,7 @@
 import { LANGUAGES } from "../shared/languages";
 
 type Provider = "gemini" | "claude" | "openai" | "xai" | "cli";
-interface Note { id: number; text: string; kind: "asked" | "learned"; created: number }
+interface SummaryView { enabled: boolean; times: number[]; line: string; target: "group" | "assistant" | "me"; groupName: string; assistantName: string; groupProblem: string; canCreate: boolean }
 interface View {
   settings: {
     ai: { provider: Provider; model: string; recommended: Record<Provider, string>; myLanguage: string; theirLanguage: string; myName: string; myGender: string };
@@ -12,10 +12,10 @@ interface View {
     app: { closeToTray: boolean; startAtLogin: boolean };
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
     google: { email: string };
-    archive: { enabled: boolean; excluded: string[] };
-    assistant: { enabled: boolean; name: string; answerHere: boolean; groupId: string };
+    archive: { enabled: boolean };
+    assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; progress: { done: number; total: number; failed: string[] }; notes: Note[]; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; progress: { done: number; total: number; failed: string[] }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -38,11 +38,19 @@ interface Api {
   googleSignIn(): Promise<R<View>>;
   googleSignOut(): Promise<R<View>>;
   addFolder(): Promise<R<View>>;
-  chats(): Promise<R<{ id: string; name: string }[]>>;
+  cliStatus(): Promise<R<{ path: string | null; version: string }>>;
+  copyCliCmd(): Promise<R<boolean>>;
+  openCliGuide(): Promise<R<boolean>>;
   deleteArchive(): Promise<R<View>>;
   createAssistant(): Promise<R<View>>;
-  removeNote(id: number): Promise<R<View>>;
-  editNote(id: number, text: string): Promise<R<View>>;
+  memory(): Promise<R<string>>;
+  saveMemory(md: string): Promise<R<string>>;
+  summary(): Promise<R<SummaryView>>;
+  saveSummary(enabled: boolean, times: number[], target: string, groupName: string): Promise<R<SummaryView>>;
+  summarizeNow(): Promise<R<boolean>>;
+  createSummaryGroup(name: string): Promise<R<SummaryView>>;
+  onGoto(fn: (section: string) => void): void;
+  onSummaryDone(fn: (o: { sent: boolean; chats: number; error?: string }) => void): void;
 }
 const api = (window as unknown as { settingsApi: Api }).settingsApi;
 
@@ -78,10 +86,14 @@ function render() {
   $<HTMLSelectElement>("provider").value = s.ai.provider;
   const prov = view.providers[s.ai.provider];
   const cli = s.ai.provider === "cli";
-  $("cliNote").hidden = !cli;
+  $("cliBox").hidden = !cli;
   $("keyRow").hidden = cli;
   $("keyState").hidden = cli;
-  $("modelNote").textContent = cli ? 'Leave it on "Recommended" to use the CLI\'s own model, or pick one.' : 'The list comes from your API key: "Recommended" follows the newest fast model it can use.';
+  $("modelNote").textContent = cli
+    ? 'Leave it on "Recommended" to use the CLI\'s own default, or pick one.'
+    : view.keys[s.ai.provider]
+      ? `The list comes from ${prov.label}: the models your key can use. "Recommended" follows the newest fast one.`
+      : `Save your ${prov.label} key and the list fills in from ${prov.label} (it only shows the models your key can use).`;
   $("keyState").textContent = view.keys[s.ai.provider] ? `A ${prov.label} key is saved.` : `No ${prov.label} key saved yet.`;
   $("key").placeholder = view.keys[s.ai.provider] ? "•••••••• (saved — type a new one to replace it)" : "Paste your API key";
   renderModels();
@@ -171,7 +183,6 @@ function render() {
 
 const num = (n: number) => n.toLocaleString("en-US");
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-let chatNames = new Map<string, string>();
 
 function renderArchive() {
   const s = view.settings;
@@ -195,92 +206,158 @@ function renderArchive() {
       : view.reading === "update"
         ? "Background reading needs an update: WhatsApp changed and WhatsApp AI couldn't work out the new format. Reading is paused."
         : "Background reading starts once WhatsApp has loaded.";
-  const ul = $("excluded");
-  ul.replaceChildren(
-    ...s.archive.excluded.map((id) => {
-      const li = document.createElement("li");
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = "Include again";
-      b.addEventListener("click", () => void run(api.set({ archive: { excluded: view.settings.archive.excluded.filter((x) => x !== id) } }), "Saved"));
-      li.append(chatNames.get(id) ?? id.replace(/@.*/, ""), b);
-      return li;
-    }),
-  );
-  if (!s.archive.excluded.length) ul.innerHTML = '<li class="muted">None: the assistant can search every chat kept.</li>';
   $<HTMLButtonElement>("deleteArchive").disabled = !a && !view.archiveProblem;
-  $("deleteArchive").title = a ? "" : "Not now: the archive is off";
+  $("deleteArchive").title = a ? "" : "Not now: AI search is off";
 }
 
 function renderAssistant() {
   const s = view.settings.assistant;
   $<HTMLInputElement>("assistantOn").checked = s.enabled;
   if (document.activeElement !== $("assistantName")) $("assistantName").value = s.name;
-  $<HTMLInputElement>("answerHere").checked = s.answerHere;
   $("assistantState").textContent = view.assistantStatus;
+  $("searchOffNote").hidden = !s.enabled || view.settings.archive.enabled;
   const sleep = $("sleepWarning");
   sleep.hidden = !(s.enabled && view.sleep);
   sleep.textContent = view.sleep ?? "";
-  const ul = $("notes");
-  const notes = view.archive?.notes ?? [];
-  ul.replaceChildren(
-    ...notes.map((n) => {
-      const li = document.createElement("li");
-      const text = document.createElement("span");
-      text.textContent = n.text;
-      const kind = document.createElement("span");
-      kind.className = "note-kind";
-      kind.textContent = n.kind === "asked" ? "you asked" : "it noted";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", () => {
-        const box = document.createElement("input");
-        box.type = "text";
-        box.className = "note-edit";
-        box.value = n.text;
-        box.setAttribute("aria-label", "The note");
-        const save = () => void run(api.editNote(n.id, box.value), "Saved");
-        box.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") save();
-          if (e.key === "Escape") render();
-        });
-        const ok = document.createElement("button");
-        ok.type = "button";
-        ok.textContent = "Save";
-        ok.addEventListener("click", save);
-        li.replaceChildren(box, ok);
-        box.focus();
-      });
-      const del = document.createElement("button");
-      del.type = "button";
-      del.textContent = "Forget";
-      del.addEventListener("click", () => void run(api.removeNote(n.id), "Forgotten"));
-      li.append(text, kind, edit, del);
-      return li;
-    }),
-  );
-  if (!notes.length) ul.innerHTML = `<li class="muted">${view.archive ? "Nothing yet. Write “remember …” in the group." : "The assistant's memory is kept in the archive: turn the archive on."}</li>`;
 }
 
-async function loadChats() {
-  const r = await api.chats();
-  if (!r.ok) return;
-  chatNames = new Map(r.value.map((c) => [c.id, c.name]));
-  const pick = $<HTMLSelectElement>("excludePick");
-  const first = pick.options[0];
-  pick.replaceChildren(
-    first,
-    ...[...r.value]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((c) => {
-        const o = document.createElement("option");
-        o.value = c.id;
-        o.textContent = c.name;
-        return o;
-      }),
+// ---- the assistant's memory: a markdown page, shown in a dialog ----
+
+let memoryText = "";
+
+/** Markdown → elements (headings, bullets, paragraphs), text only: nothing in it can run. */
+function renderMarkdown(md: string): Node[] {
+  const out: Node[] = [];
+  let list: HTMLUListElement | null = null;
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length) {
+      const p = document.createElement("p");
+      p.textContent = para.join(" ");
+      out.push(p);
+    }
+    para = [];
+  };
+  const el = (tag: string, text: string) => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    return e;
+  };
+  for (const raw of md.replace(/\r/g, "").split("\n")) {
+    const line = raw.trim();
+    const h = /^(#{1,3})\s+(.*)$/.exec(line);
+    const li = /^[-*]\s+(.*)$/.exec(line);
+    if (h || !li) list = null;
+    if (h) {
+      flush();
+      // the page's own title is the dialog's title already
+      if (h[1].length > 1) out.push(el("h2", h[2]));
+    } else if (li) {
+      flush();
+      if (!list) out.push((list = document.createElement("ul")));
+      list.append(el("li", li[1]));
+    } else if (!line) flush();
+    else para.push(line);
+  }
+  flush();
+  // an empty part says so
+  for (let i = 0; i < out.length; i++) {
+    const n = out[i] as HTMLElement;
+    if (n.tagName === "H2" && (i + 1 === out.length || (out[i + 1] as HTMLElement).tagName === "H2")) {
+      const e = el("p", "Nothing yet.");
+      e.className = "empty";
+      out.splice(i + 1, 0, e);
+    }
+  }
+  return out;
+}
+
+function memoryMode(editing: boolean) {
+  $("memoryView").hidden = editing;
+  $("memoryEdit").hidden = !editing;
+  $("memoryHelp").hidden = !editing;
+  $("memoryEditBtn").hidden = editing;
+  $("memoryClose").hidden = editing;
+  $("memorySave").hidden = !editing;
+  $("memoryCancel").hidden = !editing;
+}
+
+async function openMemory() {
+  const r = await api.memory();
+  if (!r.ok) return toast(r.error, true);
+  memoryText = r.value;
+  $("memoryTitle").textContent = `What ${view.settings.assistant.name || "the assistant"} remembers`;
+  $("memoryView").replaceChildren(...renderMarkdown(memoryText));
+  memoryMode(false);
+  $<HTMLDialogElement>("memoryDlg").showModal();
+}
+
+// ---- AI summary ----
+
+let summary: SummaryView | null = null;
+const parseHhmm = (s: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+  return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+};
+
+function timeInputs(times: number[]) {
+  $("sumTimes").replaceChildren(
+    ...times.map((t, i) => {
+      const box = document.createElement("input");
+      box.type = "time";
+      box.value = hhmm(t);
+      box.required = true;
+      box.setAttribute("aria-label", `Summary time ${i + 1}`);
+      box.addEventListener("change", () => void saveSummary());
+      return box;
+    }),
   );
-  renderArchive();
+}
+
+function renderSummary() {
+  const v = summary;
+  if (!v) return;
+  $<HTMLInputElement>("sumOn").checked = v.enabled;
+  if (document.activeElement !== $("sumCount")) $("sumCount").value = String(v.times.length);
+  if (!$("sumTimes").contains(document.activeElement)) timeInputs(v.times);
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="sumTarget"]')) r.checked = r.value === v.target;
+  const asst = document.querySelector<HTMLInputElement>('input[name="sumTarget"][value="assistant"]')!;
+  asst.disabled = !v.assistantName;
+  $("sumAssistantLabel").textContent = v.assistantName ? `Your AI assistant's group (${v.assistantName})` : "Your AI assistant's group (not set up yet)";
+  if (document.activeElement !== $("sumGroup")) $("sumGroup").value = v.groupName;
+  $<HTMLButtonElement>("sumCreate").hidden = !(v.target === "group" && v.canCreate);
+  $("sumState").textContent = v.groupProblem;
+  $("sumState").className = `small${v.groupProblem ? " warn" : ""}`;
+  $("sumLast").textContent = `Last summary: ${v.line}`;
+}
+
+async function loadSummary() {
+  const r = await api.summary();
+  if (!r.ok) return;
+  summary = r.value;
+  renderSummary();
+}
+
+async function saveSummary() {
+  const times = [...$("sumTimes").querySelectorAll<HTMLInputElement>("input")].map((i) => parseHhmm(i.value) ?? -1);
+  if (times.some((t) => t < 0)) return toast("Fill in every time.", true);
+  const target = document.querySelector<HTMLInputElement>('input[name="sumTarget"]:checked')?.value ?? "me";
+  const r = await api.saveSummary($<HTMLInputElement>("sumOn").checked, times, target, $("sumGroup").value.trim());
+  if (!r.ok) return toast(r.error, true);
+  summary = r.value;
+  renderSummary();
+  toast(r.value.enabled ? `AI summary: ${r.value.times.map(hhmm).join(", ")} every day` : "AI summary is off");
+}
+
+/** Opened from the AI search button: straight to what still needs setting up. */
+function goto(section: string) {
+  const el = document.getElementById(section);
+  if (!el) return;
+  el.scrollIntoView({ block: "start" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 1600);
+  const first = section === "ai" ? $("provider") : section === "assistant" ? (view.settings.assistant.enabled ? $("assistantName") : $("assistantOn")) : null;
+  first?.focus();
 }
 
 /** A language pick-list, with the saved value kept even if it isn't in the list. */
@@ -320,10 +397,23 @@ function renderModels() {
   sel.value = s.model;
 }
 
-/** The models this key can use, from the provider (when a key is saved). */
+/** The CLI's state, for its install steps. */
+async function loadCli() {
+  if (view.settings.ai.provider !== "cli") return;
+  $("cliState").textContent = "Looking for the Claude CLI…";
+  const r = await api.cliStatus();
+  const found = r.ok && r.value.path;
+  $("cliSteps").hidden = !!found;
+  $("cliState").className = `small${found ? "" : " warn"}`;
+  $("cliState").textContent = found
+    ? `Found${r.value.version ? ` (version ${r.value.version})` : ""}: ${r.value.path}. Press Test to check it's signed in; if not, open PowerShell, type claude and sign in.`
+    : "The Claude CLI isn't on this PC yet. To install it:";
+}
+
+/** The models this key can use, from the provider (when a key is saved); the CLI's own names. */
 async function loadModels() {
   models = [];
-  if (view.settings.ai.provider === "cli" || !view.keys[view.settings.ai.provider]) return renderModels();
+  void loadCli();
   const r = await api.listModels(view.settings.ai.provider, "");
   if (r.ok) models = r.value.models;
   const v = await api.get();
@@ -345,8 +435,21 @@ async function init() {
   render();
   void loadModels();
 
-  onChange("provider", (v) => ({ ai: { provider: v, model: "" } }));
-  $("provider").addEventListener("change", () => setTimeout(() => void loadModels(), 300));
+  // the list for the chosen provider fills in as soon as it is saved
+  $("provider").addEventListener("change", async (e) => {
+    await run(api.set({ ai: { provider: (e.target as HTMLSelectElement).value, model: "" } }), "Saved");
+    await loadModels();
+  });
+  $("copyCli").addEventListener("click", async () => {
+    await api.copyCliCmd();
+    const b = $<HTMLButtonElement>("copyCli");
+    b.textContent = "Copied";
+    setTimeout(() => (b.textContent = "Copy"), 2000);
+  });
+  $("cliGuide").addEventListener("click", (e) => {
+    e.preventDefault();
+    void api.openCliGuide();
+  });
   onChange("model", (v) => ({ ai: { model: v.trim() } }));
   onChange("myLanguage", (v) => ({ ai: { myLanguage: v } }));
   onChange("theirLanguage", (v) => ({ ai: { theirLanguage: v } }));
@@ -402,21 +505,88 @@ async function init() {
   $("googleSignOut").addEventListener("click", () => void run(api.googleSignOut(), "Signed out"));
   $("addFolder").addEventListener("click", () => void run(api.addFolder()));
 
-  void loadChats();
+  void loadSummary();
+  if (location.hash) goto(location.hash.slice(1));
+  api.onGoto(goto);
   onChange("archiveOn", (_v, el) => ({ archive: { enabled: el.checked } }));
   onChange("assistantOn", (_v, el) => ({ assistant: { enabled: el.checked } }));
-  onChange("answerHere", (_v, el) => ({ assistant: { answerHere: el.checked } }));
+  $("turnOnSearch").addEventListener("click", () => void run(api.set({ archive: { enabled: true } }), "AI search is on"));
+  $("openMemory").addEventListener("click", () => void openMemory());
+  $("memoryEditBtn").addEventListener("click", () => {
+    $<HTMLTextAreaElement>("memoryEdit").value = memoryText;
+    memoryMode(true);
+    $("memoryEdit").focus();
+  });
+  $("memoryCancel").addEventListener("click", () => memoryMode(false));
+  $("memoryClose").addEventListener("click", () => $<HTMLDialogElement>("memoryDlg").close());
+  $("memorySave").addEventListener("click", async () => {
+    const b = $<HTMLButtonElement>("memorySave");
+    b.disabled = true;
+    b.textContent = "Saving…";
+    const r = await api.saveMemory($<HTMLTextAreaElement>("memoryEdit").value);
+    b.disabled = false;
+    b.textContent = "Save";
+    if (!r.ok) return toast(r.error, true);
+    memoryText = r.value;
+    $("memoryView").replaceChildren(...renderMarkdown(memoryText));
+    memoryMode(false);
+    toast("Saved");
+  });
+
+  // AI summary
+  $("sumOn").addEventListener("change", () => void saveSummary());
+  $("sumCount").addEventListener("input", () => {
+    const n = Number($("sumCount").value);
+    if (!Number.isInteger(n) || n < 1 || n > 8) return;
+    const t = [...$("sumTimes").querySelectorAll<HTMLInputElement>("input")].map((i) => parseHhmm(i.value)).filter((x): x is number => x !== null).slice(0, n);
+    while (t.length < n) {
+      let next = ((t.at(-1) ?? 420) + 60) % 1440;
+      while (t.includes(next)) next = (next + 60) % 1440;
+      t.push(next);
+    }
+    timeInputs(t);
+    void saveSummary();
+  });
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="sumTarget"]')) r.addEventListener("change", () => void saveSummary());
+  $("sumGroup").addEventListener("change", () => {
+    if (/[{}]/.test($("sumGroup").value)) return toast("Choose a name without { or }.", true);
+    void saveSummary();
+  });
+  $("sumCreate").addEventListener("click", async () => {
+    const b = $<HTMLButtonElement>("sumCreate");
+    b.disabled = true;
+    b.textContent = "Creating…";
+    const r = await api.createSummaryGroup($("sumGroup").value.trim());
+    b.disabled = false;
+    b.textContent = "Create the group";
+    if (!r.ok) return toast(r.error, true);
+    summary = r.value;
+    renderSummary();
+    toast(r.value.groupProblem || `The group ${r.value.groupName} is ready in WhatsApp`, !!r.value.groupProblem);
+  });
+  $("sumNow").addEventListener("click", async () => {
+    const r = await api.summarizeNow();
+    if (!r.ok) return toast(r.error, true);
+    const b = $<HTMLButtonElement>("sumNow");
+    b.disabled = true;
+    b.textContent = "Summarizing…";
+  });
+  api.onSummaryDone((o) => {
+    const b = $<HTMLButtonElement>("sumNow");
+    b.disabled = false;
+    b.textContent = "Summarize now";
+    const n = `${o.chats} ${o.chats === 1 ? "chat" : "chats"}`;
+    if (o.sent) toast(`AI summary of ${n} sent`);
+    else if (!o.error) toast("Nothing unread: no summary sent");
+    else if (o.error !== "Sent from another PC") toast(`The summary wasn't sent: ${o.error}`, true);
+    void loadSummary();
+  if (location.hash) goto(location.hash.slice(1));
+  api.onGoto(goto);
+  });
   $("assistantName").addEventListener("change", () => {
     const name = $("assistantName").value.trim();
     if (/[{}]/.test(name)) return toast("Choose a name without { or }.", true);
     void run(api.set({ assistant: { name, groupId: "", descSet: "" } }), "Saved");
-  });
-  $("addExcluded").addEventListener("click", () => {
-    const id = $<HTMLSelectElement>("excludePick").value;
-    if (!id) return toast("Choose a chat first.", true);
-    const excluded = [...new Set([...view.settings.archive.excluded, id])];
-    $<HTMLSelectElement>("excludePick").value = "";
-    void run(api.set({ archive: { excluded } }), "Left out");
   });
   $("createAssistant").addEventListener("click", async () => {
     const b = $<HTMLButtonElement>("createAssistant");
@@ -426,6 +596,9 @@ async function init() {
     b.disabled = true;
     b.textContent = "Creating…";
     await run(api.createAssistant(), `The group ${name} is ready in WhatsApp`);
+    void loadSummary();
+  if (location.hash) goto(location.hash.slice(1));
+  api.onGoto(goto);
     b.disabled = false;
     b.textContent = "Create the group";
   });
@@ -434,17 +607,20 @@ async function init() {
   $("cancelDelete").addEventListener("click", () => dlg.close());
   $("confirmDeleteBtn").addEventListener("click", async () => {
     dlg.close();
-    await run(api.deleteArchive(), "The archive is deleted");
+    await run(api.deleteArchive(), "Deleted: AI search is off");
   });
   // the archive's progress and the assistant's status change while the window is open
   setInterval(() => {
-    if (document.hidden || document.activeElement?.classList.contains("note-edit")) return;
+    if (document.hidden || $<HTMLDialogElement>("memoryDlg").open) return;
     void api.get().then((r) => {
       if (!r.ok) return;
       view = r.value;
       renderArchive();
       renderAssistant();
     });
+    void loadSummary();
+  if (location.hash) goto(location.hash.slice(1));
+  api.onGoto(goto);
   }, 5000);
 }
 

@@ -156,6 +156,13 @@ describe("runSummary", () => {
     await run();
     expect(r.sent[0].chatId).toBe(ASSIST);
   });
+  it("or to himself (Message yourself), marked unread there", async () => {
+    settings = mergeSettings(settings, { summary: { target: "me" } });
+    await run();
+    expect(r.sent.map((x) => x.chatId)).toEqual([ME]);
+    expect(r.unread).toEqual([ME]);
+    expect(r.descriptions).toEqual([]);
+  });
   it("finds the group by name, with only him in it, and sets its description once", async () => {
     settings = mergeSettings(settings, { summary: { groupId: "" } });
     await run();

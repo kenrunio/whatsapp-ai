@@ -13,6 +13,7 @@ import type { Patch, Settings } from "../settings";
 import { clock } from "../tools";
 import { MAX_MESSAGE, isSummaryPreview } from "../../shared/summary";
 import type { BgChat, BgEvent, BgMsg } from "../../shared/bg";
+import type { Memory } from "./memory";
 import { assistantRunner } from "./tools";
 
 export interface AssistantReader {
@@ -22,6 +23,8 @@ export interface AssistantReader {
 export interface AssistantDeps {
   reader: AssistantReader;
   archive: () => Archive | null;
+  /** its memory (a markdown document, Personal Settings › What it remembers) */
+  memory: () => Memory;
   settings: () => Settings;
   save: (p: Patch) => void;
   /** one answer from the AI (with the assistant's tools) */
@@ -41,7 +44,6 @@ const CATCH_UP_MS = 12 * HOUR;
 const TEXT_KINDS = new Set(["text"]);
 const LIKE_FORWARD = new Set(["contact", "location", "poll"]);
 
-export const ARCHIVE_OFF = "The archive is off: turn it on in Personal Settings to ask me about your WhatsApp.";
 
 export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp AI is running.`;
 
@@ -99,14 +101,12 @@ export class Assistant {
     const s = this.s;
     if (!s.enabled) return "Off";
     if (!this.name) return "Give the assistant a name first.";
-    if (!this.d.archive()) return "The assistant needs the archive on.";
-    if (!s.answerHere) return "Not answering from this PC.";
     return this.why || `Answering in the group ${this.name}.`;
   }
 
   private active() {
     const s = this.s;
-    return !this.stopped && s.enabled && s.answerHere && !!this.name && !!s.groupId;
+    return !this.stopped && s.enabled && !!this.name && !!s.groupId;
   }
 
   private async onlyMe(chatId: string): Promise<boolean> {
@@ -211,8 +211,7 @@ export class Assistant {
       this.pendingForward = null;
     }
     const forwarded = fwd ? fwd.msgs.map(textOf).join("\n\n") : undefined;
-    if (!this.d.archive()) this.enqueue({ q: m, question: "", reply: ARCHIVE_OFF });
-    else if (!TEXT_KINDS.has(m.kind) && !m.text.trim()) this.enqueue({ q: m, question: "", reply: "I can only read text." });
+    if (!TEXT_KINDS.has(m.kind) && !m.text.trim()) this.enqueue({ q: m, question: "", reply: "I can only read text." });
     else this.enqueue({ q: m, question: m.text, forwarded });
   }
 
@@ -294,17 +293,19 @@ export class Assistant {
       await quiet("typing", groupId, true);
       typing = setInterval(() => void quiet("typing", groupId, true), this.d.typingEveryMs ?? 8000);
       try {
-        const archive = this.d.archive();
+        const memory = this.d.memory();
         const input: AskInput = {
           name: this.name,
           myName: this.d.settings().ai.myName,
           clock: clock(this.d.settings().calendar.timeZone, this.now),
-          memory: archive?.notes() ?? [],
+          search: !!this.d.archive(),
+          about: memory.about(),
+          memory: memory.notes(),
           history: await this.history(),
           question: job.question,
           ...(job.forwarded ? { forwarded: job.forwarded } : {}),
         };
-        const run = assistantRunner({ archive: this.d.archive, settings: this.d.settings(), question: job.question, saved });
+        const run = assistantRunner({ archive: this.d.archive, memory: this.d.memory, settings: this.d.settings(), question: job.question, saved });
         let timer: ReturnType<typeof setTimeout> | undefined;
         const limit = new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new TooSlow()), this.d.limitMs ?? 120_000);

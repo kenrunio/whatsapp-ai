@@ -55,6 +55,10 @@ export const CH = {
   translateOut: "wa:translateOut",
   review: "wa:review",
   openSettings: "wa:openSettings",
+  /** the AI search button at the top of the chat list: open the assistant's group, or Personal Settings where it is set up */
+  aiSearch: "wa:aiSearch",
+  /** main → Personal Settings: show this section ("ai", "assistant") */
+  sGoto: "settings:goto",
   notificationClicked: "wa:notificationClicked",
   /** a notification was shown (not held back): flash the taskbar */
   notified: "wa:notified",
@@ -89,12 +93,16 @@ export const CH = {
   sGoogleSignIn: "settings:googleSignIn",
   sGoogleSignOut: "settings:googleSignOut",
   sAddFolder: "settings:addFolder",
-  /** the chats WhatsApp shows, for leaving some out of the assistant's search */
-  sChats: "settings:chats",
+  /** where the Claude CLI is, and its version */
+  sCliStatus: "settings:cliStatus",
+  /** copy the CLI's install line; open its setup guide */
+  sCopyCliCmd: "settings:copyCliCmd",
+  sOpenCliGuide: "settings:openCliGuide",
   sArchiveDelete: "settings:archiveDelete",
   sAssistantCreate: "settings:assistantCreate",
-  sNoteRemove: "settings:noteRemove",
-  sNoteEdit: "settings:noteEdit",
+  /** the assistant's memory document (markdown) */
+  sMemoryGet: "settings:memoryGet",
+  sMemorySave: "settings:memorySave",
 } as const;
 
 /** The AI summary dialog's view of the settings. */
@@ -103,7 +111,7 @@ export interface SummaryView {
   times: number[];
   /** "Last summary:" — "13:02 today · 12 chats" */
   line: string;
-  target: "group" | "assistant";
+  target: "group" | "assistant" | "me";
   groupName: string;
   /** the assistant's name ("" = no assistant group): offered as a target */
   assistantName: string;

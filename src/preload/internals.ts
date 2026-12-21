@@ -340,6 +340,19 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       else await req("WAWebUpdateUnreadChatAction").markUnread(c, true);
       return true;
     },
+    // opens a chat on screen (the AI search button → the assistant's group); never discovered by the AI
+    openChat: async (chatId) => {
+      const c = actionChat(chatId);
+      const cmd = tryReq("WAWebCmd")?.Cmd;
+      if (typeof cmd?.openChatBottom !== "function") throw new Error("WhatsApp can't open chats this way.");
+      try {
+        await cmd.openChatBottom({ chat: c });
+      } catch {
+        // older WhatsApp: the chat itself
+        await cmd.openChatBottom(c);
+      }
+      return true;
+    },
     react: async (chatId, msgId, emoji) => {
       const m = findMsg(chatId, msgId);
       if (!m) throw new Error("No such message.");

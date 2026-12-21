@@ -4,7 +4,9 @@
 // only WhatsApp AI's own, through an MCP config made for that request (src/main/mcp-host.ts). The
 // prompt goes in on stdin, the answer comes back as the CLI's JSON result.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { AiError, CompleteOpts, JSON_ONLY } from "./provider";
 
@@ -79,4 +81,27 @@ export function runCli(exe: string, o: CliOpts, prompt: string, opts: CompleteOp
     });
     p.stdin.end(prompt);
   });
+}
+
+/** Claude Code's own installer (irm https://claude.ai/install.ps1 | iex) puts claude.exe in
+ *  %USERPROFILE%\.local\bin and adds that to PATH, which an app started before the install doesn't
+ *  see: look there first, then on the PATH. */
+export function findClaude(env: Record<string, string | undefined> = process.env): string | null {
+  const exe = process.platform === "win32" || env.USERPROFILE ? "claude.exe" : "claude";
+  const home = env.USERPROFILE || env.HOME || "";
+  const places = [...(home ? [path.join(home, ".local", "bin")] : []), ...(env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean)];
+  for (const dir of places) {
+    const p = path.join(dir, exe);
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
+
+/** For Personal Settings: where the CLI is, and its version. */
+export function cliStatus(): Promise<{ path: string | null; version: string }> {
+  const exe = findClaude();
+  if (!exe) return Promise.resolve({ path: null, version: "" });
+  return new Promise((resolve) =>
+    execFile(exe, ["--version"], { windowsHide: true, timeout: 15_000 }, (err, out) => resolve({ path: exe, version: err ? "" : String(out).trim().split(/\s/)[0] })),
+  );
 }

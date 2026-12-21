@@ -2,7 +2,10 @@
 // or JSON answers, and the tool-use loop.
 
 import { AiError, BuiltRequest, CompleteOpts, Provider, buildRequest, classifyError, parseJsonReply, parseResponse } from "./provider";
-import { runCli } from "./cli";
+import { findClaude, runCli } from "./cli";
+
+/** "claude" (the CLI provider's base) → where Claude Code is installed, if found. */
+const cliExe = (base: string) => (base === "claude" ? (findClaude() ?? base) : base);
 import { ToolCall, ToolSpec, buildToolRequest, parseTurn, resultsMessage, userMessage } from "./tooluse";
 
 export interface AiConfig {
@@ -57,7 +60,7 @@ async function send(cfg: AiConfig, req: BuiltRequest, timeoutMs: number): Promis
 }
 
 export async function complete(cfg: AiConfig, system: string, prompt: string, opts: CompleteOpts = {}): Promise<string> {
-  if (cfg.provider === "cli" && !cfg.demo) return runCli(cfg.base, { system, model: cfg.model }, prompt, opts);
+  if (cfg.provider === "cli" && !cfg.demo) return runCli(cliExe(cfg.base), { system, model: cfg.model }, prompt, opts);
   const req = buildRequest(cfg.provider, cfg.base, cfg.model, system, prompt, opts);
   return parseResponse(cfg.provider, await send(cfg, req, opts.timeoutMs ?? 60_000));
 }
@@ -76,7 +79,7 @@ export async function completeJsonTools<T = Json>(cfg: AiConfig, system: string,
   if (cfg.provider === "cli" && !cfg.demo) {
     const t = tools.length && cfg.cliTools ? await cfg.cliTools(tools, run) : null;
     try {
-      return parseJsonReply(await runCli(cfg.base, { system, model: cfg.model, mcpConfig: t?.config, allowed: t?.allowed }, prompt, { ...opts, json: true, timeoutMs: opts.timeoutMs ?? 180_000 })) as T;
+      return parseJsonReply(await runCli(cliExe(cfg.base), { system, model: cfg.model, mcpConfig: t?.config, allowed: t?.allowed }, prompt, { ...opts, json: true, timeoutMs: opts.timeoutMs ?? 180_000 })) as T;
     } finally {
       t?.done();
     }

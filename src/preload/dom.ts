@@ -591,6 +591,21 @@ export function newChatButton(): HTMLElement | null {
   return icon?.closest<HTMLElement>('button, [role="button"]') ?? icon;
 }
 
+/** Where the AI search button goes: just before the chat list's New chat button (its outermost
+ *  wrapper, so it sits in the same row of icons). */
+export function chatListHeaderSlot(): { parent: HTMLElement; before: HTMLElement } | null {
+  let node = newChatButton();
+  if (!node) return null;
+  while (node.parentElement && node.parentElement.children.length === 1 && node.parentElement.id !== "side") node = node.parentElement;
+  return node.parentElement ? { parent: node.parentElement, before: node } : null;
+}
+
+/** A chat-list row whose name is exactly this (the first, if WhatsApp shows more than one). */
+export function rowNamed(name: string): HTMLElement | null {
+  const want = name.replace(DIR_MARKS, "").trim();
+  return listRows().find((r) => rowName(r).replace(DIR_MARKS, "").trim() === want) ?? null;
+}
+
 /** "Message yourself" in the New chat panel: how his own chat opens when it isn't in the chat list. */
 export function messageYourselfEntry(): HTMLElement | null {
   const label = [...document.querySelectorAll<HTMLElement>("span, div")].find((e) => !e.children.length && /^message yourself$/i.test((e.textContent ?? "").replace(DIR_MARKS, "").trim()));

@@ -113,6 +113,13 @@ describe("actions", () => {
     expect(g).toMatch(/@g\.us$/);
     expect(fake.state.created[0].name).toBe("Summaries");
   });
+  it("opens a chat (the AI search button opens the assistant's group)", async () => {
+    expect(await api.call("openChat", GROUP)).toBe(true);
+    expect(fake.state.opened).toEqual([GROUP]);
+  });
+  it("opening a chat that isn't there says so", async () => {
+    await expect(api.call("openChat", "123@g.us")).rejects.toThrow();
+  });
   it("text with { or } is never sent", async () => {
     await expect(api.call("sendText", GROUP, "hi {x}")).rejects.toThrow(/\{/);
     expect(fake.state.sent).toEqual([]);

@@ -16,7 +16,7 @@ layout; the design record is `docs/superpowers/specs/2026-10-23-whatsapp-ai-desi
 - Nothing may send a WhatsApp message on the user's behalf: the AI fills the box / attaches, the
   user presses Enter. The exceptions, each only into a group whose members are only him, checked
   just before sending: the **AI summary** (`docs/superpowers/specs/2026-12-21-background-reading-design.md`,
-  `src/main/summary-run.ts`) into his Summaries group or the assistant's group; the **AI assistant**
+  `src/main/summary-run.ts`) into his own chat ("Message yourself"), his summaries group or the assistant's group; the **AI assistant**
   (`src/main/assistant/assistant.ts`) answering in its own group, at most 30 answers an hour; and
   self-healing's marker message (`src/main/bg/selfheal.ts`). Also an **AI conversation** the user starts
   (`docs/superpowers/specs/2026-11-27-ai-conversation-design.md`): `src/preload/conversation.ts`

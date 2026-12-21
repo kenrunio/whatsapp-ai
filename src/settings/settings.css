@@ -79,3 +79,22 @@ dialog { border: 0; border-radius: 10px; padding: 18px 20px; max-width: 460px; b
 dialog::backdrop { background: rgb(0 0 0 / 40%); }
 li .note-kind { color: var(--muted); font-size: 12px; margin-left: 6px; }
 li input.note-edit { display: inline-block; width: auto; min-width: 240px; margin: 0; }
+ol.steps { padding-left: 20px; margin: 6px 0; }
+ol.steps li { margin: 6px 0; }
+ol.steps code { background: var(--bg); padding: 2px 6px; border-radius: 4px; }
+a { color: var(--accent); }
+fieldset.choices { border: 0; padding: 0; margin: 10px 0; flex-direction: column; gap: 2px; }
+fieldset.choices legend { font-weight: 600; margin-bottom: 4px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+#sumTimes input { width: 7.5em; }
+dialog.wide { width: min(640px, 92vw); }
+#memoryView { max-height: 60vh; overflow: auto; line-height: 1.5; }
+#memoryView h1 { font-size: 1.15em; margin: 0 0 8px; }
+#memoryView h2 { font-size: 1em; margin: 14px 0 4px; }
+#memoryView ul { margin: 4px 0; padding-left: 20px; }
+#memoryView .empty { color: var(--muted); font-style: italic; }
+#memoryEdit { width: 100%; min-height: 50vh; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; box-sizing: border-box; }
+section.flash { outline: 2px solid var(--accent); outline-offset: 4px; transition: outline-color 1.5s; }
+@media (prefers-reduced-motion: reduce) { section.flash { transition: none; } }
+fieldset.choices label.check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+fieldset.choices label.check .row { margin: 0; }

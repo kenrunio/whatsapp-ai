@@ -16,7 +16,7 @@
     </header>
 
     <main>
-      <section>
+      <section id="ai">
         <h2>AI</h2>
         <p class="muted">One AI for everything: translation, {instructions}, the summary and the assistant.</p>
         <label>Provider
@@ -28,7 +28,16 @@
             <option value="cli">Claude CLI on this PC</option>
           </select>
         </label>
-        <p class="muted small" id="cliNote" hidden>Uses the Claude CLI installed on this PC, signed in with your own Claude account; no API key. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp AI's own tools.</p>
+        <div id="cliBox" hidden>
+          <p class="small" id="cliState">Looking for the Claude CLI…</p>
+          <ol class="small steps" id="cliSteps">
+            <li>Open Windows PowerShell (Start, type <b>PowerShell</b>), paste this line and press Enter:
+              <span class="row"><code id="cliCmd">irm https://claude.ai/install.ps1 | iex</code><button id="copyCli" type="button">Copy</button></span></li>
+            <li>When it has finished, open a <b>new</b> PowerShell window, type <code>claude</code> and press Enter. Sign in with your Claude account (Pro or Max) when it asks, then close the window.</li>
+            <li>Press <b>Test</b> below.</li>
+          </ol>
+          <p class="muted small">No API key: it uses your Claude subscription. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp AI's own tools. <a href="#" id="cliGuide">Claude Code's setup guide ↗</a></p>
+        </div>
         <label id="keyRow">API key
           <span class="row">
             <input id="key" type="password" autocomplete="off" spellcheck="false" />
@@ -46,24 +55,18 @@
         <p id="testResult" class="result"></p>
       </section>
 
-      <section>
-        <h2>Archive</h2>
-        <p class="muted">Keeps the text of your chats on this PC, encrypted, so the assistant can search them. From the time it is on onward, plus what WhatsApp Web holds. No photos, voice notes or view-once messages.</p>
-        <label class="check"><input id="archiveOn" type="checkbox" /> Keep an archive on this PC</label>
+      <section id="aisearch">
+        <h2>AI search</h2>
+        <p class="muted">Keeps the text of all your chats on this PC, encrypted, so your AI assistant can search them for you. From the time it is on onward, plus what WhatsApp Web holds. No photos, voice notes or view-once messages.</p>
+        <label class="check"><input id="archiveOn" type="checkbox" /> Turn on AI search</label>
         <p class="small" id="archiveState"></p>
         <p class="small" id="readingState"></p>
-        <h3>Left out of the assistant's search</h3>
-        <ul id="excluded"></ul>
-        <span class="row">
-          <select id="excludePick"><option value="">Choose a chat…</option></select>
-          <button id="addExcluded" type="button">Leave out</button>
-        </span>
-        <p><button id="deleteArchive" type="button">Delete the archive…</button></p>
+        <p><button id="deleteArchive" type="button">Delete what AI search kept…</button></p>
       </section>
 
-      <section>
+      <section id="assistant">
         <h2>AI assistant</h2>
-        <p class="muted">A WhatsApp group with only you in it. Everything you write there is a question about your WhatsApp; the assistant answers in the group, under the group's name.</p>
+        <p class="muted">A WhatsApp group with only you in it. Everything you write there is for the assistant; it answers in the group, under the group's name. The AI search button at the top of your chat list opens it.</p>
         <label class="check"><input id="assistantOn" type="checkbox" /> Use an AI assistant</label>
         <label>Its name (the group's name)
           <span class="row">
@@ -71,11 +74,32 @@
             <button id="createAssistant" type="button">Create the group</button>
           </span>
         </label>
-        <label class="check"><input id="answerHere" type="checkbox" /> Answer from this PC (turn off on a second PC)</label>
+        <p class="small warn" id="searchOffNote" hidden>AI search is off, so the assistant can't see your chats: it can only answer general questions (and use your calendar and contacts). <button id="turnOnSearch" type="button">Turn on AI search</button></p>
         <p class="small" id="assistantState"></p>
         <p class="small warn" id="sleepWarning" hidden></p>
+
         <h3>What it remembers</h3>
-        <ul id="notes"></ul>
+        <p class="muted small">Its memory is one page you can read and change: what you tell it about yourself, what you asked it to remember, and what it noted from your chats.</p>
+        <p><button id="openMemory" type="button">Open its memory</button></p>
+
+        <h3 id="summary">AI summary</h3>
+        <p class="muted small">A summary of your unread chats, sent to you on WhatsApp at the times you choose. Nothing is opened or marked as read.</p>
+        <label class="check"><input id="sumOn" type="checkbox" /> Send me a summary</label>
+        <div class="grid">
+          <label>Times a day <input id="sumCount" type="number" min="1" max="8" /></label>
+          <div class="field"><span>At (this PC's time)</span><span class="row" id="sumTimes"></span></div>
+        </div>
+        <fieldset class="choices">
+          <legend>Send it to</legend>
+          <label class="check"><input type="radio" name="sumTarget" value="me" /> Yourself (your own chat, “Message yourself”)</label>
+          <label class="check"><input type="radio" name="sumTarget" value="assistant" /> <span id="sumAssistantLabel">Your AI assistant's group</span></label>
+          <label class="check"><input type="radio" name="sumTarget" value="group" /> A group with only you, called
+            <span class="row"><input id="sumGroup" type="text" spellcheck="false" maxlength="100" aria-label="The group's name" /><button id="sumCreate" type="button">Create the group</button></span>
+          </label>
+        </fieldset>
+        <p class="small" id="sumState"></p>
+        <p class="small" id="sumLast"></p>
+        <p><button id="sumNow" type="button">Summarize now</button></p>
       </section>
 
       <section>
@@ -167,10 +191,22 @@
       </section>
     </main>
     <dialog id="confirmDelete">
-      <h2>Delete the archive?</h2>
-      <p>Every message kept on this PC and everything the assistant remembers are deleted, and the archive is turned off. Your chats in WhatsApp are not touched.</p>
+      <h2>Delete what AI search kept?</h2>
+      <p>Every message kept on this PC is deleted and AI search is turned off. Your chats in WhatsApp are not touched, and the assistant's memory is kept.</p>
       <p>This can't be undone: turned on again, it starts from what WhatsApp Web holds then.</p>
-      <p class="row end"><button id="cancelDelete" type="button" autofocus>Cancel</button> <button id="confirmDeleteBtn" type="button" class="danger">Delete the archive</button></p>
+      <p class="row end"><button id="cancelDelete" type="button" autofocus>Cancel</button> <button id="confirmDeleteBtn" type="button" class="danger">Delete what AI search kept</button></p>
+    </dialog>
+    <dialog id="memoryDlg" class="wide" aria-labelledby="memoryTitle">
+      <h2 id="memoryTitle">What the assistant remembers</h2>
+      <div id="memoryView" class="md"></div>
+      <textarea id="memoryEdit" spellcheck="true" hidden aria-label="The assistant's memory, as text"></textarea>
+      <p class="muted small" id="memoryHelp" hidden>Write about yourself under “About me”. Each note is one line starting with “- ”. The assistant reads all of it with every question.</p>
+      <p class="row end">
+        <button id="memoryClose" type="button">Close</button>
+        <button id="memoryCancel" type="button" hidden>Cancel</button>
+        <button id="memoryEditBtn" type="button" class="primary">Edit</button>
+        <button id="memorySave" type="button" class="primary" hidden>Save</button>
+      </p>
     </dialog>
     <div id="toast" role="status"></div>
     <script src="settings.js"></script>

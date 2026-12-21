@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({ app: { getPath: () => "." }, safeStorage: {} }));
 import { Archive } from "../src/main/archive/db";
 import { Assistant } from "../src/main/assistant/assistant";
+import { Memory } from "../src/main/assistant/memory";
 import type { AskInput } from "../src/main/ai/assistant";
 import type { ToolRunner } from "../src/main/ai/client";
 import { Settings, defaultSettings, mergeSettings } from "../src/main/settings";
@@ -78,11 +79,13 @@ let asked: AskInput[];
 let answerWith: (i: AskInput, run: ToolRunner) => Promise<string>;
 let a: Assistant;
 let readingOk = true;
+let mem: Memory;
 
 const make = () =>
   new Assistant({
     reader: r,
     archive: () => archive,
+    memory: () => mem,
     settings: () => settings,
     save: (p) => (settings = mergeSettings(settings, p)),
     ask: async (i, run) => {
@@ -104,6 +107,8 @@ beforeEach(async () => {
   settings = mergeSettings(defaultSettings("C:/nowhere"), { assistant: { enabled: true, name: "Edith", lastT: Date.now() - 1000 } } as any);
   asked = [];
   readingOk = true;
+  let doc: string | null = null;
+  mem = new Memory({ read: () => doc, write: (v) => void (doc = v) }, () => "Edith");
   answerWith = async (i) => `Answer to: ${i.question}`;
   a = make();
   expect(await a.findGroup()).toMatchObject({ ok: true, chatId: GROUP });
@@ -209,7 +214,7 @@ describe("the assistant", () => {
       return "20:15";
     };
     await ask(msg(GROUP, "what time is Doomsday?"));
-    expect(archive.notes().map((x) => x.kind)).toEqual(["learned"]);
+    expect(mem.notes().map((x) => x.kind)).toEqual(["learned"]);
   });
   it("too slow: says so", async () => {
     const slow = new Assistant({ ...(a as any).d, limitMs: 20 });
@@ -240,15 +245,21 @@ describe("the assistant", () => {
     await a.idle();
     expect(r.sent.length).toBe(2);
   });
-  it("archive off: says so instead of staying silent", async () => {
+  it("AI search off: it still answers, as general questions without his WhatsApp", async () => {
     const off = new Assistant({ ...(a as any).d, archive: () => null });
-    const q = msg(GROUP, "when are the tickets?");
+    await off.findGroup();
+    const q = msg(GROUP, "what's the capital of Peru?");
     r.groupMsgs.push(q);
     off.onEvent({ kind: "msg", msg: q });
     await off.idle();
     off.stop();
-    expect(asked).toEqual([]);
-    expect(r.sent.map((x) => x.text)).toEqual(["*Edith:* The archive is off: turn it on in Personal Settings to ask me about your WhatsApp."]);
+    expect(asked.map((x) => [x.question, x.search])).toEqual([["what's the capital of Peru?", false]]);
+    expect(r.sent.at(-1)?.text).toBe("*Edith:* Answer to: what's the capital of Peru?");
+  });
+  it("what he wrote under About me goes with every question", async () => {
+    mem.setMarkdown("# What Edith remembers\n\n## About me\n\nMy wife is Dana.\n");
+    await ask(msg(GROUP, "who is my wife?"));
+    expect(asked.at(-1)?.about).toBe("My wife is Dana.");
   });
   it("Create the group: a group of his own with the assistant's name and the description", async () => {
     r.chats = r.chats.filter((c) => c.id !== GROUP);
@@ -304,9 +315,9 @@ describe("the assistant", () => {
     await a.idle();
     expect(asked.length).toBe(1);
   });
-  it("not answering from this PC: nothing", async () => {
+  it("one PC: the old 'answer from this PC' setting no longer stops it", async () => {
     settings = mergeSettings(settings, { assistant: { answerHere: false } } as any);
     await ask(msg(GROUP, "q"));
-    expect(r.sent).toEqual([]);
+    expect(r.sent.length).toBe(1);
   });
 });
