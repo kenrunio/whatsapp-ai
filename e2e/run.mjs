@@ -570,17 +570,14 @@ try {
   await page.evaluate((html) => (document.getElementById("list").innerHTML = html), saved);
   await stopConv();
 
-  // ---- AI summary -------------------------------------------------------------------------------------
+  // ---- AI summary (reads WhatsApp's own data: e2e/fixture/fake-wa.js) --------------------------------
   const savedSettings = () => JSON.parse(readFileSync(path.join(userData, "settings.json"), "utf8"));
   const lastRunAt = () => savedSettings().summary?.lastRun?.at ?? 0;
   const ranSince = async (before) => {
     for (let i = 0; i < 300 && lastRunAt() === before; i++) await page.waitForTimeout(100);
     return savedSettings().summary.lastRun;
   };
-  const texts = (chat) => page.evaluate((c) => window.__chatTexts(c), chat);
-  const marked = (chat) =>
-    page.evaluate((c) => !![...document.querySelectorAll('#pane-side [role="row"]')].find((r) => r.querySelector("span[title]").title === c)?.querySelector('[aria-label*="unread" i]'), chat);
-  const SELF = "Alex Stone (You)";
+  const fakeState = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__fakeWa.state)));
   const openSummary = async () => {
     await page.locator('[aria-label="Menu"]').click();
     await page.locator('#menus li[data-waai="summary"]').click();
@@ -593,12 +590,23 @@ try {
     await inSum('[data-act="now"]').click();
     return ranSince(before);
   };
+  const DAN_ID = "972501234567@c.us";
+  const YAEL_ID = "972509999999@c.us";
+  const BOARD_ID = "120363111111@g.us";
+  const ACME_ID = "120363222222@g.us";
 
   await page.locator('[aria-label="Menu"]').click();
   await page.locator('#menus li[data-waai="summary"]').waitFor({ timeout: 3000 });
   const order = await page.evaluate(() => [...document.querySelectorAll("#menus li")].map((li) => li.dataset.waai || li.querySelector("[aria-label]")?.getAttribute("aria-label")));
   check(order.indexOf("summary") === order.indexOf("Export chat") - 1 && order.at(-1) === "settings", `AI summary sits above Export chat in the ⋮ menu (${order.join(", ")})`);
   await page.locator('#menus li[data-waai="summary"]').click();
+  await page.locator(".waai-summary").waitFor({ state: "visible" });
+  check(/no group called Summaries/i.test(await inSum(".waai-summary-group").textContent()) && (await inSum('[data-act="create"]').count()) === 1, "no summaries group yet: the dialog says so and offers to create it");
+  await inSum('[data-act="create"]').click();
+  await page.waitForFunction(() => /Created the group/.test(document.querySelector(".waai-summary-group")?.textContent ?? ""), null, { timeout: 5000 });
+  let st = await fakeState();
+  const SUMS_ID = st.created[0]?.id;
+  check(st.created[0]?.name === "Summaries" && savedSettings().summary.groupId === SUMS_ID && /^Your WhatsApp summaries\./.test(st.descriptions.at(-1)?.text ?? ""), `Create the group makes it, with its description (${JSON.stringify(st.created)} ${JSON.stringify(st.descriptions)})`);
   await inSum('[name="enabled"]').check();
   await inSum('[name="count"]').fill("2");
   await inSum('[name="time"]').nth(0).fill("08:00");
@@ -606,170 +614,73 @@ try {
   await page.screenshot({ path: path.join(out, "summary-dialog.png") });
   await inSum('[data-act="save"]').click();
   await page.locator(".waai-summary").waitFor({ state: "detached" });
-  check(savedSettings().summary.enabled === true && JSON.stringify(savedSettings().summary.times) === "[480,1080]", `the dialog saves 2 times a day (${JSON.stringify(savedSettings().summary)})`);
+  check(savedSettings().summary.enabled === true && JSON.stringify(savedSettings().summary.times) === "[480,1080]" && savedSettings().summary.target === "group", `the dialog saves 2 times a day (${JSON.stringify(savedSettings().summary)})`);
 
-  // Summarize now: Board (3 unread, one mentions him) and Yael (2 unread) are read; Acme IR is only marked unread
-  let before = lastRunAt();
-  await page.evaluate(() => {
-    window.__opened = [];
-    window.__onOpen = (c) => window.__opened.push(c);
-  });
-  await openSummary();
-  await inSum('[data-act="now"]').click();
-  await page.locator("#waai-summary-cover").waitFor({ state: "visible", timeout: 5000 });
-  check((await page.locator("#waai-summary-cover progress").count()) === 1 && (await page.locator('#waai-summary-cover [data-act="stop"]').count()) === 1, "Summarize now shows the cover, with a progress bar and Stop");
-  await page.screenshot({ path: path.join(out, "summary-cover.png") });
-  let run = await ranSince(before);
-  let sent = (await texts(SELF)).at(-1) ?? "";
+  // unread: Yael 2 (a person), Board 2 (one mentions him), Acme IR only marked unread
+  await page.evaluate(
+    ({ YAEL_ID, BOARD_ID, ACME_ID }) => {
+      const f = window.__fakeWa;
+      const t = Math.floor(Date.now() / 1000);
+      f.addMsg(YAEL_ID, { body: "hi", t: t - 300, senderName: "Yael" });
+      f.addMsg(YAEL_ID, { body: "are you coming tonight?", t: t - 200, senderName: "Yael" });
+      f.addMsg(YAEL_ID, { body: "bring wine", t: t - 100, senderName: "Yael" });
+      f.Chat.get(YAEL_ID).unreadCount = 2;
+      f.addMsg(BOARD_ID, { body: "budget is final", t: t - 150, author: "972501234567@c.us", senderName: "Dan" });
+      f.addMsg(BOARD_ID, { body: "@Alex Stone can you send the deck?", t: t - 50, author: "972501234567@c.us", senderName: "Dan", mentions: [f.ME] });
+      f.Chat.get(BOARD_ID).unreadCount = 2;
+      f.Chat.get(ACME_ID).unreadCount = -1;
+      window.__opened = [];
+      window.__onOpen = (c) => window.__opened.push(c);
+    },
+    { YAEL_ID, BOARD_ID, ACME_ID },
+  );
+  let run = await summarizeNow();
+  st = await fakeState();
+  let sent = st.sent.filter((x) => x.chatId === SUMS_ID).at(-1)?.text ?? "";
   check(
     /^\*WhatsApp summary · \d\d:\d\d, /.test(sent) &&
       sent.includes("*People*") &&
-      sent.includes("• *Yael* (2) – Summary: bring wine (after: hi). wa.me/972521112233") &&
+      sent.includes("• *Yael* (2) – Summary: bring wine") &&
+      sent.includes("wa.me/972509999999") &&
       sent.includes("*Groups*") &&
-      sent.includes("• *Board* (3) – For you: @Alex Stone can you send the deck? Other discussions: topics in Board.") &&
+      sent.includes("• *Board* (2) – For you: @Alex Stone can you send the deck?") &&
       sent.includes("Still unread from earlier: Acme IR") &&
       run.chats === 2 &&
       !run.error,
-    `…then sends one summary to your own chat (${JSON.stringify(sent)} ${JSON.stringify(run)} ${await status()})`,
+    `Summarize now sends one summary into the Summaries group (${JSON.stringify(sent)} ${JSON.stringify(run)} ${await status()})`,
   );
-  check((await marked("Board")) && (await marked("Yael")) && (await marked(SELF)) && (await marked("Acme IR")), "the chats read are unread again, and so is your own chat");
-  const opened = await page.evaluate(() => window.__opened.filter((c) => c === "Board" || c === "Yael"));
+  check(JSON.stringify(st.unread) === JSON.stringify([SUMS_ID]) && (await page.evaluate(() => window.__opened.length)) === 0, `no chat is opened; only the Summaries group is marked unread (${JSON.stringify(st.unread)})`);
   await page.evaluate(() => (window.__onOpen = null));
-  check(JSON.stringify(opened) === '["Yael","Board"]', `people are read before groups (${JSON.stringify(opened)})`);
-  check((await page.locator("#main header .title span").textContent()) === "Dan Amir", "you're back in the chat you had open");
-  await page.screenshot({ path: path.join(out, "summary-sent.png") });
+  check(/AI summary of 2 chats sent/.test(await status()), `the status line says it was sent (${await status()})`);
 
-  n = (await texts(SELF)).length;
+  // nothing new since: nothing sent (bookmarks)
+  n = st.sent.length;
   run = await summarizeNow();
-  check((await texts(SELF)).length === n && run.chats === 0, "nothing new → nothing sent");
+  check((await fakeState()).sent.length === n && run.chats === 0 && !run.error, `nothing new → nothing sent (${JSON.stringify(run)})`);
 
-  // he reads Board on his phone while the run is in Yael (people come first): Board is left alone
-  await page.evaluate(() => {
-    window.__receiveIn("Board", "the venue is booked");
-    window.__receiveIn("Yael", "are you coming?");
-    window.__onOpen = (c) => c === "Yael" && window.__readOnPhone("Board");
-  });
-  run = await summarizeNow();
-  sent = (await texts(SELF)).at(-1) ?? "";
-  await page.evaluate(() => (window.__onOpen = null));
-  check(sent.includes("*Yael* (1)") && !sent.includes("Board") && !(await marked("Board")) && (await marked("Yael")), `a chat read mid-run is left alone (${JSON.stringify(sent)})`);
-  check(
-    sent.includes("wa.me/972521112233") && (await page.evaluate(() => window.__infoOpened)) === 1 && savedSettings().summary.phones?.yael === "972521112233" && !(await page.locator("#info").count()),
-    `a person's number is looked up once in Contact info, then remembered (${await page.evaluate(() => window.__infoOpened)}, ${JSON.stringify(savedSettings().summary.phones)})`,
+  // a scheduled run right after another PC's summary: nothing sent
+  await page.evaluate(
+    ({ YAEL_ID, SUMS_ID }) => {
+      const f = window.__fakeWa;
+      f.addMsg(YAEL_ID, { body: "still there?", senderName: "Yael" });
+      f.Chat.get(YAEL_ID).unreadCount = 1;
+      f.addMsg(SUMS_ID, { body: "*WhatsApp summary · 13:00, Mon 21 Dec*\n…", fromMe: true });
+    },
+    { YAEL_ID, SUMS_ID },
   );
-
-  // a scheduled run right after a summary (another PC sent it): nothing read, nothing sent
-  await page.evaluate(() => window.__receiveIn("Yael", "still there?"));
-  n = (await texts(SELF)).length;
-  before = lastRunAt();
-  await app.evaluate(() => globalThis.__waaiSummary.start(false));
+  n = (await fakeState()).sent.length;
+  let before = lastRunAt();
+  await app.evaluate(() => globalThis.__waaiSummary.start());
   run = await ranSince(before);
-  check((await texts(SELF)).length === n && run.error === "Sent from another PC" && (await page.evaluate(() => !!document.querySelector('#pane-side [aria-label="1 unread message"]'))), `a scheduled run right after a summary does nothing (${run.error})`);
+  check((await fakeState()).sent.length === n && run.error === "Sent from another PC", `a scheduled run right after another PC's summary does nothing (${run.error})`);
 
-  // Stop: nothing sent, the chat stays unread
-  await page.evaluate(() => {
-    const mo = new MutationObserver(() => {
-      const b = document.querySelector('#waai-summary-cover [data-act="stop"]');
-      if (b) {
-        mo.disconnect();
-        b.click();
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-  });
-  n = (await texts(SELF)).length;
+  // someone added to the Summaries group: nothing sent, Last summary says why
+  await page.evaluate(({ SUMS_ID }) => window.__fakeWa.addMember(SUMS_ID, "972501234567@c.us"), { SUMS_ID });
+  await page.evaluate(({ SUMS_ID }) => window.__fakeWa.addMsg(SUMS_ID, { body: "old", t: Math.floor(Date.now() / 1000) - 3600, author: "972501234567@c.us" }), { SUMS_ID });
+  n = (await fakeState()).sent.length;
   run = await summarizeNow();
-  check((await texts(SELF)).length === n && run.error === "Stopped" && (await marked("Yael")), `Stop sends nothing and leaves the chats unread (${run.error})`);
-
-  // Stop while the AI is writing (it takes 6 s here): the cover goes at once, nothing is sent
-  await page.evaluate(() => {
-    window.__receiveIn("Yael", "slow summary please");
-    const mo = new MutationObserver(() => {
-      if (document.querySelector(".waai-summary-step")?.textContent === "Writing the summary…") {
-        mo.disconnect();
-        window.__stoppedAt = Date.now();
-        document.querySelector('#waai-summary-cover [data-act="stop"]').click();
-      }
-    });
-    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-  });
-  n = (await texts(SELF)).length;
-  run = await summarizeNow();
-  let took = await page.evaluate(() => Date.now() - window.__stoppedAt);
-  check(run.error === "Stopped" && took < 2500 && (await marked("Yael")), `Stop works while the summary is being written (${run.error}, ${took} ms)`);
-  await page.waitForTimeout(6000);
-  check((await texts(SELF)).length === n, "…and the late answer isn't sent");
-
-  // the chat he had open got a message while the window wasn't in front: still unread afterwards
-  await page.evaluate(() => window.__receiveIn(window.__current, "are you free at 5?", true));
-  const openChat = await page.evaluate(() => window.__current);
-  n = (await texts(SELF)).length;
-  run = await summarizeNow();
-  sent = (await texts(SELF)).at(-1) ?? "";
-  check(
-    !run.error && run.chats >= 1 && sent.includes(`*${openChat}*`) && (await page.evaluate(() => window.__current)) === openChat && (await marked(openChat)),
-    `going back to the chat he had open leaves it unread (${openChat}, ${JSON.stringify(run)}, marked ${await marked(openChat)}, ${JSON.stringify(sent.slice(0, 200))})`,
-  );
-
-  // "Mark as unread" missing from the row's menu: the run stops at once and says so
-  await page.evaluate(() => {
-    window.__receiveIn("Yael", "one more thing");
-    window.__noMarkUnread = true;
-  });
-  n = (await texts(SELF)).length;
-  run = await summarizeNow();
-  await page.evaluate(() => (window.__noMarkUnread = false));
-  sent = (await texts(SELF)).at(-1) ?? "";
-  check(
-    !run.error && (await texts(SELF)).length === n + 1 && sent.includes("Read but couldn't mark unread again: Yael") && /couldn't mark Yael unread again/i.test(await status()),
-    `mark-as-unread missing: the run carries on and names the chat (${run.error}, ${JSON.stringify(sent.slice(-120))})`,
-  );
-
-  // a chat that won't open: skipped, named, still unread; the others are summarised
-  await page.evaluate(() => {
-    window.__receiveIn("Board", "minutes attached");
-    window.__receiveIn("Yael", "call me");
-    window.__noOpen = "Board";
-  });
-  n = (await texts(SELF)).length;
-  run = await summarizeNow();
-  await page.evaluate(() => (window.__noOpen = null));
-  sent = (await texts(SELF)).at(-1) ?? "";
-  check(
-    !run.error && sent.includes("*Yael*") && sent.includes("Couldn't read (open it to check): Board") && (await marked("Board")) && (await marked("Yael")),
-    `a chat that won't open is skipped and named (${run.error}, ${JSON.stringify(sent.slice(-120))})`,
-  );
-
-  // a community: its row opens its group, whose top bar names the group first; it is read all the same
-  await page.evaluate(() => window.__receiveIn("Firefly", "meeting moved to 6"));
-  run = await summarizeNow();
-  sent = (await texts(SELF)).at(-1) ?? "";
-  check(!run.error && sent.includes("*Firefly* (1)") && !sent.includes("Couldn't read") && (await marked("Firefly")), `a community is read (${run.error}, ${JSON.stringify(sent.slice(-160))})`);
-
-  // the warning: Not now skips the run
-  before = lastRunAt();
-  await app.evaluate(() => globalThis.__waaiSummary.warn());
-  await page.locator(".waai-summary-warn").waitFor({ state: "visible", timeout: 3000 });
-  check(/AI summary starts in \d+s/.test(await page.locator(".waai-summary-warn").textContent()), "the warning counts down");
-  await page.locator('.waai-summary-warn [data-act="skip"]').click();
-  run = await ranSince(before);
-  check(run.error === "Skipped" && (await page.locator(".waai-summary-warn").count()) === 0, "the warning's Not now skips the run");
-
-  // his own chat archived (not in the chat list): opened from New chat › Message yourself
-  await page.evaluate(() => {
-    window.__archive("Alex Stone (You)");
-    window.__receiveIn("Yael", "one last thing");
-  });
-  n = (await texts(SELF)).length;
-  run = await summarizeNow();
-  check(!run.error && (await texts(SELF)).length === n + 1, `his own chat not in the list: opened from New chat (${JSON.stringify(run)})`);
-  // …and a scheduled run right after it sees that summary in his own chat
-  await page.evaluate(() => window.__receiveIn("Yael", "and another"));
-  n = (await texts(SELF)).length;
-  before = lastRunAt();
-  await app.evaluate(() => globalThis.__waaiSummary.start(false));
-  run = await ranSince(before);
-  check(run.error === "Sent from another PC" && (await texts(SELF)).length === n, `…and the check for another PC's summary looks inside it (${run.error})`);
+  check((await fakeState()).sent.length === n && /someone else/i.test(run.error ?? ""), `someone else in the Summaries group: nothing is sent (${run.error})`);
+  await page.evaluate(({ SUMS_ID }) => window.__fakeWa.removeMember(SUMS_ID, "972501234567@c.us"), { SUMS_ID });
 
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });

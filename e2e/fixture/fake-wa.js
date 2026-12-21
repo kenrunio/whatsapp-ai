@@ -140,7 +140,7 @@
     WAWebFakeGroupCreateJob: {
       createGroup: async (o) => {
         const id = `1203630${seq++}@g.us`;
-        makeChat(id, { name: o.title, participants: [ME] });
+        makeChat(id, { name: o.title, participants: [ME_LID] });
         state.created.push({ id, name: o.title });
         return { wid: wid(id) };
       },
@@ -188,5 +188,10 @@
       names[Object.keys(names).find((k) => names[k] === from)] = to;
     },
     breakSend: () => (state.sendBroken = true),
+    addMember: (chatId, id) => Groups.get(chatId).participants.list.push({ id: wid(id) }),
+    removeMember: (chatId, id) => {
+      const p = Groups.get(chatId).participants;
+      p.list = p.list.filter((x) => x.id._serialized !== id);
+    },
   };
 })();

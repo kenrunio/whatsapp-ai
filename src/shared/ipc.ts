@@ -66,22 +66,14 @@ export const CH = {
   convStop: "wa:convStop",
   convNext: "wa:convNext",
   convSent: "wa:convSent",
-  /** AI summary (src/preload/summary.ts ⇄ src/main/index.ts) */
+  /** AI summary (src/preload/summary.ts ⇄ src/main/index.ts; the run is src/main/summary-run.ts) */
   sumGet: "wa:sumGet",
   sumSave: "wa:sumSave",
   sumNow: "wa:sumNow",
-  /** the page shows the chat list: a run may start */
-  sumReady: "wa:sumReady",
-  /** the chat opened and not yet marked unread again (null: none) */
-  sumOpened: "wa:sumOpened",
-  sumWrite: "wa:sumWrite",
-  sumFinish: "wa:sumFinish",
-  /** Not now, on the warning */
-  sumSkip: "wa:sumSkip",
-  /** main → page: run now ({ manual, bookmarks }) */
-  sumStart: "wa:sumStart",
-  /** main → page: warn that a run starts in so many seconds */
-  sumWarn: "wa:sumWarn",
+  /** make the summaries group (only him in it) */
+  sumCreateGroup: "wa:sumCreateGroup",
+  /** main → page: a run ended (SummaryOutcome), for the status line */
+  sumDone: "wa:sumDone",
   /** background reading: page script → preload → main ({__waaiEvt: nonce, event}) */
   bgEvent: "wa:bgEvent",
   sGet: "settings:get",
@@ -101,6 +93,14 @@ export interface SummaryView {
   times: number[];
   /** "Last summary:" — "13:02 today · 12 chats" */
   line: string;
+  target: "group" | "assistant";
+  groupName: string;
+  /** the assistant's name ("" = no assistant group): offered as a target */
+  assistantName: string;
+  /** about the target group: "" = fine, else what is wrong ("There is no group called Summaries…") */
+  groupProblem: string;
+  /** the group is missing: the dialog offers Create the group */
+  canCreate: boolean;
 }
 
 /** How a run ended. */
@@ -108,18 +108,7 @@ export interface SummaryOutcome {
   sent: boolean;
   chats: number;
   error?: string;
-  /** chatKey → id of the last message summarised, for the chats in the summary */
+  /** chat id → id of the last message summarised, for the chats in the summary */
   bookmarks?: Record<string, string>;
-  /** sent, but some chats went wrong ("couldn't read X; couldn't mark Y unread again") */
-  problems?: string;
-  /** chatKey → phone numbers looked up in this run ("" = none shown) */
-  phones?: Record<string, string>;
 }
 
-/** main → page: run now */
-export interface SummaryStart {
-  manual: boolean;
-  bookmarks: Record<string, string>;
-  /** chatKey → phone numbers already looked up */
-  phones: Record<string, string>;
-}

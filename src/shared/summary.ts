@@ -14,14 +14,21 @@ export interface SummarySettings {
   enabled: boolean;
   /** minutes after midnight, sorted */
   times: number[];
-  /** chatKey → id of the last message summarised */
+  /** chat id → id of the last message summarised */
   bookmarks: Record<string, string>;
-  /** chatKey → a person's phone number from their contact info ("" = looked, none shown), so each is looked up once */
-  phones?: Record<string, string>;
   lastRun: LastRun | null;
+  /** where it goes: a group of his own (groupName), or the assistant's group */
+  target: "group" | "assistant";
+  groupName: string;
+  /** the summaries group, once found (renames are followed) */
+  groupId: string;
+  /** the name the group's description was last set for */
+  descSet: string;
+  /** ids of the messages this PC sent last time (not another PC's summary) */
+  sentIds: string[];
 }
 
-export const SUMMARY_DEFAULTS: SummarySettings = { enabled: false, times: [480, 780, 1080], bookmarks: {}, phones: {}, lastRun: null };
+export const SUMMARY_DEFAULTS: SummarySettings = { enabled: false, times: [480, 780, 1080], bookmarks: {}, lastRun: null, target: "group", groupName: "Summaries", groupId: "", descSet: "", sentIds: [] };
 
 export const TIMES_LIMIT = [1, 8] as const;
 

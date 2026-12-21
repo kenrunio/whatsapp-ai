@@ -9,12 +9,12 @@
 
 import { ipcRenderer, webFrame } from "electron";
 
-import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryStart } from "../shared/ipc";
+import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryOutcome } from "../shared/ipc";
 import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, chatListScroller, menuItemLabel, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, menuItemLabel, isGroupChat, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -733,15 +733,8 @@ function start() {
     button: () => bar?.querySelector<HTMLElement>('[data-act="converse"]') ?? null,
     fastTiming: () => status.fastTiming,
   });
-  summary = setupSummary({ call, showStatus, myName: () => status.myName, fastTiming: () => status.fastTiming });
-  ipcRenderer.on(CH.sumStart, (_e, o: SummaryStart) => void summary?.start(o));
-  ipcRenderer.on(CH.sumWarn, (_e, seconds: number) => summary?.warn(Number(seconds) || 10));
-  // a scheduled run may start once the chat list is up
-  const ready = window.setInterval(() => {
-    if (!chatListScroller()) return;
-    window.clearInterval(ready);
-    void call(CH.sumReady);
-  }, 1000);
+  summary = setupSummary({ call, showStatus });
+  ipcRenderer.on(CH.sumDone, (_e, o: SummaryOutcome) => summary?.done(o));
   void refreshStatus();
   void webFrame.executeJavaScript(NOTIFICATION_HOOK);
   document.addEventListener("waai-notification", judgeNotification);

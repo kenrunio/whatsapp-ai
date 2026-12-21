@@ -6,14 +6,16 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryOutcome, type SummaryStart, type SummaryView } from "../shared/ipc";
+import { CH, ChatContext, PageStatus, Result, ReviewReply, type SummaryOutcome, type SummaryView } from "../shared/ipc";
 import { sameChat } from "../shared/notify";
 import { AiConfig, complete } from "./ai/client";
 import { review, translateOut } from "./ai/compose";
 import { converse } from "./ai/converse";
 import { summarize } from "./ai/summary";
 import { SummarySchedule } from "./summary";
-import { lastRunLine, summaryMessages, validateTimes, type SumInput } from "../shared/summary";
+import { createSummaryGroup, runSummary } from "./summary-run";
+import { findOwnGroup } from "./bg/groups";
+import { lastRunLine, summaryMessages, validateTimes } from "../shared/summary";
 import { Conversations, rememberedForm, savedWith } from "./conversation";
 import { QUIT_ARG, wantsQuit } from "./quit";
 import { ConvDecision, ConvForm, ConvView } from "../shared/conversation";
@@ -24,7 +26,7 @@ import { TranslationCache, translateTexts } from "./ai/translate";
 import { MIME, ext } from "./files";
 import * as google from "./google/auth";
 import { ConnectionWatch } from "./connection";
-import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings } from "./settings";
+import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings, type Patch } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
 import { loadMap } from "./bg/map";
@@ -406,7 +408,7 @@ function setupSession() {
   );
 }
 
-// ---- AI summary: the schedule, the settings and the AI here; the run itself in the page ------------
+// ---- AI summary: the schedule, the settings and the run (src/main/summary-run.ts) -----------------
 
 const toast = (title: string, body: string) => {
   // the e2e run doesn't put toasts on the screen
@@ -416,95 +418,99 @@ const toast = (title: string, body: string) => {
   n.show();
 };
 
-/** the page shows the chat list */
-let summaryReady = false;
-/** the chat the run has opened and not yet marked unread again */
-let summaryOpened: string | null = null;
-/** the WhatsApp page started loading again (a reload ends a run) */
-let summaryNavigated = () => {};
-
 /** Outcomes that aren't failures: no notification. */
-const QUIET = new Set(["Stopped", "Skipped", "Sent from another PC"]);
+const QUIET = new Set(["Sent from another PC"]);
+
+const groupDeps = () => ({ reader, settings: getSettings, save: (p: Patch) => void setSettings(p) });
 
 function registerSummary(conversations: Conversations) {
   const schedule = new SummarySchedule(
-    {
-      now: Date.now,
-      idleSec: () => powerMonitor.getSystemIdleTime(),
-      focused: () => !!win && win.isVisible() && !win.isMinimized() && win.isFocused(),
-      conversationRunning: () => conversations.anyRunning(),
-      pageReady: () => summaryReady,
-      rand: Math.random,
-    },
+    { now: Date.now, conversationRunning: () => conversations.anyRunning(), pageReady: () => reader.healthy, rand: Math.random },
     () => getSettings().summary,
   );
-  const begin = (manual: boolean) => {
-    const s = getSettings().summary;
-    win?.webContents.send(CH.sumStart, { manual, bookmarks: s.bookmarks, phones: s.phones ?? {} } satisfies SummaryStart);
-  };
-  const view = (): SummaryView => {
-    const s = getSettings().summary;
-    return { enabled: s.enabled, times: s.times, line: lastRunLine(s.lastRun, Date.now()) };
+  const view = async (): Promise<SummaryView> => {
+    const st = getSettings();
+    const s = st.summary;
+    let groupProblem = "";
+    let canCreate = false;
+    if (s.target === "assistant") groupProblem = st.assistant.groupId ? "" : "The assistant's group isn't set up yet (Personal Settings).";
+    else if (!reader.healthy) groupProblem = "WhatsApp isn't ready yet.";
+    else {
+      const f = await findOwnGroup(reader, s.groupName, s.groupId, "the summary").catch((e) => ({ ok: false as const, why: String(e?.message ?? e), missing: false }));
+      if (!f.ok) {
+        groupProblem = f.why;
+        canCreate = !!f.missing;
+      }
+    }
+    return { enabled: s.enabled, times: s.times, line: lastRunLine(s.lastRun, Date.now()), target: s.target, groupName: s.groupName, assistantName: st.assistant.groupId ? st.assistant.name : "", groupProblem, canCreate };
   };
   const finish = (r: SummaryOutcome) => {
     const s = getSettings().summary;
     const bookmarks = r.sent && r.bookmarks ? { ...s.bookmarks, ...r.bookmarks } : s.bookmarks;
-    // numbers looked up are kept whatever happened to the run
-    const phones = { ...(s.phones ?? {}), ...(r.phones ?? {}) };
-    setSettings({ summary: { bookmarks, phones, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
+    setSettings({ summary: { bookmarks, lastRun: { at: Date.now(), chats: r.sent ? r.chats : 0, ...(r.error ? { error: r.error } : {}) } } });
     schedule.finished();
-    summaryOpened = null;
+    win?.webContents.send(CH.sumDone, r);
     if (r.error && !QUIET.has(r.error)) toast("AI summary", `The summary wasn't sent: ${r.error}`);
-    else if (r.sent && r.problems) toast("AI summary", `Sent, but it ${r.problems}.`);
+  };
+  const run = async () => {
+    summaryBusy = true;
+    let r: SummaryOutcome;
+    try {
+      r = await runSummary({
+        ...groupDeps(),
+        healthy: async () => reader.healthy || (await reader.health()).ok,
+        write: async (input) => {
+          const s = getSettings();
+          const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
+          return summaryMessages(input, ai);
+        },
+      });
+    } catch (e) {
+      r = { sent: false, chats: 0, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      summaryBusy = false;
+    }
+    finish(r);
   };
 
   setInterval(() => {
-    const a = schedule.tick();
-    if (a === "start") begin(false);
-    else if (a === "warn") win?.webContents.send(CH.sumWarn, 10);
+    if (schedule.tick() === "start") void run();
   }, 5000);
 
-  summaryNavigated = () => {
-    summaryReady = false;
-    if (!schedule.running) return;
-    const left = summaryOpened;
-    finish({ sent: false, chats: 0, error: left ? `Interrupted — ${left} may now show as read.` : "Interrupted" });
-  };
-
   handle(CH.sumGet, fromWhatsApp, view);
-  handle(CH.sumSave, fromWhatsApp, (enabled: boolean, times: number[]): SummaryView => {
+  handle(CH.sumSave, fromWhatsApp, async (enabled: boolean, times: number[], target: string, groupName: string): Promise<SummaryView> => {
     const t = (Array.isArray(times) ? times : []).map(Number);
     const bad = validateTimes(t);
     if (bad) throw new Error(bad);
-    const was = getSettings().summary.enabled;
-    setSettings({ summary: { enabled: !!enabled, times: [...t].sort((a, b) => a - b) } });
+    const name = String(groupName ?? "").trim() || "Summaries";
+    if (/[{}]/.test(name) || name.length > 100) throw new Error("Choose another name for the group.");
+    const s = getSettings().summary;
+    const was = s.enabled;
+    const to = target === "assistant" ? "assistant" : "group";
+    // another name: look for the group again
+    const moved = name !== s.groupName ? { groupId: "", descSet: "" } : {};
+    setSettings({ summary: { enabled: !!enabled, times: [...t].sort((a, b) => a - b), target: to, groupName: name, ...moved } });
     if (enabled && !was) schedule.enabledNow();
     return view();
   });
   handle(CH.sumNow, fromWhatsApp, () => {
     if (conversations.anyRunning()) throw new Error("Not now: an AI conversation is running.");
     if (!schedule.manual()) throw new Error("Not now: a summary is already running.");
-    begin(true);
+    void run();
     return true;
   });
-  handle(CH.sumReady, fromWhatsApp, () => void (summaryReady = true));
-  handle(CH.sumOpened, fromWhatsApp, (chat: string | null) => void (summaryOpened = chat ? String(chat) : null));
-  handle(CH.sumWrite, fromWhatsApp, async (input: SumInput): Promise<string[]> => {
-    const s = getSettings();
-    const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
-    return summaryMessages(input, ai);
-  });
-  handle(CH.sumFinish, fromWhatsApp, (r: SummaryOutcome) => finish(r ?? { sent: false, chats: 0, error: "Interrupted" }));
-  handle(CH.sumSkip, fromWhatsApp, () => {
-    schedule.skip();
-    setSettings({ summary: { lastRun: { at: Date.now(), chats: 0, error: "Skipped" } } });
+  handle(CH.sumCreateGroup, fromWhatsApp, async (groupName: string) => {
+    const name = String(groupName ?? "").trim() || "Summaries";
+    if (/[{}]/.test(name) || name.length > 100) throw new Error("Choose another name for the group.");
+    setSettings({ summary: { groupName: name, groupId: "", descSet: "" } });
+    await createSummaryGroup(groupDeps());
+    return view();
   });
 
-  // the e2e run starts a scheduled run, or the warning, without waiting for the clock
+  // the e2e run starts a scheduled run without waiting for the clock
   if (process.env.WA_AI_FAKE_BASE)
     (globalThis as Record<string, unknown>).__waaiSummary = {
-      start: (manual: boolean) => schedule.manual() && begin(!!manual),
-      warn: () => win?.webContents.send(CH.sumWarn, 10),
+      start: () => schedule.manual() && void run(),
     };
 }
 
@@ -591,9 +597,6 @@ function createMain() {
   const wc = win.webContents;
   watchConnection(wc);
   startReading(wc);
-  wc.on("did-start-navigation", (e) => {
-    if (e.isMainFrame && !e.isSameDocument) summaryNavigated();
-  });
   void win.loadURL(WA_URL);
 
   // links open in the browser
