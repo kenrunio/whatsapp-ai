@@ -4,7 +4,6 @@
 // he is still its only member. Every answer starts with the assistant's name in bold.
 // Design: docs/superpowers/specs/2026-12-21-background-reading-design.md §4.
 
-import { hostname } from "node:os";
 
 import type { AskInput } from "../ai/assistant";
 import type { ToolRunner } from "../ai/client";
@@ -50,7 +49,10 @@ const TEXT_KINDS = new Set(["text"]);
 const LIKE_FORWARD = new Set(["contact", "location", "poll"]);
 
 
-export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp Edith is running.`;
+/** The group's description: Kenny's wording of 21 December 2026 (what she is, and that she answers only
+ *  while his computer is on and connected). */
+export const description = (name: string) =>
+  `${name} is your AI assistant inside WhatsApp. Only you are in this group. Write a question here and ${name} answers from your WhatsApp chats, calendar, contacts and email. ${name} runs on your computer, not on your phone and can only answer when your computer is on and connected.`;
 
 interface Job {
   q: BgMsg;
@@ -147,10 +149,12 @@ export class Assistant {
     const why = await this.checkTarget(found.id);
     if (why) return fail(why);
     if (s.groupId !== found.id) this.d.save({ assistant: { groupId: found.id, lastT: s.lastT || this.now } });
-    if (this.s.descSet !== this.name) {
+    // set once per wording: a group that got an earlier description gets the current one
+    const desc = description(this.botName);
+    if (this.s.descSet !== desc) {
       try {
-        await this.d.reader.call("setDescription", found.id, description(this.d.pcName ?? hostname()));
-        this.d.save({ assistant: { descSet: this.name } });
+        await this.d.reader.call("setDescription", found.id, desc);
+        this.d.save({ assistant: { descSet: desc } });
       } catch {
         // tried again next time
       }
@@ -363,7 +367,9 @@ export class Assistant {
       // 👀 under his question, and a thinking line at once (WhatsApp shows him no typing of his own);
       // its dots come one a second and go again (each a WhatsApp edit); the line becomes the answer
       await quiet("react", groupId, qId, "👀");
-      const thinking = thinkingLine(this.prefix(), sweep(0));
+      // sent without its dots and edited at once (Kenny, 21 December 2026): WhatsApp's "Edited" is then there
+      // before the dots are, so they don't jump aside when it appears
+      const thinking = `${this.prefix()} 💭`;
       this.sending.add(thinking);
       try {
         thinkingId = await calls.call<string>("sendText", groupId, thinking);
@@ -375,8 +381,12 @@ export class Assistant {
       }
       if (thinkingId) {
         let step = 0;
-        let busy = false;
+        let busy = true;
         const id = thinkingId;
+        dotEdit = calls
+          .call("editText", groupId, id, thinkingLine(this.prefix(), sweep(0)))
+          .catch(() => undefined)
+          .finally(() => (busy = false));
         dots = setInterval(() => {
           if (busy) return; // WhatsApp slow: skip a beat rather than queue edits
           busy = true;
@@ -462,11 +472,11 @@ const unnamed = (c: BgChat) => c.name.trim() === c.id.split("@")[0];
 export const groupName = (name: string) => name.trim();
 export const botName = (group: string) => group.trim();
 
-/** The thinking line: "💭" and three raised dots sweeping through two low ones, like Knight Rider: right,
- *  then back left, and so on (each step a WhatsApp edit). Always three · and two full stops, so the line
+/** The thinking line: "💭" and three raised dots sweeping through three low ones, like Knight Rider: right,
+ *  then back left, and so on (each step a WhatsApp edit). Always three · and three full stops (six dots: Kenny, 21 December 2026), so the line
  *  keeps its width in any font. Kenny's choice of 21 December 2026, after braille dots (gaps that read as
  *  two eyes) and ooOOOoo. */
-export const DOT_FIELD = 5;
+export const DOT_FIELD = 6;
 const DASH = 3;
 export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${".".repeat(at)}${"·".repeat(DASH)}${".".repeat(DOT_FIELD - DASH - at)}`;
 /** the dash's place at step n: 0, 1, 2, 3, 2, 1, 0, 1, … */
@@ -475,7 +485,7 @@ export const sweep = (n: number) => {
   const k = n % (2 * end);
   return k <= end ? k : 2 * end - k;
 };
-const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7}|\s*[.·]{5})$/u.test(rest);
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7}|\s*[.·]{5,6})?$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

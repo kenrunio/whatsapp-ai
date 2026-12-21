@@ -28,6 +28,8 @@ class FakeReader {
   members: Record<string, string[]> = { [GROUP]: [ME_LID] };
   groupMsgs: BgMsg[] = [];
   sent: { chatId: string; text: string; id: string }[] = [];
+  /** the text each message went out with (sent[] follows later edits) */
+  sentAs: string[] = [];
   reactions: { id: string; emoji: string }[] = [];
   typing: boolean[] = [];
   unread: string[] = [];
@@ -48,6 +50,7 @@ class FakeReader {
       case "sendText": {
         const id = `A${++n}`;
         this.sent.push({ chatId: args[0], text: args[1], id });
+        this.sentAs.push(args[1]);
         this.groupMsgs.push(msg(args[0], args[1], { id }));
         return id as T;
       }
@@ -160,11 +163,14 @@ describe("her answers in italics (her name stays bold)", () => {
 
 describe("the assistant", () => {
   it("finds its group, sets the description once, and answers a question once", async () => {
-    expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp Edith is running."]);
+    expect(r.descriptions).toEqual(["Edith is your AI assistant inside WhatsApp. Only you are in this group. Write a question here and Edith answers from your WhatsApp chats, calendar, contacts and email. Edith runs on your computer, not on your phone and can only answer when your computer is on and connected."]);
     const q = msg(GROUP, "when are the movie tickets?");
     await ask(q);
     // 👀 under his question; a thinking line straight away, then that same message becomes the answer
-    expect(r.edits).toEqual([{ id: r.sent[0].id, text: "*Edith:* _Answer to: when are the movie tickets?_" }]);
+    expect(r.edits).toEqual([
+      { id: r.sent[0].id, text: "*Edith:* 💭 ···..." },
+      { id: r.sent[0].id, text: "*Edith:* _Answer to: when are the movie tickets?_" },
+    ]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _Answer to: when are the movie tickets?_"]);
     expect(r.reactions).toEqual([
       { id: q.id, emoji: "👀" },
@@ -175,6 +181,22 @@ describe("the assistant", () => {
     expect(r.unread).toEqual([GROUP]);
     expect(asked[0]).toMatchObject({ name: "Edith", question: "when are the movie tickets?" });
   });
+  it("a group that got the earlier description: the new one replaces it, once", async () => {
+    settings = mergeSettings(settings, { assistant: { descSet: "Edith" } });
+    r.descriptions = [];
+    a = make();
+    await a.findGroup();
+    await a.findGroup();
+    expect(r.descriptions).toHaveLength(1);
+    expect(r.descriptions[0]).toMatch(/^Edith is your AI assistant inside WhatsApp\. .* when your computer is on and connected\.$/);
+  });
+  it("the description uses the name he gave her", async () => {
+    r.chats.find((c) => c.id === GROUP)!.name = "Friday";
+    settings = mergeSettings(settings, { assistant: { name: "Friday" } });
+    a = make();
+    await a.findGroup();
+    expect(r.descriptions.at(-1)).toMatch(/^Friday is your AI assistant .* and Friday answers from .* Friday runs on your computer/);
+  });
   it("the thinking line goes out before the AI is asked", async () => {
     let seen: string[] = [];
     answerWith = async (i) => {
@@ -182,8 +204,10 @@ describe("the assistant", () => {
       return `Answer to: ${i.question}`;
     };
     await ask(msg(GROUP, "q"));
-    // no word: a short dash (two braille cells of middle dots, ⠒⠒) at the left of five equal-width spots
-    expect(seen).toEqual(["*Edith:* 💭 ···.."]);
+    // sent without its dots, and edited at once: WhatsApp's "Edited" is there before the dots, so they don't jump
+    expect(r.sentAs[0]).toBe("*Edith:* 💭");
+    expect(seen).toEqual(["*Edith:* 💭 ···..."]);
+    expect(r.edits[0].text).toBe("*Edith:* 💭 ···...");
   });
   it("the dots move one place a second, then start again; the answer is the last edit", async () => {
     a.stop();
@@ -200,8 +224,8 @@ describe("the assistant", () => {
       dotsMs = 60_000;
     }
     const texts = r.edits.map((e) => e.text);
-    // like Knight Rider: three raised dots sweep right through two low ones, then back left; the line keeps its width
-    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 .···.', '*Edith:* 💭 ..···', '*Edith:* 💭 .···.', '*Edith:* 💭 ···..', '*Edith:* 💭 .···.', '*Edith:* 💭 ..···']);
+    // like Knight Rider: three raised dots sweep right through three low ones, then back left; the line keeps its width
+    expect(texts.slice(0, 7)).toEqual(['*Edith:* 💭 ···...', '*Edith:* 💭 .···..', '*Edith:* 💭 ..···.', '*Edith:* 💭 ...···', '*Edith:* 💭 ..···.', '*Edith:* 💭 .···..', '*Edith:* 💭 ···...']);
     expect(new Set(texts.slice(0, 6).map((t) => [...t].length)).size).toBe(1);
     expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;
@@ -217,7 +241,7 @@ describe("the assistant", () => {
   it("a long answer: the first part replaces the thinking line, the rest follow", async () => {
     answerWith = async () => ("line of an answer\n".repeat(4000)).trim();
     await ask(msg(GROUP, "q"));
-    expect(r.edits).toHaveLength(1);
+    expect(r.edits).toHaveLength(2);
     expect(r.sent.length).toBeGreaterThan(1);
     expect(r.sent.every((s) => !s.text.includes("💭"))).toBe(true);
   });
@@ -444,7 +468,7 @@ describe("the assistant", () => {
     expect(settings.assistant.name).toBe("Friday");
     expect(settings.assistant.groupId).toBe(out.chatId);
     expect(r.descriptions.length).toBe(before + 1);
-    expect(r.descriptions.at(-1)).toMatch(/only answer while .* is on/i);
+    expect(r.descriptions.at(-1)).toMatch(/can only answer when your computer is on and connected/);
     expect(a.status()).toBe("Answering in the group Friday.");
   });
   it("Create the group: not without a name, nor with braces in it", async () => {

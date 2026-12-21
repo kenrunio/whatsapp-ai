@@ -754,7 +754,7 @@ try {
   await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });
   const made = await fakeState();
   const EDITH = savedSettings().assistant.groupId;
-  check(made.created.some((c) => c.name === "Edith" && c.id === EDITH) && made.descriptions.some((d) => d.chatId === EDITH && /only answer while .* is on/.test(d.text)), `Create the group: the group Edith, only him in it, with its description (${JSON.stringify(made.descriptions.at(-1))})`);
+  check(made.created.some((c) => c.name === "Edith" && c.id === EDITH) && made.descriptions.some((d) => d.chatId === EDITH && /can only answer when your computer is on and connected/.test(d.text)), `Create the group: the group Edith, only him in it, with its description (${JSON.stringify(made.descriptions.at(-1))})`);
   n = (await fakeState()).sent.length;
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "remember the gate code is 4321", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
@@ -790,7 +790,7 @@ try {
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
   const thinking = (await fakeState()).sent.at(-1);
-  check(/^\*Edith:\* 💭 [.·]{5}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  check(/^\*Edith:\* 💭$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
   check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
