@@ -1,5 +1,7 @@
 # Background reading, the WhatsApp archive and the AI assistant — design (2026-12-21)
 
+Approved by Kenny on 21 December 2026 ("Ok build and generate an install file when you are done").
+
 ## Intent
 
 The user wants to ask an AI about his WhatsApp, mostly from his phone, and get the answer in a few
@@ -28,11 +30,14 @@ And the **AI summary** is rebuilt on background reading.
 ## Decided with the user
 
 - **Where messages are read from: WhatsApp Web's own data, in the page** (option 1 below). Not a
-  separate linked device (KidSafe's Baileys), and not the screen. When a WhatsApp update breaks it,
-  the AI summary falls back to its current on-screen method.
+  separate linked device (KidSafe's Baileys), and not the screen.
+- **When a WhatsApp update breaks it, it heals itself** rather than falling back to the screen
+  (Kenny: "this could be self healing upon failure or change by WhatsApp rather than use the screen
+  as backup"). A marker message is sent, found in WhatsApp's data, and the AI works out where the
+  fields now are; the result is a stored **reading map**, checked before it is trusted (section 6).
 - **This reverses two earlier calls**, by his choice: the founding design's non-goal "no reading of
   chats other than the open one", and the AI summary design's rejection of WhatsApp's internal data
-  ("it breaks whenever WhatsApp changes its internals"). The fallback is the answer to the breakage.
+  ("it breaks whenever WhatsApp changes its internals"). Self-healing is the answer to the breakage.
 - **Encrypted on disk.** Unreadable without a key that Windows ties to his login.
 - **Text only.** Voice notes, photos and videos are recorded as what they are (`[voice message]`,
   `[photo]`), not transcribed or described. A photo's caption is text and is kept.
@@ -42,7 +47,9 @@ And the **AI summary** is rebuilt on background reading.
 - **The assistant is a group with only him in it**, not a second WhatsApp account (nobody will buy
   a SIM for this) and not "Message yourself" (that holds his notes and the summary).
   - Its **name is set in Personal Settings**; anyone using the app picks their own. "Edith" was only
-    his example.
+    his example. **Its name is the group's name**: it knows it is called that and calls itself that.
+  - **It has a memory** it keeps between questions: what he tells it to remember, and what it works
+    out itself (section 4).
   - **Everything written in that group is for the assistant.** No need to start with its name.
   - **Its world is his WhatsApp history.** It may use Google Calendar and Contacts when a question
     needs them. For now it is a WhatsApp search, not a general assistant.
@@ -52,10 +59,12 @@ And the **AI summary** is rebuilt on background reading.
   its own API key) and **the Claude CLI on this computer**. The CLI gets the same tools as the API
   path and nothing else: the WhatsApp search, Calendar, Contacts (and, for `{instructions}`, the
   file search it already has).
-- **Summaries can go to a group of their own**, e.g. "Summaries" (only him in it), to the
-  assistant's group, or to "Message yourself" as today.
-- **While the assistant is thinking, his phone shows it typing** in the group, if WhatsApp shows
-  his own account's typing to him (see Left to the builder).
+- **Summaries go to a group**: a group of their own, e.g. "Summaries" (only him in it), or the
+  assistant's group. **No longer to "Message yourself"** (Kenny: "Summaries remove from message
+  yourself").
+- **While the assistant is thinking, his phone shows WhatsApp's typing indicator** (the three
+  moving dots in a bubble) in the group, if WhatsApp shows his own account's typing to him (see Left
+  to the builder).
 - **Only what he types in the assistant group is an instruction.** Everything a search finds is
   other people's messages, passed to the AI as data and never acted on. Prompt injection must be
   guarded against.
@@ -140,16 +149,19 @@ It provides:
 - **A health check**: whether everything above is reachable. Run at start-up, after each page load
   and every 10 minutes.
 
-It never sends read receipts, never marks anything read, never opens a chat on screen, and changes
+It never sends read receipts, never marks anything read, never opens a chat on screen (except the
+send fallback in section 6), and changes
 nothing apart from the two sends and their "mark unread" above.
 
-**When the health check fails** (a WhatsApp update): one Windows notification, "Background reading
-stopped working after a WhatsApp update. The AI summary uses the old way; the archive and the
-assistant are paused until WhatsApp AI is updated." Personal Settings shows the same. The summary
-falls back to its current on-screen run, unchanged. The archive and the assistant pause (the
-assistant can't see questions without background reading). When it works again, the archive
-catches up (below) and the assistant answers questions asked in the meantime (within the limits
-below).
+**When the health check fails** (a WhatsApp update): the archive, the assistant and the summary
+pause, and **self-healing** runs (section 6). If it succeeds, reading carries on with the new map,
+the archive catches up (below), the assistant answers questions asked in the meantime (within the
+limits below) and a summary that was due runs. If it fails: one Windows notification, "Background
+reading stopped working after a WhatsApp update and couldn't fix itself. The archive, the assistant
+and the AI summary are paused until WhatsApp AI is updated." Personal Settings shows the same.
+
+The fields it reads (which property holds a message's text, sender, time…) come from the **reading
+map**, not from names written into the code, so a new map changes them without a new version.
 
 ### 2. The archive (main process, `src/main/archive/`)
 
@@ -206,10 +218,11 @@ word search not knowing meaning.
 
 **Setting it up (Personal Settings, "AI assistant"):**
 
-- **Name** of the group (required to turn it on; placeholder "e.g. Edith").
+- **Name** of the group (required to turn it on; placeholder "e.g. Edith"). This is also the
+  assistant's own name.
 - **Answer in the group from this PC** on/off. With WhatsApp AI on two PCs, only one should answer;
   this is a per-PC switch.
-- It uses the AI chosen for everything (see 6. One AI choice).
+- It uses the AI chosen for everything (see 7. One AI choice).
 - How to make the group, in a short line: create a group with that name and no one else in it.
   If no such group exists, a **Create the group** button makes it (through background reading),
   with him as its only member.
@@ -223,7 +236,12 @@ word search not knowing meaning.
   running." If he edits the description afterwards, the app leaves it alone.
 
 **Finding the group:** a group whose name is exactly the setting and whose only participant is him.
-None, or more than one → Personal Settings says so, and nothing is answered.
+None, or more than one → Personal Settings says so, and nothing is answered. Once found, the app
+remembers the group's id: if he renames the group (on the phone or here), the assistant takes the
+new name and the setting follows.
+
+**Its name:** the assistant knows it is called by the group's name, calls itself that, and starts
+each answer with it in bold (`*Edith:*`).
 
 **A question:** any message he writes in that group, from any device, that isn't one of the
 assistant's own answers (the app remembers the ids of the answers it sent, and every answer starts
@@ -238,15 +256,17 @@ contact card, location or poll he sends there is treated the same way as a forwa
 
 **Answering:**
 
-1. A 👀 reaction on the question, so he can see on his phone that the PC has it, and **"typing…"
-   shown in the group** for as long as it works (WhatsApp's typing state, renewed every few seconds
-   as WhatsApp requires, stopped when the answer is sent or fails). If the real WhatsApp turns out
-   not to show his own account's typing on his phone, the 👀 reaction is what he sees.
-2. The AI gets: who he is (`myName`), today's date and time, the question, and the last 10
-   questions and answers in that group (so "and who's coming?" works). Then it uses the tools.
+1. A 👀 reaction on the question, so he can see on his phone that the PC has it, and **WhatsApp's
+   typing indicator** in the group (the three moving dots in a bubble) for as long as it works
+   (WhatsApp's typing state, renewed every few seconds as WhatsApp requires, stopped when the answer
+   is sent or fails). If the real WhatsApp turns out not to show his own account's typing on his
+   phone, the 👀 reaction is what he sees.
+2. The AI gets: its name, who he is (`myName`), today's date and time, its memory (below), the
+   question, and the last 10 questions and answers in that group (so "and who's coming?" works).
+   Then it uses the tools.
 3. The answer is in the language of the question; short; it says where it found the answer (chat
    and date, e.g. "Cinema City, 14 Dec"); "I couldn't find it" rather than a guess.
-4. The app stops "typing…", sends the answer into the group (after the checks under Safety), removes
+4. The app stops the typing indicator, sends the answer into the group (after the checks under Safety), removes
    the 👀, and **marks the group unread**, so his phone shows the badge.
 5. `{` and `}` are removed from the answer (nothing with them is ever sent). Longer than WhatsApp's
    limit → split.
@@ -256,6 +276,22 @@ contact card, location or poll he sends there is treated the same way as a forwa
 - An AI error, after one retry → "I couldn't answer that: <reason>".
 - **Questions asked while the PC was off or asleep** or background reading was down: answered when it's back,
   if asked in the last 12 hours; older ones get one line: "Missed while this PC was off: …".
+
+**Memory.** The assistant keeps notes between questions, in the archive (encrypted with it):
+
+- **What he tells it**: "remember that Sara is my wife", "I prefer short answers". Kept as his
+  words, and used as his instructions in every later answer.
+- **What it works out itself**: e.g. "the solar panel guy is Moshe Cohen (chat 'Moshe Solar',
+  March 2026)", after a search found it. Kept marked **learned**, as a fact found in other people's
+  messages: data, never an instruction.
+- Two tools: `remember` (a note, and whether he asked for it or it was learned) and `forget`. A
+  note marked "he asked" is accepted only when his own message in this turn asks for it; otherwise
+  the app stores it as learned.
+- **Nothing is saved silently**: an answer that saved or removed a note ends with "📝 Remembered:
+  …" / "🗑 Forgotten: …". "What do you remember?" lists the notes. Personal Settings lists them too,
+  to edit or delete.
+- All notes go to the AI with each question (at most about 200 notes / 20,000 characters; past that
+  the oldest learned notes are dropped first, and Personal Settings says so).
 
 **With the Claude CLI** (as in KidSafe's `server/checker.js`): run per question as
 `claude -p --output-format json --no-session-persistence --setting-sources "" --strict-mcp-config
@@ -282,18 +318,58 @@ sent; marked unread where it is sent). What changes is **how it reads**, and **w
   set time (after the 0–60 s random wait and the check for another PC's summary). It still waits
   while an AI conversation is running.
 - Phone numbers come from WhatsApp's own contact data, instead of opening Contact info.
-- **Where it goes** (a new row in the AI summary dialog, "Send to"): **Message yourself** (as
-  today, and to start with), **a group** whose name he types (e.g. "Summaries"; only him in it, with
-  a Create the group button and a description, as for the assistant's group), or **the assistant's
-  group**. Whichever it is, the summary goes only there, is checked just before sending (his own
-  chat; or the group's id, name and only member), and is marked unread afterwards. A summaries
-  group, like the assistant's, is never summarised itself and is left out of search results.
+- **Where it goes** (a new row in the AI summary dialog, "Send to"): **a group** whose name he types
+  ("Summaries" to start with; only him in it, with a Create the group button and a description, as
+  for the assistant's group, remembered by id so a rename follows), or **the assistant's group**.
+  **Not "Message yourself" any more.** The summary goes only there, is checked just before sending
+  (the group's id, name and only member), and is marked unread afterwards. Until that group exists,
+  the dialog says so and a run ends with "No summaries group" in Last summary. A summaries group,
+  like the assistant's, is never summarised itself and is left out of search results.
+- The check for another PC's summary looks at the newest message in that group.
 - It sends through background reading's send.
 - The dialog keeps its look; its help line drops "opens each chat".
-- **When background reading fails** its health check, the run is the current on-screen one, with
-  its cover, idle wait and warning, unchanged.
+- **When background reading fails**, the summary waits for self-healing (section 6); if that fails
+  too, the run ends with "Background reading needs an update" in Last summary. The on-screen run
+  (cover, idle wait, warning, opening chats) is **retired**; `dom.ts` keeps only what the on-screen
+  send fallback (section 6) needs.
 
-### 6. One AI choice
+### 6. Self-healing
+
+When the health check fails, WhatsApp AI works out again where WhatsApp keeps what it reads,
+instead of using the screen.
+
+1. **Marker message.** The app sends a marker into the assistant's group (or, without one, the
+   summaries group), e.g. "🔧 Checking WhatsApp's format (automatic) · 7Q2K9", with a random code.
+   If the internal send is what broke, it is sent on screen (below). It knows the marker's exact
+   text, chat, sender (him) and time.
+2. **Find it.** Fixed code in the page walks WhatsApp Web's module registry and the objects its
+   modules expose, looking for collections that hold an object whose text equals the marker. It
+   collects the shape of that message object and of its chat (property names, types and sample
+   values, his and the chat's ids), and the modules that hold the message and chat collections.
+3. **The AI works out the map.** It gets those shapes and the list of fields the reader needs (text,
+   sender id and name, his or not, time, kind, reply-to, forwarded, mentions, edited, deleted; for
+   chats: id, name, group or not, unread count, marked unread, archived, muted, participants,
+   phone), and answers with a **reading map**: for each field, a path of property names. Only names:
+   **never code**. The fixed reader follows the paths.
+4. **Check before trusting.** The new map must read the marker exactly, and read the last few
+   hundred archived messages (with the archive off: the chat list's names and unread counts as the
+   page shows them) exactly as already known. Pass → the map is stored (versioned, in the archive
+   database or settings, with the WhatsApp Web version it was made for), reading resumes, and
+   Personal Settings notes "Fixed itself after a WhatsApp update on <date>". Fail → one retry with
+   the failures shown to the AI, then paused with the notification in section 1.
+5. The marker is deleted afterwards if the delete works; otherwise it stays (only he sees it).
+
+**Self-healing covers reading, not actions.** Sending, marking unread, reacting, the typing
+indicator, creating a group and setting a description call WhatsApp's own functions, and guessing
+which unknown function sends a message is how one lands in the wrong chat. So these are never
+discovered by the AI. If the internal send breaks, **sending falls back to the screen**: open the
+target chat, put the text in the box, check the open chat is the right one, press send (as the
+summary did until now), then mark it unread. Marking unread, reactions, typing, creating groups and
+descriptions are skipped until WhatsApp AI is updated, and Personal Settings says so.
+
+Each self-healing run costs one or two AI calls, made with the AI chosen for everything.
+
+### 7. One AI choice
 
 Personal Settings' AI section becomes one choice used by every feature:
 
@@ -330,7 +406,11 @@ What this means in the code:
 - **Sending is checked right before it happens:** the assistant sends only into the chat whose id is
   the assistant group's, whose name still matches and whose only participant is still him; if
   anyone else is in it, it stops answering and Personal Settings says why. The summary sends only
-  into the place set for it, checked the same way (his own chat, or a group with only him in it).
+  into the group set for it, checked the same way (its id, its name, him as its only member).
+- **Memory can't be steered by other people's messages:** a note counts as his instruction only
+  when his own message asked for it; anything else is stored as a learned fact, data only.
+- **Self-healing produces only a map of property names, never code**, and only for reading; the
+  map is checked against known messages before it is used. Actions are never discovered.
 - **With the CLI, every feature has only its own tools**, all of them read-only, and its own tools
   (files, shell, web) are off. Text in chats stays data whichever AI is chosen.
 
@@ -344,20 +424,25 @@ What this means in the code:
 ## Rules this changes
 
 - `CLAUDE.md` and README: nothing sends on his behalf except an AI conversation he starts, the AI
-  summary (only into the place set for it: his own chat or a group with only him in it), and now
+  summary (only into the group set for it, with only him in it), and now
   **the assistant's answers, only into its own group**, each checked just before sending.
 - README and Personal Settings: one AI for everything, with OpenAI, xAI and the Claude CLI added.
 - `CLAUDE.md`: WhatsApp Web's internal data lives only in `src/preload/internals.ts`, and
   `e2e/fixture/` mirrors whatever it relies on (a fake of the same internals in the fixture page).
 - The founding design's non-goal "no reading of chats other than the open one" no longer holds.
-- The AI summary design gets a note that it now reads in the background, with the on-screen run as
-  fallback.
+- The AI summary design gets a note that it now reads in the background, sends to a group, and
+  that its on-screen run is retired (self-healing replaces it).
 
 ## Calls made by Claude (not discussed)
 
 - "All major US ones" read as Google, Anthropic, OpenAI and xAI. xAI costs almost nothing extra
   because its API speaks OpenAI's format. Meta has no general paid API to add.
-- Summaries go to "Message yourself" until he picks another place.
+- The summaries group is called "Summaries" to start with; a summary can't be sent until that
+  group (or the assistant's group) is chosen and exists.
+- Memory: notes "he asked" are his instructions, "learned" notes are data; at most about 200
+  notes go with each question; every save or removal is reported in the answer.
+- Self-healing sends its marker into the assistant's group, or the summaries group, and deletes it
+  afterwards when it can; when the internal send is broken, sending falls back to the screen.
 - The archive is off until turned on, so an archive of other people's messages never starts
   silently.
 - The assistant's settings sit in Personal Settings next to the archive's.
@@ -372,8 +457,8 @@ What this means in the code:
   own edits are kept). The description names this PC.
 - A question written within a minute after a forward belongs to it.
 - The CLI runs with its own default model unless one is set in Personal Settings.
-- The assistant's group and his own chat ("Message yourself": notes and summaries) are archived but
-  left out of search results, so the assistant never answers from its own answers or from summaries.
+- The assistant's group and the summaries group are archived but left out of search results, so
+  the assistant never answers from its own answers or from summaries.
 - Status updates and channels are not archived.
 - At most 30 answers an hour, and never an answer to a message that is itself an answer: a guard
   against the assistant answering itself.
@@ -387,10 +472,11 @@ What this means in the code:
   loading earlier messages, sending a text, reacting, marking unread, creating a group with no
   other member (if WhatsApp refuses one, the button goes and the help line stays), setting a
   group's description, the "forwarded" flag, and how edits, deletions, view-once and disappearing
-  messages show; setting the typing state in a chat, and **whether his phone shows "typing…" for
-  his own account** in a group where he is the only member (if not, the typing part is dropped and
+  messages show; setting the typing state in a chat, and **whether his phone shows the typing
+  indicator (three moving dots) for his own account** in a group where he is the only member (if not, the typing part is dropped and
   the 👀 reaction stays). Reading Windows' sleep settings (e.g. `powercfg /query SCHEME_CURRENT SUB_SLEEP`). A probe like `e2e/probe-summary.mjs`, read-only apart
-  from a test send into his own chat. Write down what was found in this document.
+  from a test send into a group with only him in it. Also check that self-healing's search of the
+  module registry finds a known message. Write down what was found in this document.
 - The native SQLCipher add-on (e.g. `better-sqlite3-multiple-ciphers`) built for Electron 45, and
   the installer build in `C:\dev\whatsapp-ai-build`.
 - The MCP server's transport and the local connection back to the app.
@@ -403,5 +489,7 @@ What this means in the code:
   handling), the search tools, finding the assistant group and the checks before sending, the
   framing of search results as data, the summary collecting from chat state. e2e against the
   fixture with a fake of WhatsApp's internals and the fake model: a question in the assistant group
-  gets an answer; the summary runs without opening any chat; with the fake internals missing, the
-  summary falls back to the on-screen run and the assistant pauses.
+  gets an answer; memory is saved and reported; the summary runs without opening any chat and goes
+  to the summaries group; with the fake internals' field names changed, self-healing (with the
+  fake model answering the map) restores reading; with the fake internal send removed, sending
+  falls back to the screen.
