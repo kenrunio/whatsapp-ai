@@ -11,7 +11,7 @@
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/test.mjs",
     "e2e": "npm run build && node e2e/run.mjs",
     "icons": "node scripts/icons.mjs",
     "release": "node scripts/release.mjs",
@@ -56,5 +56,8 @@
       "shortcutName": "WhatsApp AI",
       "artifactName": "WhatsApp-AI-Setup-${version}.exe"
     }
+  },
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   }
 }

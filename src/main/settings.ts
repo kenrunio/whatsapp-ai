@@ -4,6 +4,7 @@
 import type { ConvForm } from "../shared/conversation";
 import { app, safeStorage } from "electron";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { AiConfig } from "./ai/client";
@@ -61,6 +62,12 @@ export interface Settings {
   };
   /** AI summary: the schedule, each chat's bookmark and the last run (shared/summary.ts) */
   summary: SummarySettings;
+  /** the encrypted WhatsApp archive (src/main/archive): off until he turns it on */
+  archive: {
+    enabled: boolean;
+    /** chat ids left out of search */
+    excluded: string[];
+  };
 }
 
 export function defaultSettings(home = app.getPath("home")): Settings {
@@ -75,6 +82,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     google: { email: "" },
     conversations: { forms: {}, standing: "" },
     summary: structuredClone(SUMMARY_DEFAULTS),
+    archive: { enabled: false, excluded: [] },
   };
 }
 
@@ -147,6 +155,15 @@ export function setSecret(name: SecretName, value: string | null) {
 }
 
 export const keyName = (p: Provider): SecretName => (p === "gemini" ? "geminiKey" : p === "openai" ? "openaiKey" : p === "xai" ? "xaiKey" : "claudeKey");
+
+/** The archive's key: 32 random bytes, made the first time and kept with the other secrets. */
+export function archiveKey(): Buffer {
+  const have = getSecret("archiveKey");
+  if (have && /^[0-9a-f]{64}$/.test(have)) return Buffer.from(have, "hex");
+  const k = randomBytes(32);
+  setSecret("archiveKey", k.toString("hex"));
+  return k;
+}
 
 /** Is the chosen AI ready to use (a key where one is needed)? */
 export const aiReady = (p: Provider) => p === "cli" || !!getSecret(keyName(p));

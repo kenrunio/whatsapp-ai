@@ -16,7 +16,8 @@ await Promise.all([
     outfile: "dist/main.js",
     platform: "node",
     format: "cjs",
-    external: ["electron"],
+    // the archive's SQLite add-on is a native module: shipped in node_modules, not bundled
+    external: ["electron", "better-sqlite3-multiple-ciphers"],
     define: { __GOOGLE_CLIENT_JSON__: JSON.stringify(googleClient) },
   }),
   // sandboxed preloads may only require("electron"): everything else is bundled in
