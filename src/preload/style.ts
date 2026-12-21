@@ -142,13 +142,13 @@ export const ICONS: Record<string, string> = {
   converse: svg("M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z"),
   // AI summary (Material "article")
   summary: svg("M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"),
-  // AI search: a brain with a magnifying glass over it (lines, in the icons' own colour)
+  // AI search: a brain's outline with a magnifying glass over it (lines, in the icons' own colour)
   aisearch:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><mask id="waai-brain-cut"><rect width="24" height="24" fill="#fff"/><circle cx="16" cy="16" r="5.6" fill="#000"/></mask>' +
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><mask id="waai-brain-cut"><rect width="24" height="24" fill="#fff"/><circle cx="16.4" cy="16" r="5.6" fill="#000"/></mask>' +
     '<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" mask="url(#waai-brain-cut)">' +
-    '<path d="M12 5.2C11.1 3.6 8.6 3.3 7.5 4.9 5.6 4.8 4.3 6.5 4.8 8.1 3.1 8.9 2.8 11.2 4 12.4 2.9 13.7 3.3 15.9 5 16.6 4.9 18.5 6.8 19.8 8.6 19.2 9.5 20.6 11.3 20.6 12 19.4Z"/>' +
-    '<path d="M12 5.2C12.9 3.6 15.4 3.3 16.5 4.9 18.4 4.8 19.7 6.5 19.2 8.1 20.9 8.9 21.2 11.2 20 12.4 21.1 13.7 20.7 15.9 19 16.6 19.1 18.5 17.2 19.8 15.4 19.2 14.5 20.6 12.7 20.6 12 19.4"/>' +
-    '<path d="M8.3 8.2c1.2 0 2.1.8 2.2 1.9M6.6 12.6c1.3-.4 2.6.3 3 1.5M15.7 8.2c-1.2 0-2.1.8-2.2 1.9"/></g>' +
-    '<g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="16" cy="16" r="3.6" stroke-width="2"/><path d="M18.7 18.7 21.6 21.6" stroke-width="2.5"/></g></svg>',
+    '<path d="M 12 5.2 C 10.99 3.6 8.19 3.3 6.96 4.9 4.83 4.8 3.38 6.5 3.94 8.1 2.03 8.9 1.7 11.2 3.04 12.4 1.81 13.7 2.26 15.9 4.16 16.6 4.05 18.5 6.18 19.8 8.19 19.2 9.2 20.6 11.22 20.6 12 19.4"/>' +
+    '<path d="M 12 5.2 C 13.01 3.6 15.81 3.3 17.04 4.9 19.17 4.8 20.62 6.5 20.06 8.1 21.97 8.9 22.3 11.2 20.96 12.4 22.19 13.7 21.74 15.9 19.84 16.6 19.95 18.5 17.82 19.8 15.81 19.2 14.8 20.6 12.78 20.6 12 19.4"/>' +
+    '</g>' +
+    '<g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="16.4" cy="16" r="3.6" stroke-width="2"/><path d="M19.1 18.7 22 21.6" stroke-width="2.5"/></g></svg>',
   settings: svg("M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"),
 };
