@@ -174,11 +174,30 @@ describe("the assistant", () => {
     expect(asked).toEqual([]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* I can only read text."]);
   });
-  it("someone else in the group: nothing is sent, and the status says why", async () => {
+  it("someone else in the group: checked before the AI, which isn't asked; one fixed line says why", async () => {
+    settings = mergeSettings(settings, { ai: { myName: "Kenny" } } as any);
     r.members[GROUP] = [ME_LID, DAN];
-    await ask(msg(GROUP, "q"));
-    expect(r.sent).toEqual([]);
+    await ask(msg(GROUP, "what did Dan say about the money?"));
+    expect(asked).toEqual([]);
+    expect(r.reactions).toEqual([]);
+    expect(r.sent.map((s) => s.text)).toEqual([
+      "*Edith:* For security reasons, I can only respond to Kenny. Other people have been added to this group, so I can't use it to respond.",
+    ]);
     expect(a.status()).toMatch(/someone else is in Edith/i);
+    // not again for every question; and the line itself is not a question
+    await ask(msg(GROUP, "and now?"));
+    a.onEvent({ kind: "msg", msg: r.groupMsgs.find((m) => m.text.startsWith("*Edith:*"))! });
+    await a.idle();
+    expect(r.sent.length).toBe(1);
+    expect(asked).toEqual([]);
+  });
+  it("someone added while the AI works: nothing of the answer is sent", async () => {
+    answerWith = async (i) => {
+      r.members[GROUP] = [ME_LID, DAN];
+      return `Answer to: ${i.question}`;
+    };
+    await ask(msg(GROUP, "q"));
+    expect(r.sent.map((s) => s.text).some((t) => t.includes("Answer to"))).toBe(false);
   });
   it("no such group: says so", async () => {
     r.chats = [chat(DAN, "Dan Amir")];

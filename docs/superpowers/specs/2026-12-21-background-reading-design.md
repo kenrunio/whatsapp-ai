@@ -521,3 +521,13 @@ What this means in the code:
   then the provider's own list (providers list models only to key holders).
 - **1.3.4**: AI search shows its size on this PC and the history's progress (a bar while reading,
   then when all chats were in); the AI search button moved after {AI} with a brain-and-magnifier icon.
+- **1.3.6**: WhatsApp now asks for older messages with `loadEarlierMsgs({ chat })`; the old call failed at
+  once and was taken for "no older messages", so the history kept only what WhatsApp Web had in memory
+  (about one message a chat). Fixed; a failed load now counts the chat as failed (retried) instead of read;
+  the older messages are let go again once stored (about 12 MB a thousand), unless that chat is open; and a
+  history marked read by 1.3.5 or earlier is read once more (`history.v2.done`). `e2e/probe-history.mjs`
+  checks the call against the real WhatsApp.
+- **1.3.6**: the assistant checks its group's members before anything goes to the AI. If someone else is in
+  it, the AI isn't asked and one fixed line (no AI, nothing from his WhatsApp), at most every 10 minutes:
+  "For security reasons, I can only respond to <his name>. Other people have been added to this group, so I
+  can't use it to respond." (Kenny, 21 Dec 2026.) Answers are still checked again just before sending.

@@ -262,11 +262,40 @@ export class Assistant {
     }
   }
 
+  /** when the "someone else is in the group" line was last sent */
+  private othersNoticeAt = 0;
+
+  /** Someone else is in the group: the AI isn't asked. One fixed line (no AI, nothing read from his
+   *  WhatsApp) says why, at most every 10 minutes; the only thing ever sent into a group with others. */
+  private async othersInGroup(groupId: string, why: string) {
+    this.why = why;
+    if (this.now - this.othersNoticeAt < 10 * 60_000) return;
+    this.othersNoticeAt = this.now;
+    const who = this.d.settings().ai.myName.trim().replace(/[{}*]/g, "") || "this phone's owner";
+    const line = `${this.prefix()} For security reasons, I can only respond to ${who}. Other people have been added to this group, so I can't use it to respond.`;
+    this.sending.add(line);
+    try {
+      const id = await this.d.reader.call<string>("sendText", groupId, line);
+      this.d.save({ assistant: { answered: [...this.s.answered, id].slice(-300) } });
+    } catch {
+      // the status in Personal Settings still says why
+    } finally {
+      this.sending.delete(line);
+    }
+  }
+
   private async answer(job: Job) {
     if (!this.active()) return;
     const groupId = this.s.groupId;
     const qId = job.q.id;
     this.d.save({ assistant: { lastT: Math.max(this.s.lastT, job.q.t) } });
+    // checked first, before anything goes to the AI: only him in the group
+    try {
+      if (!(await this.onlyMe(groupId))) return await this.othersInGroup(groupId, `Someone else is in ${this.name}: not answering until it's only you.`);
+    } catch (e) {
+      this.why = `Couldn't check the group: ${e instanceof Error ? e.message : String(e)}`;
+      return;
+    }
     // the answer limit
     this.sentTimes = this.sentTimes.filter((t) => this.now - t < HOUR);
     if (this.sentTimes.length >= MAX_PER_HOUR) {

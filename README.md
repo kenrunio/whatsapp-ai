@@ -62,7 +62,8 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   makes it), named whatever you like — "Edith", say. Everything you write in it is a question about
   your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches what AI search kept
   (and your Google Calendar and Contacts) and answers in the group, under the group's name. The
-  typing dots show while it works. It has a memory: one page (Personal Settings › **Open its memory**)
+  typing dots show while it works. If anyone else is added to the group, it asks the AI nothing and
+  says once (at most every 10 minutes) that, for security reasons, it only responds to you. It has a memory: one page (Personal Settings › **Open its memory**)
   with what you write about yourself, what you asked it to remember ("remember that…") and what it
   noted from your chats; you can read and edit it there. With AI search off it still answers general
   questions (and uses your calendar and contacts), and Personal Settings suggests turning AI search on. A forwarded message is taken as something to look at: alone it asks "what is

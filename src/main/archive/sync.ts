@@ -13,9 +13,11 @@ export interface SyncReader {
   healthy: boolean;
 }
 
-const HISTORY_FLAG = "history.done";
+/** when the history was read; "v2" since 1.3.6, as older messages didn't load before (WhatsApp changed
+ *  how they're asked for), so a history marked read by 1.3.5 or earlier is read once more */
+const HISTORY_FLAG = "history.v2.done";
 /** chats whose history load failed: [{id, name}], retried at the next start */
-const HISTORY_RETRY = "history.retry";
+const HISTORY_RETRY = "history.v2.retry";
 const notKept = (id: string) => id.endsWith("@newsletter") || id.endsWith("@broadcast");
 
 export class ArchiveSync {

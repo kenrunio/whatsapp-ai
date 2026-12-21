@@ -302,19 +302,43 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       const max = o.max || 300;
       const c = chatOrThrow(chatId);
       const after = () => chatMsgs(c).filter((m) => num(get(m, map.msg.t)) * 1000 > sinceMs);
-      if (o.loadEarlier) {
-        const load = tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs;
-        for (let i = 0; load && i < 400; i++) {
-          const list = chatMsgs(c);
-          const oldest = list.length ? num(get(list[0], map.msg.t)) * 1000 : Infinity;
-          const col = get(c, map.chat.msgs);
-          if (oldest <= sinceMs || after().length >= max || c.noEarlierMsgs === true || col?.msgLoadState?.noEarlierMsgs === true) break;
-          const before = list.length;
-          try { await load(c, col); } catch { break; }
-          if (chatMsgs(c).length === before) break;
-        }
+      if (!o.loadEarlier) return after().slice(-max).map((m) => toMsg(m));
+      const load = tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs;
+      const col = get(c, map.chat.msgs);
+      const loadState = col?.msgLoadState;
+      const noEarlierBefore = loadState?.noEarlierMsgs;
+      const had = chatMsgs(c);
+      // older than anything the chat held before: what this call brought in (not new arrivals)
+      const cutoff = had.length ? num(get(had[0], map.msg.t)) : Math.floor(Date.now() / 1000);
+      let failed = null;
+      for (let i = 0; load && i < 400; i++) {
+        const list = chatMsgs(c);
+        const oldest = list.length ? num(get(list[0], map.msg.t)) * 1000 : Infinity;
+        if (oldest <= sinceMs || after().length >= max || c.noEarlierMsgs === true || col?.msgLoadState?.noEarlierMsgs === true) break;
+        const before = list.length;
+        // the current WhatsApp (Dec 2026) takes { chat }; the chat itself fails there
+        try { await load({ chat: c }); } catch (e) { if (i === 0) failed = e; break; }
+        if (chatMsgs(c).length === before) break;
       }
-      return after().slice(-max).map((m) => toMsg(m));
+      const out = after().slice(-max).map((m) => toMsg(m));
+      // let the older messages go again, so reading the whole history doesn't fill WhatsApp's memory;
+      // not while he has the chat open (they're on his screen). WhatsApp loads them again if he scrolls up.
+      const keep = new Set(had);
+      const release = () => {
+        if (c.active === true) return;
+        const now = get(c, map.chat.msgs);
+        const extra = models(now).filter((m) => !keep.has(m) && num(get(m, map.msg.t)) < cutoff);
+        if (!extra.length) return;
+        try { now.remove(extra); } catch {}
+        try { msgsCol()?.remove?.(extra); } catch {}
+        try { if (now.msgLoadState) now.msgLoadState.noEarlierMsgs = noEarlierBefore; } catch {}
+      };
+      release();
+      // WhatsApp may load some back on its own a few seconds later (seen on the real one): again then
+      setTimeout(release, 5000);
+      setTimeout(release, 15000);
+      if (failed) throw new Error("Couldn't load the chat's older messages: " + String(failed?.message ?? failed).slice(0, 120));
+      return out;
     },
     sendText: async (chatId, text) => {
       if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");

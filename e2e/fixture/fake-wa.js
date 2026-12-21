@@ -29,6 +29,10 @@
       this.list.push(m);
       this.trigger("add", m);
     }
+    remove(ms) {
+      const gone = new Set(Array.isArray(ms) ? ms : [ms]);
+      this.list = this.list.filter((m) => !gone.has(m));
+    }
   }
   // the message's field names; renameField() changes one, as a WhatsApp update might
   const names = { body: "body", t: "t", type: "type" };
@@ -99,9 +103,14 @@
     WAWebCollections: { Msg, Chat, Contact, WAWebGroupMetadataCollection: Groups },
     WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid(ME), getMaybeMeLidUser: () => wid(ME_LID) },
     WAWebChatLoadMessages: {
-      loadEarlierMsgs: async (chat) => {
+      // the current WhatsApp (Dec 2026) takes { chat }; given the chat itself it fails like this
+      loadEarlierMsgs: async (o) => {
+        const chat = o && o.chat;
+        if (!chat) throw new TypeError("Cannot read properties of undefined (reading 'pendingInitialLoading')");
+        if (state.loadBroken) throw new Error("load broken");
         const more = chat.earlier.splice(-50);
         chat.msgs.list.unshift(...more);
+        Msg.list.unshift(...more);
         if (!chat.earlier.length) chat.msgs.msgLoadState.noEarlierMsgs = true;
         return more;
       },
@@ -120,6 +129,7 @@
         openChatBottom: async (o) => {
           const chat = o && o.chat ? o.chat : o;
           state.opened.push(chat.id._serialized);
+          for (const x of Chat.list) x.active = x === chat;
           if (typeof window !== "undefined" && window.__openChat) window.__openChat(chat.name ?? chat.formattedTitle);
           return true;
         },

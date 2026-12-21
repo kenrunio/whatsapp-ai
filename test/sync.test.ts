@@ -159,6 +159,17 @@ describe("filling the archive", () => {
     expect(waited).toBeGreaterThan(3);
     expect(a.stats().messages).toBe(3);
   });
+  it("reads the history again once if 1.3.5 or earlier marked it read (older messages didn't load then)", async () => {
+    a.setKv("history.done", "1766000000000");
+    a.setKv("history.retry", "[]");
+    expect(s.progress().finishedAt).toBe(0);
+    await s.history();
+    expect(r.calls.filter((c) => c.op === "messages").length).toBe(2);
+    expect(s.progress().finishedAt).toBeGreaterThan(0);
+    r.calls = [];
+    await s.history();
+    expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
+  });
   it("stop halts a history run", async () => {
     let n = 0;
     const s2 = new ArchiveSync(r, () => a, {
@@ -168,6 +179,6 @@ describe("filling the archive", () => {
       },
     });
     await s2.history();
-    expect(a.getKv("history.done")).toBeNull();
+    expect(s2.progress().finishedAt).toBe(0);
   });
 });

@@ -17,7 +17,10 @@ layout; the design record is `docs/superpowers/specs/2026-10-23-whatsapp-ai-desi
   user presses Enter. The exceptions, each only into a group whose members are only him, checked
   just before sending: the **AI summary** (`docs/superpowers/specs/2026-12-21-background-reading-design.md`,
   `src/main/summary-run.ts`) into his own chat ("Message yourself"), his summaries group or the assistant's group; the **AI assistant**
-  (`src/main/assistant/assistant.ts`) answering in its own group, at most 30 answers an hour; and
+  (`src/main/assistant/assistant.ts`) answering in its own group, at most 30 answers an hour (its
+  members are checked before anything goes to the AI; if someone else is in it, the AI isn't asked and
+  one fixed line, at most every 10 minutes, says it only responds to him: the one message ever sent into
+  a group with others, by his decision of 21 December 2026); and
   self-healing's marker message (`src/main/bg/selfheal.ts`). Also an **AI conversation** the user starts
   (`docs/superpowers/specs/2026-11-27-ai-conversation-design.md`): `src/preload/conversation.ts`
   presses send only in that chat while it is open, within the reply limit the

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internalsScript } from "../src/preload/internals";
 import { BgChat, BgEvent, BgMsg, DEFAULT_MAP, ReadingMap, kindOf } from "../src/shared/bg";
@@ -68,6 +68,41 @@ describe("reading WhatsApp's own data", () => {
     fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }, { body: "older two", t: 1_650_000_000 }]);
     const msgs: BgMsg[] = await api.call("messages", PERSON, { sinceMs: 1_640_000_000_000, loadEarlier: true, max: 100 });
     expect(msgs.map((m) => m.text)).toEqual(["older two", "the tickets are for 20:15", "poster"]);
+  });
+  it("lets the older messages go again once read, so WhatsApp's memory doesn't fill up", async () => {
+    fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }, { body: "older two", t: 1_650_000_000 }]);
+    const msgs: BgMsg[] = await api.call("messages", PERSON, { sinceMs: 0, loadEarlier: true, max: 100 });
+    expect(msgs.map((m) => m.text)).toEqual(["old one", "older two", "the tickets are for 20:15", "poster"]);
+    const chat = fake.Chat.get(PERSON);
+    expect(chat.msgs.getModelsArray().map((m: any) => m.body || m.caption)).toEqual(["the tickets are for 20:15", "poster"]);
+    expect(fake.Msg.getModelsArray().some((m: any) => m.body === "old one")).toBe(false);
+    expect(chat.msgs.msgLoadState.noEarlierMsgs).toBe(false);
+  });
+  it("lets go again of older messages WhatsApp loads back on its own a few seconds later", async () => {
+    fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }]);
+    vi.useFakeTimers();
+    try {
+      await api.call("messages", PERSON, { sinceMs: 0, loadEarlier: true, max: 100 });
+      const chat = fake.Chat.get(PERSON);
+      fake.earlier(PERSON, [{ body: "back again", t: 1_600_000_000 }]);
+      chat.msgs.list.unshift(...chat.earlier.splice(0));
+      expect(chat.msgs.getModelsArray().length).toBe(3);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(chat.msgs.getModelsArray().length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps them when he has that chat open", async () => {
+    fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }]);
+    fake.Chat.get(PERSON).active = true;
+    await api.call("messages", PERSON, { sinceMs: 0, loadEarlier: true, max: 100 });
+    expect(fake.Chat.get(PERSON).msgs.getModelsArray().length).toBe(3);
+  });
+  it("says so when the older messages can't be loaded, rather than taking what it has", async () => {
+    fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }]);
+    fake.state.loadBroken = true;
+    await expect(api.call("messages", PERSON, { sinceMs: 0, loadEarlier: true, max: 100 })).rejects.toThrow(/older messages/);
   });
   it("participants of a group, and who he is", async () => {
     expect(await api.call("participants", GROUP)).toEqual([fake.ME, "972500000009@c.us"]);
