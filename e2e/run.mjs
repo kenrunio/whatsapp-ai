@@ -694,6 +694,12 @@ try {
   await page.locator("#waai-aisearch").click();
   await settings.waitForFunction(() => document.getElementById("assistant").classList.contains("flash"), null, { timeout: 5000 });
   check(true, "the AI search button, nothing set up yet: opens Personal Settings at the AI assistant");
+  // opened fresh at the section (as a closed Settings window is): it jumps there once only
+  await settings.goto(settings.url().split("#")[0] + "#assistant");
+  await settings.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+  await settings.evaluate(() => window.scrollTo(0, 0));
+  await settings.waitForTimeout(6000);
+  check((await settings.evaluate(() => window.scrollY)) === 0, "…once: scrolled back up, it stays where he put it");
   await settings.bringToFront();
   await settings.locator("#assistantOn").check();
   await settings.locator("#searchOffNote").waitFor({ state: "visible", timeout: 3000 });

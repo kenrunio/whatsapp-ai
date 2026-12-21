@@ -506,7 +506,11 @@ async function init() {
   $("addFolder").addEventListener("click", () => void run(api.addFolder()));
 
   void loadSummary();
-  if (location.hash) goto(location.hash.slice(1));
+  // opened from the AI search button: jump to the section once, then forget it
+  if (location.hash) {
+    goto(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname);
+  }
   api.onGoto(goto);
   onChange("archiveOn", (_v, el) => ({ archive: { enabled: el.checked } }));
   onChange("assistantOn", (_v, el) => ({ assistant: { enabled: el.checked } }));
@@ -580,8 +584,6 @@ async function init() {
     else if (!o.error) toast("Nothing unread: no summary sent");
     else if (o.error !== "Sent from another PC") toast(`The summary wasn't sent: ${o.error}`, true);
     void loadSummary();
-  if (location.hash) goto(location.hash.slice(1));
-  api.onGoto(goto);
   });
   $("assistantName").addEventListener("change", () => {
     const name = $("assistantName").value.trim();
@@ -597,8 +599,6 @@ async function init() {
     b.textContent = "Creating…";
     await run(api.createAssistant(), `The group ${name} is ready in WhatsApp`);
     void loadSummary();
-  if (location.hash) goto(location.hash.slice(1));
-  api.onGoto(goto);
     b.disabled = false;
     b.textContent = "Create the group";
   });
@@ -619,8 +619,6 @@ async function init() {
       renderAssistant();
     });
     void loadSummary();
-  if (location.hash) goto(location.hash.slice(1));
-  api.onGoto(goto);
   }, 5000);
 }
 
