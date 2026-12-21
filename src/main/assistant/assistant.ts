@@ -250,7 +250,7 @@ export class Assistant {
       const out: { q: string; a: string }[] = [];
       let q: string | null = null;
       for (const m of msgs) {
-        if (!m.fromMe) continue;
+        if (!m.fromMe || m.text === `${this.prefix()} 💭 Thinking…`) continue;
         if (this.isAnswer(m)) {
           if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").slice(0, 2000) });
           q = null;
@@ -267,21 +267,46 @@ export class Assistant {
 
   /** Someone else is in the group: the AI isn't asked. One fixed line (no AI, nothing read from his
    *  WhatsApp) says why, at most every 10 minutes; the only thing ever sent into a group with others. */
-  private async othersInGroup(groupId: string, why: string) {
+  private async othersInGroup(groupId: string, why: string, thinkingId = "") {
     this.why = why;
-    if (this.now - this.othersNoticeAt < 10 * 60_000) return;
+    // a thinking line already out (someone joined while the AI worked) always becomes this line
+    if (!thinkingId && this.now - this.othersNoticeAt < 10 * 60_000) return;
     this.othersNoticeAt = this.now;
     const who = this.d.settings().ai.myName.trim().replace(/[{}*]/g, "") || "this phone's owner";
     const line = `${this.prefix()} For security reasons, I can only respond to ${who}. Other people have been added to this group, so I can't use it to respond.`;
-    this.sending.add(line);
     try {
-      const id = await this.d.reader.call<string>("sendText", groupId, line);
-      this.d.save({ assistant: { answered: [...this.s.answered, id].slice(-300) } });
+      await this.put(groupId, [line], thinkingId);
     } catch {
       // the status in Personal Settings still says why
-    } finally {
-      this.sending.delete(line);
     }
+  }
+
+  /** Sends the parts; the first replaces the thinking line when there is one (WhatsApp's edit). If the
+   *  edit fails the thinking line is deleted and the part sent as a new message. Returns the ids. */
+  private async put(groupId: string, parts: string[], thinkingId = ""): Promise<string[]> {
+    const ids: string[] = [];
+    for (const [i, p] of parts.entries()) {
+      if (i === 0 && thinkingId) {
+        try {
+          await this.d.reader.call("editText", groupId, thinkingId, p);
+          continue;
+        } catch {
+          try {
+            await this.d.reader.call("revoke", groupId, thinkingId);
+          } catch {
+            // left as it is: the answer still follows
+          }
+        }
+      }
+      this.sending.add(p);
+      try {
+        ids.push(await this.d.reader.call<string>("sendText", groupId, p));
+      } finally {
+        this.sending.delete(p);
+        if (ids.length) this.d.save({ assistant: { answered: [...this.s.answered, ...ids].slice(-300) } });
+      }
+    }
+    return ids;
   }
 
   private async answer(job: Job) {
@@ -316,9 +341,20 @@ export class Assistant {
     let text: string;
     const saved = { added: [] as string[], removed: [] as string[] };
     let typing: ReturnType<typeof setInterval> | null = null;
+    let thinkingId = "";
     if (job.reply !== undefined) text = job.reply;
     else {
-      await quiet("react", groupId, qId, "👀");
+      // a thinking line at once (WhatsApp shows no typing of his own to him); it becomes the answer
+      const thinking = `${this.prefix()} 💭 Thinking…`;
+      this.sending.add(thinking);
+      try {
+        thinkingId = await calls.call<string>("sendText", groupId, thinking);
+        this.d.save({ assistant: { answered: [...this.s.answered, thinkingId].slice(-300) } });
+      } catch {
+        await quiet("react", groupId, qId, "👀");
+      } finally {
+        this.sending.delete(thinking);
+      }
       await quiet("typing", groupId, true);
       typing = setInterval(() => void quiet("typing", groupId, true), this.d.typingEveryMs ?? 8000);
       try {
@@ -358,29 +394,20 @@ export class Assistant {
     // checked right before sending
     const why = await this.checkTarget(groupId).catch((e) => `Couldn't check the group: ${e instanceof Error ? e.message : String(e)}`);
     if (why) {
-      this.why = why;
       await quiet("react", groupId, qId, "");
+      if (thinkingId && why.startsWith("Someone else")) return await this.othersInGroup(groupId, why, thinkingId);
+      this.why = why;
       return;
     }
     this.why = "";
     const parts = split(`${this.prefix()} ${body}`, MAX_MESSAGE);
-    const ids: string[] = [];
-    for (const p of parts) {
-      this.sending.add(p);
-      try {
-        ids.push(await calls.call<string>("sendText", groupId, p));
-      } catch (e) {
-        this.why = `Couldn't send the answer: ${e instanceof Error ? e.message : String(e)}`;
-        break;
-      } finally {
-        this.sending.delete(p);
-      }
+    try {
+      await this.put(groupId, parts, thinkingId);
+    } catch (e) {
+      this.why = `Couldn't send the answer: ${e instanceof Error ? e.message : String(e)}`;
     }
-    if (ids.length) {
-      this.sentTimes.push(this.now);
-      this.d.save({ assistant: { answered: [...this.s.answered, ...ids].slice(-300) } });
-    }
-    if (job.reply === undefined) await quiet("react", groupId, qId, "");
+    this.sentTimes.push(this.now);
+    if (job.reply === undefined && !thinkingId) await quiet("react", groupId, qId, "");
     await quiet("markUnread", groupId);
   }
 }

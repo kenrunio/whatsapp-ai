@@ -531,3 +531,7 @@ What this means in the code:
   it, the AI isn't asked and one fixed line (no AI, nothing from his WhatsApp), at most every 10 minutes:
   "For security reasons, I can only respond to <his name>. Other people have been added to this group, so I
   can't use it to respond." (Kenny, 21 Dec 2026.) Answers are still checked again just before sending.
+- **1.3.7**: the assistant sends "💭 Thinking…" at once (WhatsApp shows him no typing of his own, unlike a
+  second account's) and edits that message into the answer (`WAWebSendMessageEditAction.sendMessageEdit`);
+  the edit failing, the line is deleted and the answer sent anew. Someone joining while the AI works: the
+  line becomes the security line. Answers given without the AI have no thinking line.

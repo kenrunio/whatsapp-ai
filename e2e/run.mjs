@@ -747,10 +747,14 @@ try {
   await page.evaluate(({ YAEL_ID }) => window.__fakeWa.incoming(YAEL_ID, "the dinner is at Mashya on Thursday", { senderName: "Yael" }), { YAEL_ID });
   await page.waitForTimeout(500);
   n = (await fakeState()).sent.length;
+  const e0 = (await fakeState()).edited.length;
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
-  const found = (await fakeState()).sent.at(-1).text;
-  check(/^\*Edith:\* Found: /.test(found) && !/\(Edith,/.test(found), `the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
+  const thinking = (await fakeState()).sent.at(-1);
+  check(thinking.text === "*Edith:* 💭 Thinking…" && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
+  const found = (await fakeState()).edited.at(-1).text;
+  check(/^\*Edith:\* Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
 
   // WhatsApp's own send broken: the summary goes out on screen, in the Summaries group only
   await page.evaluate(() => window.__addChat("Summaries"));

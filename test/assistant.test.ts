@@ -32,6 +32,9 @@ class FakeReader {
   typing: boolean[] = [];
   unread: string[] = [];
   descriptions: string[] = [];
+  edits: { id: string; text: string }[] = [];
+  revoked: string[] = [];
+  editBroken = false;
   async call<T>(op: string, ...args: any[]): Promise<T> {
     switch (op) {
       case "chats":
@@ -47,6 +50,22 @@ class FakeReader {
         this.sent.push({ chatId: args[0], text: args[1], id });
         this.groupMsgs.push(msg(args[0], args[1], { id }));
         return id as T;
+      }
+      case "editText": {
+        if (this.editBroken) throw new Error("edit broken");
+        // the same message, new text: as WhatsApp shows it
+        this.edits.push({ id: args[1], text: args[2] });
+        const s = this.sent.find((x) => x.id === args[1]);
+        if (s) s.text = args[2];
+        const g = this.groupMsgs.find((x) => x.id === args[1]);
+        if (g) g.text = args[2];
+        return true as T;
+      }
+      case "revoke": {
+        this.revoked.push(args[1]);
+        this.sent = this.sent.filter((x) => x.id !== args[1]);
+        this.groupMsgs = this.groupMsgs.filter((x) => x.id !== args[1]);
+        return true as T;
       }
       case "react":
         this.reactions.push({ id: args[1], emoji: args[2] });
@@ -130,15 +149,41 @@ describe("the assistant", () => {
     expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp AI is running."]);
     const q = msg(GROUP, "when are the movie tickets?");
     await ask(q);
+    // a thinking line straight away, then that same message becomes the answer
+    expect(r.edits).toEqual([{ id: r.sent[0].id, text: "*Edith:* Answer to: when are the movie tickets?" }]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Answer to: when are the movie tickets?"]);
-    expect(r.reactions).toEqual([
-      { id: q.id, emoji: "👀" },
-      { id: q.id, emoji: "" },
-    ]);
+    expect(r.reactions).toEqual([]);
     expect(r.typing[0]).toBe(true);
     expect(r.typing.at(-1)).toBe(false);
     expect(r.unread).toEqual([GROUP]);
     expect(asked[0]).toMatchObject({ name: "Edith", question: "when are the movie tickets?" });
+  });
+  it("the thinking line goes out before the AI is asked", async () => {
+    let seen: string[] = [];
+    answerWith = async (i) => {
+      seen = r.sent.map((s) => s.text);
+      return `Answer to: ${i.question}`;
+    };
+    await ask(msg(GROUP, "q"));
+    expect(seen).toEqual(["*Edith:* 💭 Thinking…"]);
+  });
+  it("the edit fails: the thinking line is deleted and the answer sent as a new message", async () => {
+    r.editBroken = true;
+    await ask(msg(GROUP, "q"));
+    expect(r.revoked).toHaveLength(1);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Answer to: q"]);
+  });
+  it("a long answer: the first part replaces the thinking line, the rest follow", async () => {
+    answerWith = async () => ("line of an answer\n".repeat(4000)).trim();
+    await ask(msg(GROUP, "q"));
+    expect(r.edits).toHaveLength(1);
+    expect(r.sent.length).toBeGreaterThan(1);
+    expect(r.sent.every((s) => !s.text.includes("Thinking"))).toBe(true);
+  });
+  it("answers without the AI (only text, the hourly limit) have no thinking line", async () => {
+    await ask(msg(GROUP, "", { kind: "voice message" }));
+    expect(r.edits).toEqual([]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* I can only read text."]);
   });
   it("its own answers are not questions, nor are other chats", async () => {
     await ask(msg(GROUP, "q1"));
@@ -198,6 +243,10 @@ describe("the assistant", () => {
     };
     await ask(msg(GROUP, "q"));
     expect(r.sent.map((s) => s.text).some((t) => t.includes("Answer to"))).toBe(false);
+    // the thinking line becomes the security line instead
+    expect(r.sent.map((s) => s.text)).toEqual([
+      "*Edith:* For security reasons, I can only respond to this phone's owner. Other people have been added to this group, so I can't use it to respond.",
+    ]);
   });
   it("no such group: says so", async () => {
     r.chats = [chat(DAN, "Dan Amir")];

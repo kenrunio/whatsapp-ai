@@ -155,6 +155,16 @@ describe("actions", () => {
   it("opening a chat that isn't there says so", async () => {
     await expect(api.call("openChat", "123@g.us")).rejects.toThrow();
   });
+  it("edits his own message's text (the assistant's thinking line into its answer)", async () => {
+    const id = await api.call("sendText", GROUP, "*Edith:* 💭 Thinking…");
+    expect(await api.call("editText", GROUP, id, "*Edith:* the answer")).toBe(true);
+    expect(fake.state.edited).toEqual([{ id, text: "*Edith:* the answer" }]);
+    await expect(api.call("editText", GROUP, id, "with {braces}")).rejects.toThrow(/\{/);
+    const theirs = fake.addMsg(GROUP, { body: "not mine" });
+    await expect(api.call("editText", GROUP, String(theirs.id), "x")).rejects.toThrow(/his own/);
+    fake.state.editBroken = true;
+    await expect(api.call("editText", GROUP, id, "again")).rejects.toThrow();
+  });
   it("text with { or } is never sent", async () => {
     await expect(api.call("sendText", GROUP, "hi {x}")).rejects.toThrow(/\{/);
     expect(fake.state.sent).toEqual([]);

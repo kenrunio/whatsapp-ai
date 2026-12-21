@@ -41,7 +41,7 @@
   const Contact = new Collection();
   const Groups = new Collection();
   let seq = 1000;
-  const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], opened: [], sendBroken: false };
+  const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], opened: [], edited: [], sendBroken: false, editBroken: false };
 
   function makeMsg(chatId, o) {
     const id = o.id ?? `${o.fromMe ? "true" : "false"}_${chatId}_M${seq++}`;
@@ -113,6 +113,18 @@
         Msg.list.unshift(...more);
         if (!chat.earlier.length) chat.msgs.msgLoadState.noEarlierMsgs = true;
         return more;
+      },
+    },
+    // the real one (Dec 2026): sendMessageEdit(msg, text, options) — options read as below
+    WAWebSendMessageEditAction: {
+      sendMessageEdit: async (msg, text, opts) => {
+        if (state.editBroken) throw new Error("edit broken");
+        if (!opts || !Array.isArray(opts.mentionedJidList)) throw new TypeError("Cannot read properties of undefined (reading 'length')");
+        msg[names.body] = text;
+        msg.latestEditMsgKey = { id: `E${seq++}` };
+        state.edited.push({ id: msg.id._serialized, text });
+        Msg.trigger("change:latestEditMsgKey", msg);
+        return true;
       },
     },
     WAWebSendTextMsgChatAction: {

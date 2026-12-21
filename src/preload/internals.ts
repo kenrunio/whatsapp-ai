@@ -162,6 +162,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     actions.typing = typeof tryReq("WAWebChatStateBridge")?.sendChatStateComposing === "function";
     actions.setDescription = typeof tryReq("WAWebGroupModifyInfoJob")?.setGroupDescription === "function";
     actions.createGroup = !!createGroupFn();
+    actions.editText = typeof tryReq("WAWebSendMessageEditAction")?.sendMessageEdit === "function";
     actions.loadEarlier = typeof tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs === "function";
     return { ok: problems.length === 0, problems: [...new Set(problems)], actions, version: version() };
   }
@@ -404,6 +405,17 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       const c = actionChat(chatId);
       const newId = await req("WAWebMsgKey").newId();
       await req("WAWebGroupModifyInfoJob").setGroupDescription(c.id, text, newId, groupMeta(chatId)?.descId);
+      return true;
+    },
+    // his own message's new text (the assistant's "thinking" line becoming its answer)
+    editText: async (chatId, msgId, text) => {
+      if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");
+      actionChat(chatId);
+      const m = findMsg(chatId, msgId);
+      if (!m || !get(m, map.msg.fromMe)) throw new Error("Only his own message can be edited.");
+      const mod = tryReq("WAWebSendMessageEditAction");
+      if (typeof mod?.sendMessageEdit !== "function") throw new Error("WhatsApp's edit isn't available.");
+      await mod.sendMessageEdit(m, text, { linkPreview: null, mentionedJidList: [], groupMentions: [] });
       return true;
     },
     revoke: async (chatId, msgId) => {
