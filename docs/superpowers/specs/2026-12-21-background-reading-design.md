@@ -602,3 +602,9 @@ What this means in the code:
   › AI search: "Get older messages from your phone" (on by default; off stops, on carries on from where it was),
   and Continue while it waits 10 minutes for the phone. The thinking line: a dash (⠒⠒) sweeping across five spots
   and back, Knight Rider style.
+- **1.5.4**: 1.5.0's "all finished" came from the reader's 30 s limit on a call that waited 40 s for the phone
+  (the timeout counted as finished). 1.5.3 ended at once on the state 1.5.2 left; a dry run of the same code on
+  his data works (first layer: 480 past the date, 421 nothing to ask, 59 to ask). kv `phone.v4.*` starts clean.
+  The pass keeps a diary, `phone-pass.log` in the data folder (per chat: rank, kind, result, ms; no names,
+  numbers or text; starts again past 2 MB), and `WA_AI_PHONE_DRY=1` runs it without asking the phone or saving
+  (`e2e/probe-phone-dry.mjs`). The tick box is left-aligned.

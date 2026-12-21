@@ -26,7 +26,12 @@ app.whenReady().then(() => {
     out.chatsCounted = firsts.length;
     out.earliestByMonth = q("SELECT strftime('%Y-%m', min(t)/1000, 'unixepoch') m, count(*) chats FROM messages GROUP BY chat_id HAVING count(*) >= 20").reduce((o, r) => ((o[r.m] = (o[r.m] || 0) + 1), o), {});
     try {
-      const st = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v2.state'")[0]?.v ?? "null");
+      const st = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v4.state'")[0]?.v ?? "null");
+      if (st) {
+        // the chats it counted as finished: how many messages each has, and where each ranks by latest message
+        const byLatest = q("SELECT chat_id, max(t) t, count(*) n FROM messages GROUP BY chat_id ORDER BY t DESC");
+        out.finishedRanks = st.finished.map((id) => { const i = byLatest.findIndex((r) => r.chat_id === id); return { rankByLatest: i + 1, n: i < 0 ? 0 : byLatest[i].n, kind: id.split("@")[1] }; });
+      }
       if (st) out.phoneState = { start: new Date(st.start).toISOString(), layer: st.layer, done: st.done.length, finished: st.finished.length };
       const v1 = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v1.chats'")[0]?.v ?? "null");
       if (v1) out.phoneV1Chats = v1.length;

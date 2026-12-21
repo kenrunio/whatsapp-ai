@@ -26,8 +26,8 @@ const LOOK_EVERY_MS = 5000;
  *  where it is (its start, the layer, the chats done in it, the chats the phone has nothing older for).
  *  v3 (1.5.2) starts afresh: 1.5.0 and 1.5.1 took WhatsApp's "fetched, more remain" (4) and failed requests
  *  for "nothing older", so their lists of finished chats are wrong. */
-const PHONE_FLAG = "phone.v3.done";
-const PHONE_STATE = "phone.v3.state";
+const PHONE_FLAG = "phone.v4.done";
+const PHONE_STATE = "phone.v4.state";
 const LAYER_MONTHS = 3;
 /** no answer from three chats in a row: the phone is probably off or offline */
 const PHONE_SILENT_CHATS = 3;
@@ -73,6 +73,10 @@ export interface PhoneWait {
 interface PhoneReply {
   /** WhatsApp's brake is on: nothing was asked */
   paused?: boolean;
+  /** a dry run's findings */
+  kind?: unknown;
+  loaded?: number;
+  inFlight?: boolean;
   until?: number;
   off: boolean;
   more: boolean;
@@ -92,6 +96,8 @@ export class ArchiveSync {
   private prog = { done: 0, total: 0, failed: [] as string[] };
   private phoneProg = { layer: 0, layers: 0, back: 0, done: 0, total: 0, waiting: null as PhoneWait | null };
   private phoneRunning = false;
+  /** the last chat's request, for the diary */
+  private lastPhone: Record<string, unknown> = {};
   /** ends the wait under way (Continue, or the setting changed) */
   private wake: (() => void) | null = null;
   private sleep: (ms: number) => Promise<void>;
@@ -99,7 +105,15 @@ export class ArchiveSync {
   constructor(
     private reader: SyncReader,
     private archive: () => Archive | null,
-    private opts: { busy: () => boolean; sleep?: (ms: number) => Promise<void>; phoneOn?: () => boolean },
+    private opts: {
+      busy: () => boolean;
+      sleep?: (ms: number) => Promise<void>;
+      phoneOn?: () => boolean;
+      /** the phone pass's diary: what it did with each chat (counts and kinds only: no names, numbers or text) */
+      log?: (entry: Record<string, unknown>) => void;
+      /** diagnosis: every step but asking the phone; nothing about the pass is saved */
+      dry?: boolean;
+    },
   ) {
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
@@ -163,6 +177,7 @@ export class ArchiveSync {
 
 
   private phoneState(): PhoneState {
+    if (this.opts.dry) return { start: Date.now(), layer: 0, done: [], finished: [] };
     const a = this.archive();
     try {
       const v = JSON.parse(a?.getKv(PHONE_STATE) ?? "null");
@@ -179,7 +194,7 @@ export class ArchiveSync {
    *  restart carries on; a chat the phone didn't answer is asked again in the next layer (or the next start). */
   async phone(): Promise<void> {
     const a = this.archive();
-    if (!a || !a.getKv(HISTORY_FLAG) || a.getKv(PHONE_FLAG) || !this.phoneOn() || this.phoneRunning) return;
+    if (!a || !a.getKv(HISTORY_FLAG) || (a.getKv(PHONE_FLAG) && !this.opts.dry) || !this.phoneOn() || this.phoneRunning) return;
     this.phoneRunning = true;
     try {
       await this.phonePass(a);
@@ -194,9 +209,12 @@ export class ArchiveSync {
     const quit = () => this.stopped || !this.phoneOn();
     const st = this.phoneState();
     const layers = phoneLayers(st.start);
-    const save = () => this.archive()?.setKv(PHONE_STATE, JSON.stringify(st));
+    const dry = !!this.opts.dry;
+    const log = (e: Record<string, unknown>) => this.opts.log?.({ at: new Date().toISOString(), ...e });
+    const save = () => !dry && this.archive()?.setKv(PHONE_STATE, JSON.stringify(st));
     const counts = a.messageCounts();
     const all = (await this.chats()).sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
+    log({ pass: "start", dry, chats: all.length, layer: st.layer, layers: layers.length, doneInLayer: st.done.length, finished: st.finished.length });
     let unanswered = 0;
     for (; st.layer < layers.length; st.layer++, st.done = [], save()) {
       const back = layers[st.layer];
@@ -213,17 +231,25 @@ export class ArchiveSync {
       const queue = pool.filter((c) => !done.has(c.id));
       const silent: BgChat[] = [];
       const retried = new Map<string, number>();
+      const tally: Record<string, number> = {};
+      log({ layer: st.layer, back: new Date(back).toISOString().slice(0, 10), pool: pool.length, queue: queue.length });
       for (let c = queue.shift(); c; c = queue.shift()) {
         if (quit()) return;
         const oldest = this.archive()?.oldestT(c.id) ?? 0;
         if (oldest && oldest <= back) {
+          tally.skipped = (tally.skipped ?? 0) + 1;
           mark(c);
           continue;
         }
+        const t0 = Date.now();
         const res = await this.phoneChat(c, back);
+        const what = typeof res === "object" ? "paused" : res;
+        tally[what] = (tally[what] ?? 0) + 1;
+        log({ layer: st.layer, chat: all.indexOf(c) + 1, group: c.isGroup, kept: counts.get(c.id) ?? 0, oldest: oldest ? new Date(oldest).toISOString().slice(0, 10) : null, res: what, ms: Date.now() - t0, ...this.lastPhone });
         if (res === "off") return;
         if (typeof res === "object") {
           // WhatsApp's brake: wait (looking every 2 minutes), then the same chat again
+          log({ layer: st.layer, wait: "whatsapp", until: new Date(res.until).toISOString() });
           await this.waitFor(Math.max(60_000, Math.min(res.until - Date.now(), 2 * 60_000)), "whatsapp", res.until);
           queue.unshift(c);
           continue;
@@ -239,7 +265,8 @@ export class ArchiveSync {
           silent.push(c);
           if (++unanswered >= PHONE_SILENT_CHATS) {
             unanswered = 0;
-            await this.waitFor(PHONE_PAUSE_MS, "phone");
+            log({ layer: st.layer, wait: "phone", minutes: PHONE_PAUSE_MS / 60_000 });
+            if (!dry) await this.waitFor(PHONE_PAUSE_MS, "phone");
             if (quit()) return;
             const again = silent.splice(0).filter((x) => (retried.get(x.id) ?? 0) < 3);
             for (const x of again) retried.set(x.id, (retried.get(x.id) ?? 0) + 1);
@@ -247,10 +274,13 @@ export class ArchiveSync {
           }
         }
       }
+      log({ layer: st.layer, end: true, ...tally, silentLeft: silent.length });
       if (quit()) return;
       // in the last layer, chats the phone didn't answer are asked again at the next start
       if (silent.length && st.layer === layers.length - 1) return;
+      if (dry) return;
     }
+    log({ pass: "finished" });
     this.archive()?.setKv(PHONE_FLAG, String(Date.now()));
   }
 
@@ -259,17 +289,22 @@ export class ArchiveSync {
   private async phoneChat(c: BgChat, back: number): Promise<"reached" | "finished" | "silent" | "off" | { until: number }> {
     let state: "reached" | "finished" | "partial" | "silent" | "off" = "silent";
     let paused: { until: number } | null = null;
+    this.lastPhone = { rounds: 0, got: 0 };
     const quit = () => this.stopped || !this.phoneOn();
     for (let round = 0; round < 5000 && !quit(); round++) {
       while (this.opts.busy() && !quit()) await this.sleep(5000);
       if (quit()) break;
       let r: PhoneReply;
       try {
-        r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, {});
-      } catch {
+        r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, this.opts.dry ? { dry: true } : {});
+      } catch (e) {
         // not "nothing older": asked again later (after the pause, in the next layer or at the next start)
+        this.lastPhone.error = String((e as Error)?.message ?? e).slice(0, 120);
         break;
       }
+      this.lastPhone.rounds = round + 1;
+      this.lastPhone.got = Number(this.lastPhone.got) + r.msgs.length;
+      Object.assign(this.lastPhone, { more: r.more, answered: r.answered, ...(r.kind !== undefined ? { kind: r.kind, loaded: r.loaded, inFlight: r.inFlight } : {}) });
       if (r.off) {
         state = "off";
         break;

@@ -414,6 +414,8 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       const more = () => kind() === 0 || (kind() === 5 && !!gate?.isHistorySyncOnDemandCompleteCompanionEnabled?.());
       // one request a chat at a time, like WhatsApp
       const inFlight = () => { try { return [...(odu?.inFlightHistorySyncOnDemandRequests?.values?.() ?? [])].some((j) => wid(j) === wid(c.id)); } catch { return false; } };
+      // a dry run (diagnosis): everything but asking the phone
+      if (o.dry) return { off: false, dry: true, kind: kind(), more: more(), inFlight: inFlight(), loaded: chatMsgs(c).length, answered: false, msgs: [] };
       let answered = false;
       if (more() && !inFlight()) {
         await req.sendPeerDataOperationRequest(3, { chatId: c.id });

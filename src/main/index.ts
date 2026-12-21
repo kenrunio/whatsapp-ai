@@ -2,7 +2,7 @@
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
 import { BrowserWindow, Menu, clipboard, safeStorage, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -738,7 +738,18 @@ function heal(): Promise<boolean> {
 }
 /** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
 let summaryBusy = false;
-export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy, phoneOn: () => getSettings().archive.phone });
+/** The phone pass's diary, in the data folder: what it did with each chat (counts and kinds only), for
+ *  finding out why it stopped or ended. Starts again past 2 MB. */
+function phoneLog(entry: Record<string, unknown>) {
+  try {
+    const file = path.join(app.getPath("userData"), process.env.WA_AI_PHONE_DRY ? "phone-pass-dry.log" : "phone-pass.log");
+    if (existsSync(file) && statSync(file).size > 2_000_000) rmSync(file);
+    appendFileSync(file, JSON.stringify(entry) + "\n");
+  } catch {
+    // the diary is a help, never a reason to stop
+  }
+}
+export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy, phoneOn: () => getSettings().archive.phone, log: phoneLog, dry: !!process.env.WA_AI_PHONE_DRY });
 /** The assistant's memory: a markdown document, encrypted on disk with Windows' protection for this
  *  app (like the API keys); shown and edited in Personal Settings. */
 const memoryFile = () => path.join(app.getPath("userData"), "assistant-memory.md.enc");
@@ -790,6 +801,7 @@ async function readingStarted() {
   const stored = currentArchive()?.getMap();
   await reader.inject(stored && safeMap(stored) ? stored : loadMap());
   const h = await reader.ready();
+  phoneLog({ at: new Date().toISOString(), startup: "whatsapp loaded", ok: h.ok, problems: h.problems });
   // WhatsApp loaded but reads wrong: work out its new format
   if (PROBE) return;
   if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
@@ -799,9 +811,13 @@ async function readingStarted() {
     if ((await reader.call<BgChat[]>("chats").catch(() => [])).length) break;
     await new Promise((r) => setTimeout(r, 2000));
   }
+  phoneLog({ at: new Date().toISOString(), startup: "chat list there" });
   await sync.catchUp();
+  phoneLog({ at: new Date().toISOString(), startup: "caught up" });
   await assistantStarted().catch((e) => console.error("assistant:", e));
+  phoneLog({ at: new Date().toISOString(), startup: "assistant started" });
   await sync.history();
+  phoneLog({ at: new Date().toISOString(), startup: "history read", phoneOn: getSettings().archive.phone });
   // then each chat's older messages from his phone (in the background, for hours: not awaited further)
   void sync.phone().catch((e) => console.error("older from the phone:", e));
 }

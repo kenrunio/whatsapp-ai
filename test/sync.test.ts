@@ -47,7 +47,8 @@ class FakeReader {
       return (this.msgs[id] ?? []).filter((m) => m.t > (o.sinceMs ?? 0)).slice(-(o.max ?? 300)) as T;
     }
     if (op === "olderFromPhone") {
-      const [id] = args as [string];
+      const [id, o] = args as [string, { dry?: boolean }];
+      if (o?.dry) return { off: false, dry: true, kind: 0, more: (this.phone[id] ?? []).length > 0, answered: false, msgs: [] } as T;
       if (this.off) return { off: true, more: false, answered: false, msgs: [] } as T;
       if (this.throwing.has(id)) throw new Error("rate-limited");
       if (this.paused > 0) {
@@ -407,10 +408,24 @@ describe("older messages from the phone, in layers of three months", () => {
     a.setKv("phone.v1.done", "1");
     a.setKv("phone.v2.done", "1");
     a.setKv("phone.v2.state", JSON.stringify({ start: Date.now(), layer: 13, done: [], finished: [DAN, BOARD] }));
+    a.setKv("phone.v3.done", "1");
+    a.setKv("phone.v3.state", JSON.stringify({ start: Date.now(), layer: 13, done: [], finished: [DAN, BOARD] }));
     await s.history();
     await s.phone();
     expect(asked()).toContain(DAN);
     expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+  });
+  it("keeps a diary of what it did with each chat (no names or numbers), and a dry run asks and saves nothing", async () => {
+    const diary: Record<string, unknown>[] = [];
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {}, log: (e) => diary.push(e), dry: true });
+    await s.history();
+    await s.phone();
+    expect(diary[0]).toMatchObject({ pass: "start", dry: true, chats: 2 });
+    expect(diary.some((e) => e.chat === 1 && e.res === "silent")).toBe(true);
+    expect(JSON.stringify(diary)).not.toMatch(/Dan|Board|9725/);
+    expect(r.calls.filter((c) => c.op === "olderFromPhone").every((c) => (c.args[1] as { dry?: boolean }).dry)).toBe(true);
+    expect(a.getKv("phone.v4.state")).toBeFalsy();
+    expect(s.progress().phone.finishedAt).toBe(0);
   });
   it("WhatsApp has the feature off: stops, and tries again at the next start", async () => {
     await s.history();
