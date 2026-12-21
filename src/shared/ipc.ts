@@ -33,6 +33,8 @@ export interface PageStatus {
   fastTiming: boolean;
   /** how the AI refers to the user: the AI summary looks for "@<name>" */
   myName: string;
+  /** the assistant's name while it is set up ("" otherwise): its answers in its group are shown on the left */
+  assistantName?: string;
 }
 
 export interface Attachment {

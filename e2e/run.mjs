@@ -751,10 +751,27 @@ try {
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
   const thinking = (await fakeState()).sent.at(-1);
-  check(thinking.text === "*Edith:* 💭 Thinking" && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  check(/^\*Edith:\* 💭 [\u2800\u2804]{8}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
   check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
+
+  // in its group, its answers are drawn like received ones: on the left, white; his own stay on the right
+  await page.evaluate(() => {
+    window.__openChat("Edith");
+    window.__fromPhone("what's on tomorrow?");
+    window.__fromPhone("Edith: Found: the dinner is at Mashya on Thursday");
+  });
+  await page.waitForFunction(() => [...document.querySelectorAll("#main [data-id]")].some((r) => r.dataset.waaiReceived === "1"), null, { timeout: 15000 }).catch(() => {});
+  const sides = await page.evaluate(() => {
+    const main = document.querySelector("#main").getBoundingClientRect();
+    const mid = main.left + main.width / 2;
+    return [...document.querySelectorAll("#main [data-id]")].slice(-2).map((r) => {
+      const b = r.querySelector(".bubble-out, .bubble-in").getBoundingClientRect();
+      return { left: b.left + b.width / 2 < mid, bg: getComputedStyle(r.querySelector(".bubble-out, .bubble-in")).backgroundColor };
+    });
+  });
+  check(!sides[0].left && sides[1].left && sides[1].bg === "rgb(255, 255, 255)", `…and in its group its answers show on the left, white; his questions stay on the right (${JSON.stringify(sides)})`);
 
   // WhatsApp's own send broken: the summary goes out on screen, in the Summaries group only
   await page.evaluate(() => window.__addChat("Summaries"));

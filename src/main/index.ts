@@ -169,6 +169,7 @@ function pageStatus(): PageStatus {
     notifications: s.notifications,
     fastTiming: !!process.env.WA_AI_FAKE_BASE,
     myName: s.ai.myName,
+    assistantName: s.assistant.enabled && s.assistant.groupId ? s.assistant.name : "",
   };
 }
 
@@ -749,6 +750,8 @@ export const assistant = new Assistant({
   save: (p) => {
     setSettings(p);
     settingsWin?.webContents.send(CH.settingsChanged);
+    // the page draws the assistant's answers in its group differently: it needs the name and group
+    if (p.assistant && ("name" in p.assistant || "groupId" in p.assistant || "enabled" in p.assistant)) win?.webContents.send(CH.settingsChanged);
   },
   ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, assistantSpecs(input.search), run))).answer,
   healthy: () => reader.healthy,

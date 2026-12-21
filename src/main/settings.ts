@@ -53,6 +53,8 @@ export interface Settings {
   google: {
     /** the signed-in account, "" = none */
     email: string;
+    /** Google granted Gmail (read-only) at the last sign-in: sign-ins before 1.4.0 didn't ask for it */
+    gmail?: boolean;
   };
   /** AI conversation: the form last started in each chat (to fill the form in again) */
   conversations: {

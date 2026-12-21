@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { showAsReceived, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -463,5 +463,27 @@ describe("the AI search button's fallback", () => {
     document.body.innerHTML = LIST;
     expect(rowName(rowNamed("Yael")!)).toBe("Yael");
     expect(rowNamed("Yae")).toBeNull();
+  });
+});
+
+describe("the assistant's answers shown like received messages (on the left, the received colour)", () => {
+  it("moves a right-aligned bubble left, gives it the received colour and hides its outgoing tail", () => {
+    document.body.innerHTML = `<div id="main"><div role="application">
+      <div data-id="A9"><div class="row" style="display:flex;justify-content:flex-end">
+        <span data-icon="tail-out"></span>
+        <div class="bubble" style="background-color:rgb(217, 253, 211);margin-left:auto">
+          <div class="copyable-text" data-pre-plain-text="[10:01, 21/12/2026] Kenny: "><span class="selectable-text">Edith: the answer</span></div>
+        </div></div></div></div></div>`;
+    const row = document.querySelector<HTMLElement>("[data-id=A9]")!;
+    showAsReceived(row, false);
+    const flex = row.querySelector<HTMLElement>(".row")!;
+    const bubble = row.querySelector<HTMLElement>(".bubble")!;
+    expect(flex.style.justifyContent).toBe("flex-start");
+    expect(bubble.style.marginLeft).toBe("0px");
+    expect(bubble.style.backgroundColor).toMatch(/incoming-background|255, 255, 255|#fff/);
+    expect(row.querySelector<HTMLElement>("[data-icon=tail-out]")!.style.display).toBe("none");
+    // done once: WhatsApp redraws rows, so it is asked again and again
+    showAsReceived(row, false);
+    expect(row.dataset.waaiReceived).toBe("1");
   });
 });

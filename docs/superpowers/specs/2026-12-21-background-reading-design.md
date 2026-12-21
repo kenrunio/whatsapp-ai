@@ -551,3 +551,11 @@ What this means in the code:
   messages in a chat with their status. Its answers are in italics line by line (WhatsApp's `_…_`, which his
   phone shows too: a bubble colour would only show in WhatsApp AI), its name still bold; the thinking line
   and the security line stay plain.
+- **1.4.0**: the thinking line has no word: "💭" and three dots moving left through a field of eight
+  equal-width braille cells (a blank cell is the space, ⠄ the dot; WhatsApp trims spaces, not these), so
+  the line keeps its width. In WhatsApp AI the assistant's answers in its group show on the left in the
+  received colour (`showAsReceived` in dom.ts; the page gets the assistant's name in PageStatus); his phone
+  can't be restyled. Gmail, read-only (`gmail.readonly`, `src/main/google/gmail.ts`): `search_email` (Gmail's
+  own search: headers and a snippet) and `read_email` (one email's text, attachments by name only), both
+  marked as data; a sign-in from before 1.4.0 lacks the scope (`google.gmail`), and the tools say to sign in
+  again. The project's Gmail API has to be enabled in Google Cloud.

@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, showAsReceived, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -316,6 +316,13 @@ async function alwaysNotify(chat: string, on: boolean) {
   showStatus(on ? `${chat} will always notify (Personal Settings › Windows notifications).` : `${chat} no longer always notifies.`, "ok");
 }
 
+/** In the assistant's group: its answers (his own messages, "<name>: …") on the left, like received ones. */
+function restyleAssistant(dark: boolean) {
+  const name = status.assistantName;
+  if (!name || chatName() !== name) return;
+  for (const m of messages()) if (m.me && m.text.startsWith(`${name}:`)) showAsReceived(m.row, dark);
+}
+
 function placeBar() {
   if (!bar || !statusEl) return;
   // in every open chat — also groups where only admins can write (no message box): Translate
@@ -336,6 +343,7 @@ function placeBar() {
   // WhatsApp redraws the header when the chat changes: put the buttons back each time
   if (bar.parentElement !== slot.parent || bar.nextSibling !== slot.before) slot.parent.insertBefore(bar, slot.before);
   bar.classList.toggle("waai-dark", dark);
+  restyleAssistant(dark);
   // the same colour as WhatsApp's own icons (it differs between light and dark mode)
   if (slot.before instanceof Element) {
     const c = getComputedStyle(slot.before.querySelector("button, [role=button]") ?? slot.before).color;

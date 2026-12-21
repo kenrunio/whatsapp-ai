@@ -182,9 +182,10 @@ describe("the assistant", () => {
       return `Answer to: ${i.question}`;
     };
     await ask(msg(GROUP, "q"));
-    expect(seen).toEqual(["*Edith:* 💭 Thinking"]);
+    // no word: three dots in a field of eight equal-width cells (braille: a blank is the space, ⠄ the dot)
+    expect(seen).toEqual(["*Edith:* 💭 ⠀⠀⠀⠀⠀⠄⠄⠄"]);
   });
-  it("the dots after Thinking come one a second, then go, and come again; the answer is the last edit", async () => {
+  it("the dots move one place a second, then start again; the answer is the last edit", async () => {
     a.stop();
     dotsMs = 15;
     a = make();
@@ -199,7 +200,9 @@ describe("the assistant", () => {
       dotsMs = 60_000;
     }
     const texts = r.edits.map((e) => e.text);
-    expect(texts.slice(0, 4)).toEqual(["*Edith:* 💭 Thinking.", "*Edith:* 💭 Thinking..", "*Edith:* 💭 Thinking...", "*Edith:* 💭 Thinking"]);
+    // the dots move left through the spaces, then start again at the right; the line keeps its width
+    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 ⠀⠀⠀⠀⠄⠄⠄⠀', '*Edith:* 💭 ⠀⠀⠀⠄⠄⠄⠀⠀', '*Edith:* 💭 ⠀⠀⠄⠄⠄⠀⠀⠀', '*Edith:* 💭 ⠀⠄⠄⠄⠀⠀⠀⠀', '*Edith:* 💭 ⠄⠄⠄⠀⠀⠀⠀⠀', '*Edith:* 💭 ⠀⠀⠀⠀⠀⠄⠄⠄']);
+    expect(new Set(texts.slice(0, 6).map((t) => [...t].length)).size).toBe(1);
     expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;
     await new Promise((res) => setTimeout(res, 60));
@@ -216,7 +219,7 @@ describe("the assistant", () => {
     await ask(msg(GROUP, "q"));
     expect(r.edits).toHaveLength(1);
     expect(r.sent.length).toBeGreaterThan(1);
-    expect(r.sent.every((s) => !s.text.includes("Thinking"))).toBe(true);
+    expect(r.sent.every((s) => !s.text.includes("💭"))).toBe(true);
   });
   it("answers without the AI (only text, the hourly limit) have no thinking line", async () => {
     await ask(msg(GROUP, "", { kind: "voice message" }));

@@ -11,7 +11,7 @@ interface View {
     files: { folders: string[] };
     app: { closeToTray: boolean; startAtLogin: boolean };
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
-    google: { email: string };
+    google: { email: string; gmail?: boolean };
     archive: { enabled: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
@@ -102,10 +102,14 @@ function render() {
   $("myName").value = s.ai.myName;
   $<HTMLSelectElement>("myGender").value = s.ai.myGender;
 
-  $("googleState").textContent = view.googleSignedIn ? `Signed in as ${s.google.email}.` : "Not signed in.";
+  $("googleState").textContent = !view.googleSignedIn
+    ? "Not signed in."
+    : s.google.gmail
+      ? `Signed in as ${s.google.email}. Calendar, contacts and Gmail.`
+      : `Signed in as ${s.google.email}. Calendar and contacts; Gmail isn't allowed yet: sign in again and allow it.`;
   $<HTMLButtonElement>("googleSignOut").hidden = !view.googleSignedIn;
   $("googleNote").textContent = view.googleClient
-    ? "Google opens in your browser; WhatsApp AI gets read-only access to your calendar and contacts."
+    ? "Google opens in your browser; WhatsApp AI gets read-only access to your calendar, contacts and Gmail."
     : "This copy has no Google client built in: the first time, you're asked for the Google client file (the OAuth client JSON from Google Cloud — see the README). Then Google opens in your browser.";
   $<HTMLButtonElement>("googleSignIn").textContent = view.googleSignedIn ? "Sign in again" : "Sign in with Google";
 

@@ -1,6 +1,7 @@
 // Google sign-in for installed apps: PKCE + loopback redirect (the system browser opens Google's
 // page; Google redirects back to a one-shot server on 127.0.0.1). The refresh token is kept as an
-// encrypted secret; access tokens are cached in memory. Read-only calendar and contacts scopes.
+// encrypted secret; access tokens are cached in memory. Read-only calendar, contacts and Gmail scopes
+// (Gmail is used only by the AI assistant; a sign-in from before 1.4.0 lacks it until he signs in again).
 //
 // The OAuth client is the "Desktop app" client JSON built into the app (scripts/build.mjs); one
 // imported in Settings ("Use another client file…") takes precedence.
@@ -18,7 +19,9 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
   "https://www.googleapis.com/auth/contacts.readonly",
   "https://www.googleapis.com/auth/contacts.other.readonly",
+  "https://www.googleapis.com/auth/gmail.readonly",
 ];
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -96,7 +99,7 @@ export async function signIn(): Promise<string> {
       }
       try {
         const code = readRedirect(req.url, state);
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE("Signed in. WhatsApp AI can now read your calendar and contacts."));
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE("Signed in. WhatsApp AI can now read your calendar, contacts and Gmail (it never sends or changes anything)."));
         resolve({ code, redirectUri });
       } catch (e) {
         res.writeHead(400, { "content-type": "text/html; charset=utf-8" }).end(PAGE((e as Error).message));
@@ -134,7 +137,8 @@ export async function signIn(): Promise<string> {
   setSecret("googleRefreshToken", tok.refresh_token);
   cached = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
   const email = await fetchEmail(tok.access_token);
-  setSettings({ google: { email } });
+  // he may untick Gmail on Google's page: then the assistant says Gmail isn't allowed
+  setSettings({ google: { email, gmail: (tok.scope ?? "").split(" ").includes(GMAIL_SCOPE) } });
   return email;
 }
 
@@ -142,7 +146,7 @@ export async function signIn(): Promise<string> {
 export function signOut() {
   setSecret("googleRefreshToken", null);
   if (EMBEDDED) setSecret("googleClient", null);
-  setSettings({ google: { email: "" } });
+  setSettings({ google: { email: "", gmail: false } });
   cached = null;
 }
 
@@ -150,6 +154,8 @@ interface TokenReply {
   access_token: string;
   expires_in: number;
   refresh_token?: string;
+  /** the scopes granted, space-separated */
+  scope?: string;
 }
 
 async function tokenRequest(form: Record<string, string>): Promise<TokenReply> {
@@ -194,7 +200,7 @@ export async function googleGet<T>(url: string): Promise<T> {
     const body = (await r.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
     if (!r.ok) {
       const msg = body.error?.message ?? `HTTP ${r.status}`;
-      if (r.status === 403) throw new Error(`Google refused (${msg}) — sign in to Google again in Settings and allow calendar and contacts.`);
+      if (r.status === 403) throw new Error(`Google refused (${msg}) — sign in to Google again in WhatsApp AI's Settings and allow calendar, contacts and Gmail.`);
       throw new Error(`Google: ${msg}`);
     }
     return body as T;

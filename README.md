@@ -61,12 +61,14 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
 - **AI assistant** (Personal Settings): a WhatsApp group with only you in it (**Create the group**
   makes it), named whatever you like — "Edith", say. Everything you write in it is a question about
   your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches what AI search kept
-  (and your Google Calendar and Contacts) and answers in the group, under the group's name. 👀
-  shows under your question, and a "💭 Thinking" line (its dots coming and going) shows at once and
-  turns into the answer when it's ready. Ask it for a summary and it writes the AI summary of
+  (and your Google Calendar, Contacts and Gmail) and answers in the group, under the group's name. 👀
+  shows under your question, and a "💭" line with three dots moving along it shows at once and
+  turns into the answer when it's ready. It searches your Gmail with Gmail's own search and reads
+  only the emails the question needs (read-only: it never sends, deletes or marks anything). Ask it for a summary and it writes the AI summary of
   everything unread right then (nothing is marked read); it also knows which chats are unread, and whether
   your own messages were delivered or read ("has Dan read my message?"). Its answers come in italics
-  under its name in bold, so they stand out from yours on your phone too. If
+  under its name in bold, so they stand out from yours on your phone too; in WhatsApp AI on this PC
+  they also show on the left in white, like messages you receive. If
   anyone else is added to the group, it asks the AI nothing and
   says once (at most every 10 minutes) that, for security reasons, it only responds to you. It has a memory: one page (Personal Settings › **Open its memory**)
   with what you write about yourself, what you asked it to remember ("remember that…") and what it
@@ -148,15 +150,16 @@ check it…", errors) appear just under the top bar; click one to dismiss it.
 Your API key and Google sign-in are encrypted with Windows (DPAPI) in
 `%APPDATA%\WhatsApp AI`; the WhatsApp session is kept there too, so you stay logged in.
 
-## Connecting Google Calendar and Contacts
+## Connecting Google Calendar, Contacts and Gmail
 
-The `{…}` instructions can look things up in your Google Calendar and Contacts (read-only). For
+The `{…}` instructions can look things up in your Google Calendar and Contacts, and the AI assistant
+can also search and read your Gmail (all read-only). For
 that the app needs a Google **OAuth client file** — a small JSON file from Google Cloud that
 identifies your copy of the app to Google. It's free and takes about ten minutes, once:
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in with the Google
    account whose calendar you want to use, and create a project (any name, e.g. "WhatsApp AI").
-2. **APIs & Services › Library**: enable **Google Calendar API** and **People API**.
+2. **APIs & Services › Library**: enable **Google Calendar API**, **People API** and **Gmail API**.
 3. **Google Auth Platform** (formerly *OAuth consent screen*) › **Get started**: an app name
    (e.g. "WhatsApp AI"), your e-mail as support and contact e-mail, and **Audience: External**
    (with Google Workspace you can pick **Internal** instead and skip step 4).
@@ -167,10 +170,10 @@ identifies your copy of the app to Google. It's free and takes about ten minutes
    **Download JSON**.
 6. In WhatsApp AI: **Personal Settings › Google › Sign in with Google**, pick the downloaded file.
    Google opens in your browser; choose your account. Google warns *"Google hasn't verified this
-   app"* — it's your own app: **Continue** (or **Advanced › Go to WhatsApp AI**), tick calendar
-   and contacts, **Continue**.
+   app"* — it's your own app: **Continue** (or **Advanced › Go to WhatsApp AI**), tick calendar,
+   contacts and Gmail, **Continue**. (Signed in before 1.4.0? Sign in again to add Gmail.)
 
-The app asks only for read-only calendar and contacts access, and the AI sees only what its
+The app asks only for read-only calendar, contacts and Gmail access, and the AI sees only what its
 lookups return for the instruction at hand (free slots, a meeting's details, a contact), never the
 whole calendar or address book. **Sign out** in Settings removes the access from this PC; to
 remove it entirely, go to [myaccount.google.com/permissions](https://myaccount.google.com/permissions).

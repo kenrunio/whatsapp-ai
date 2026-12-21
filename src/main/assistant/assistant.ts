@@ -254,7 +254,7 @@ export class Assistant {
       const out: { q: string; a: string }[] = [];
       let q: string | null = null;
       for (const m of msgs) {
-        if (!m.fromMe || /^💭 Thinking(\.{0,3}|…)$/u.test(m.text.slice(this.prefix().length).trim())) continue;
+        if (!m.fromMe || isThinkingLine(m.text.slice(this.prefix().length).trim())) continue;
         if (this.isAnswer(m)) {
           if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").replace(/(^|\n)(\s*(?:[-•*]\s+|\d+[.)]\s+|>\s*)?)_(.*?)_(?=\n|$)/g, "$1$2$3").slice(0, 2000) });
           q = null;
@@ -353,7 +353,7 @@ export class Assistant {
       // 👀 under his question, and a thinking line at once (WhatsApp shows him no typing of his own);
       // its dots come one a second and go again (each a WhatsApp edit); the line becomes the answer
       await quiet("react", groupId, qId, "👀");
-      const thinking = `${this.prefix()} 💭 Thinking`;
+      const thinking = thinkingLine(this.prefix(), DOT_FIELD - 3);
       this.sending.add(thinking);
       try {
         thinkingId = await calls.call<string>("sendText", groupId, thinking);
@@ -364,15 +364,16 @@ export class Assistant {
         this.sending.delete(thinking);
       }
       if (thinkingId) {
-        let n = 0;
+        let at = DOT_FIELD - 3;
         let busy = false;
         const id = thinkingId;
         dots = setInterval(() => {
           if (busy) return; // WhatsApp slow: skip a beat rather than queue edits
           busy = true;
-          n = (n + 1) % 4;
+          // one place left each time; from the left edge back to the right
+          at = at === 0 ? DOT_FIELD - 3 : at - 1;
           dotEdit = calls
-            .call("editText", groupId, id, `${thinking}${".".repeat(n)}`)
+            .call("editText", groupId, id, thinkingLine(this.prefix(), at))
             .catch(() => {
               if (dots) clearInterval(dots); // an edit failed: the dots stop, the answer still replaces the line
             })
@@ -443,6 +444,15 @@ export class Assistant {
 function textOf(m: BgMsg): string {
   return m.text.trim() || `(${m.kind})`;
 }
+
+/** The thinking line: "💭" and three dots in a field of DOT_FIELD equal-width cells, at `at` (0 = left).
+ *  Braille cells: a blank one is the space and ⠄ the dot; every cell is as wide as the next and WhatsApp
+ *  doesn't trim blank ones (it trims spaces), so the line keeps its width as the dots move. */
+export const DOT_FIELD = 8;
+const BLANK = "\u2800";
+const DOT = "\u2804";
+export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${BLANK.repeat(at)}${DOT.repeat(3)}${BLANK.repeat(DOT_FIELD - 3 - at)}`;
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804]+)$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

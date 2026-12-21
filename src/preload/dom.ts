@@ -703,3 +703,38 @@ export function chatPhone(): string {
   const digits = name.replace(/\D/g, "");
   return /^\+?[\d\s().-]+$/.test(name) && digits.length >= 7 && digits.length <= 15 ? digits : "";
 }
+
+// ---- the assistant's answers, shown like received messages -------------------------------------------
+// Its answers are his own messages, so WhatsApp draws them on the right in green. In its group they are
+// shown on the left in the received colour instead (in WhatsApp AI only: his phone draws them as usual).
+
+const CLEAR = /^(rgba\(0, 0, 0, 0\)|transparent)$/;
+const END = /^(flex-end|end|right)$/;
+
+/** One of his own rows drawn like a received message. Done once per row (WhatsApp redraws rows). */
+export function showAsReceived(row: HTMLElement, dark: boolean): void {
+  if (row.dataset.waaiReceived === "1") return;
+  const block = pick(row, SEL.block);
+  if (!block) return;
+  row.dataset.waaiReceived = "1";
+  const set = (e: HTMLElement, prop: string, v: string) => e.style.setProperty(prop, v, "important");
+  let bubble: HTMLElement | null = null;
+  for (let e: HTMLElement | null = block; e && e !== row.parentElement; e = e.parentElement) {
+    const cs = getComputedStyle(e);
+    if (!bubble && e !== row && cs.backgroundColor && !CLEAR.test(cs.backgroundColor)) bubble = e;
+    // whatever puts it on the right: an end-aligned flex row or column, an auto left margin, a float
+    if (cs.display.includes("flex")) {
+      if (END.test(cs.justifyContent)) set(e, "justify-content", "flex-start");
+      if (END.test(cs.alignItems)) set(e, "align-items", "flex-start");
+    }
+    if (END.test(cs.alignSelf)) set(e, "align-self", "flex-start");
+    if (cs.float === "right") set(e, "float", "none");
+    if (e !== row && (e.style.marginLeft === "auto" || parseFloat(cs.marginLeft) > 0 || cs.marginLeft === "auto")) {
+      set(e, "margin-left", "0px");
+      set(e, "margin-right", "auto");
+    }
+  }
+  if (bubble) set(bubble, "background-color", `var(--incoming-background, ${dark ? "#202c33" : "#ffffff"})`);
+  // the little tail on the bubble's right-hand corner points the wrong way now
+  for (const t of row.querySelectorAll<HTMLElement>('[data-icon*="tail-out"]')) set(t, "display", "none");
+}
