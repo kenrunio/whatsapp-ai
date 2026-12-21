@@ -451,7 +451,13 @@ function registerIpc() {
       // just turned on: read what WhatsApp holds now
       if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).then(() => sync.phone()).catch(() => undefined);
     }
+    if (patch.archive && "phone" in patch.archive && currentArchive() && reader.healthy) sync.phoneSettingChanged();
     if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
+    return changed();
+  });
+  // Continue: the phone pass stops waiting for the phone and asks again now
+  handle(CH.sArchivePhoneContinue, fromSettings, () => {
+    if (currentArchive() && reader.healthy) sync.continuePhone();
     return changed();
   });
   handle(CH.sSetKey, fromSettings, async (provider: Provider, key: string) => {
@@ -732,7 +738,7 @@ function heal(): Promise<boolean> {
 }
 /** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
 let summaryBusy = false;
-export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy });
+export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy, phoneOn: () => getSettings().archive.phone });
 /** The assistant's memory: a markdown document, encrypted on disk with Windows' protection for this
  *  app (like the API keys); shown and edited in Personal Settings. */
 const memoryFile = () => path.join(app.getPath("userData"), "assistant-memory.md.enc");

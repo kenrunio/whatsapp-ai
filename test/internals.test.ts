@@ -281,26 +281,37 @@ describe("older messages from the phone", () => {
     await api.call("letGo", PERSON);
     expect(fake.Chat.get(PERSON).msgs.list.length).toBe(start);
   });
-  it("what WhatsApp says about the phone: more (0, 2 incomplete, 4 after a fetch: asked, sure), maybe (3 not in the history, missing: asked, not sure), nothing (1, 5 no access: not asked)", async () => {
-    for (const [type, more, sure] of [[0, true, true], [2, true, true], [4, true, true], [3, true, false], [undefined, true, false], [1, false, true], [5, false, true]] as const) {
-      // the phone doesn't answer here, so the value stays what WhatsApp said
+  it("asks only when WhatsApp's own link would: 0 (more on the phone); not 4 (the rest only on the phone), 1, 2, 3, 5, 6 or missing", async () => {
+    for (const [type, asks] of [[0, true], [4, false], [1, false], [2, false], [3, false], [5, false], [6, false], [undefined, false]] as const) {
       fake.state.phoneOffline = true;
       fake.onPhone(PERSON, older(10, 1_500_000_000 + Number(type ?? 9) * 1000));
       fake.Chat.get(PERSON).endOfHistoryTransferType = type;
       const asked = fake.state.phoneRequests ?? 0;
       const r = await api.call("olderFromPhone", PERSON, OPTS);
-      expect([type, r.more, r.sure]).toEqual([type, more, sure]);
-      expect([type, (fake.state.phoneRequests ?? 0) - asked]).toEqual([type, more ? 1 : 0]);
+      expect([type, r.more, (fake.state.phoneRequests ?? 0) - asked]).toEqual([type, asks, asks ? 1 : 0]);
       await api.call("letGo", PERSON);
       fake.Chat.get(PERSON).onPhone.length = 0;
     }
     fake.state.phoneOffline = false;
   });
-  it("after a fetch WhatsApp says 4 (more remain): it carries on", async () => {
-    fake.onPhone(PERSON, older(120, 1_600_000_000));
-    const r1 = await api.call("olderFromPhone", PERSON, OPTS);
+  it("the phone has sent what it can (4, the rest only on the phone): nothing more to ask", async () => {
+    fake.state.phoneRestOnPhone = true;
+    fake.onPhone(PERSON, older(30, 1_600_000_000));
+    const r = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r).toMatchObject({ answered: true, more: false });
     expect(fake.Chat.get(PERSON).endOfHistoryTransferType).toBe(4);
-    expect(r1).toMatchObject({ answered: true, more: true, sure: true });
+    fake.state.phoneRestOnPhone = false;
+  });
+  it("WhatsApp's brake is on (too many unanswered): asks nothing, says until when", async () => {
+    fake.onPhone(PERSON, older(60, 1_600_000_000));
+    const rec = fake.onDemand.historySyncOnDemandRequestsFailureRecord;
+    rec.disableRequestSending = true;
+    rec.firstFailureRequestTimeStampSec = 1_800_000_000;
+    const asked = fake.state.phoneRequests ?? 0;
+    const r = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r).toMatchObject({ paused: true, until: (1_800_000_000 + 7200) * 1000, answered: false, msgs: [] });
+    expect(fake.state.phoneRequests ?? 0).toBe(asked);
+    rec.disableRequestSending = false;
   });
   it("the phone doesn't answer (off, no signal): says so, after waiting", async () => {
     fake.onPhone(PERSON, older(60, 1_600_000_000));

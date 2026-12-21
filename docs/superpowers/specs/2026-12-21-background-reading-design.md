@@ -592,3 +592,13 @@ What this means in the code:
   kv `phone.v3.*` starts afresh (the v1/v2 lists are wrong). The members check waits up to 8 s for a group just
   made (WhatsApp loads its members a moment later) and, if they still haven't come, says so instead of "someone
   else is in it" (`whoIsIn`: me / others / unknown).
+- **1.5.3**: 1.5.2 was wrong about 4. WhatsApp's own "get older messages" link (WAWebConversationLoadMoreMessages
+  HistorySync) asks only at 0 (and 5 where a gate allows it); at 4 it says to use the phone. Asking 4s and the
+  "maybe" chats made requests the phone ignored; WhatsApp counts each unanswered one (10 s,
+  `history_sync_on_demand_timeout_ms`) and after 10 in 2 hours (`..._failure_limit`, `..._cooldown_sec` 7200)
+  stops sending for 2 hours, dropping requests silently (`historySyncOnDemandRequestsFailureRecord.
+  disableRequestSending`, in memory). Now: asks as WhatsApp does, one request a chat at a time, waits 15 s, one
+  unanswered request moves on; the brake is read and waited out (Settings: "starts again around HH:MM"). Settings
+  › AI search: "Get older messages from your phone" (on by default; off stops, on carries on from where it was),
+  and Continue while it waits 10 minutes for the phone. The thinking line: a dash (⠒⠒) sweeping across five spots
+  and back, Knight Rider style.

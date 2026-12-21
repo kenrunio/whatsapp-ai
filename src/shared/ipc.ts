@@ -101,6 +101,7 @@ export const CH = {
   sCopyCliCmd: "settings:copyCliCmd",
   sOpenCliGuide: "settings:openCliGuide",
   sArchiveDelete: "settings:archiveDelete",
+  sArchivePhoneContinue: "settings:archivePhoneContinue",
   sAssistantCreate: "settings:assistantCreate",
   /** the assistant's memory document (markdown) */
   sMemoryGet: "settings:memoryGet",

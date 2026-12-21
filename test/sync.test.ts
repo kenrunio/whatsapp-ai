@@ -25,8 +25,8 @@ class FakeReader {
   /** requests the phone doesn't answer, counted down */
   silent = 0;
   off = false;
-  /** chats WhatsApp isn't sure about (3, not in the history): the phone ignores them */
-  unsure = new Set<string>();
+  /** WhatsApp's brake on asking the phone: on for this many requests */
+  paused = 0;
   /** chats whose request fails */
   throwing = new Set<string>();
   onLetGo: (id: string) => void = () => {};
@@ -50,12 +50,15 @@ class FakeReader {
       const [id] = args as [string];
       if (this.off) return { off: true, more: false, answered: false, msgs: [] } as T;
       if (this.throwing.has(id)) throw new Error("rate-limited");
-      if (this.unsure.has(id)) return { off: false, more: true, sure: false, answered: false, msgs: [] } as T;
+      if (this.paused > 0) {
+        this.paused--;
+        return { off: false, paused: true, until: Date.now() + 3_600_000, more: true, answered: false, msgs: [] } as T;
+      }
       const left = this.phone[id] ?? [];
       if (!left.length) return { off: false, more: false, answered: false, msgs: [] } as T;
       if (this.silent > 0) {
         this.silent--;
-        return { off: false, more: true, sure: true, answered: false, msgs: [] } as T;
+        return { off: false, more: true, answered: false, msgs: [] } as T;
       }
       const msgs = left.splice(-2);
       return { off: false, more: left.length > 0, answered: true, msgs } as T;
@@ -341,26 +344,63 @@ describe("older messages from the phone, in layers of three months", () => {
     expect(a.search({ words: ["dan-2y"] }).length).toBe(1);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
-  it("a chat WhatsApp isn't sure about, that the phone ignores, is asked once and dropped: no 10-minute wait", async () => {
-    const extra = ["972500000011@c.us", "972500000012@c.us", "972500000013@c.us", "972500000014@c.us"];
-    for (const id of extra) {
-      r.chats.push(chat(id, id, 10));
-      r.msgs[id] = [m(id, id + "-1", Date.now() - 5 * 86_400_000)];
-      r.unsure.add(id);
-    }
+  it("WhatsApp's brake is on: waits (asking nothing), says until when, then carries on", async () => {
     await s.history();
+    r.paused = 3;
+    const seen: any[] = [];
+    const sleep = async (ms: number) => void (slept.push(ms), seen.push(s.progress().phone.waiting));
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep });
     await s.phone();
-    expect(slept).not.toContain(600_000);
-    for (const id of extra) expect(asked().filter((x) => x === id)).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ why: "whatsapp" });
+    expect(seen[0].until).toBeGreaterThan(Date.now());
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+    expect(s.progress().phone.waiting).toBeNull();
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
-  it("…but not while the phone isn't answering at all", async () => {
-    r.chats = [chat("972500000011@c.us", "Maybe", 10)];
-    r.msgs = { "972500000011@c.us": [m("972500000011@c.us", "x", Date.now() - 5 * 86_400_000)] };
-    r.unsure.add("972500000011@c.us");
+  it("the phone doesn't answer one request: the chat waits for the next round (one unanswered request each, not two)", async () => {
+    await s.history();
+    r.silent = 1;
+    await s.phone();
+    expect(asked().slice(0, 2)).toEqual([BOARD, DAN]);
+  });
+  it("waiting 10 minutes for the phone: says so, and Continue tries again now", async () => {
+    r.chats.push(chat("972500000003@c.us", "Third", 1000));
+    r.msgs["972500000003@c.us"] = [m("972500000003@c.us", "t1", Date.now() - 5 * 86_400_000)];
+    r.phone["972500000003@c.us"] = [m("972500000003@c.us", "third-0y", at(0, 3))];
+    await s.history();
+    r.silent = 3;
+    let woke = false;
+    // a real wait, ended by Continue
+    s = new ArchiveSync(r, () => a, { busy: () => false });
+    const run = s.phone();
+    for (let i = 0; i < 200 && s.progress().phone.waiting?.why !== "phone"; i++) await new Promise((res) => setTimeout(res, 5));
+    expect(s.progress().phone.waiting).toMatchObject({ why: "phone" });
+    expect(s.progress().phone.waiting!.until - Date.now()).toBeGreaterThan(9 * 60_000);
+    woke = s.continuePhone();
+    await run;
+    expect(woke).toBe(true);
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+  });
+  it("turned off: stops where it is; turned on again: carries on from there", async () => {
+    let on = true;
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {}, phoneOn: () => on });
+    await s.history();
+    r.onLetGo = (id) => id === BOARD && (on = false);
+    await s.phone();
+    expect(asked()).toEqual([BOARD]);
+    expect(s.progress().phone.finishedAt).toBe(0);
+    r.calls.length = 0;
+    r.onLetGo = () => {};
+    on = true;
+    await s.phone();
+    expect(asked()[0]).toBe(DAN);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("turned off: not started", async () => {
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {}, phoneOn: () => false });
     await s.history();
     await s.phone();
-    expect(s.progress().phone.finishedAt).toBe(0);
+    expect(asked()).toEqual([]);
   });
   it("1.5.0's and 1.5.1's lists of finished chats aren't trusted (they were wrong): every chat is asked again", async () => {
     a.setKv("phone.v1.chats", JSON.stringify([DAN, BOARD]));

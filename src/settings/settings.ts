@@ -12,10 +12,10 @@ interface View {
     app: { closeToTray: boolean; startAtLogin: boolean };
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
     google: { email: string; gmail?: boolean };
-    archive: { enabled: boolean };
+    archive: { enabled: boolean; phone: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; finishedAt: number } }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; finishedAt: number; waiting?: { why: "phone" | "whatsapp"; until: number } | null } }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -42,6 +42,7 @@ interface Api {
   copyCliCmd(): Promise<R<boolean>>;
   openCliGuide(): Promise<R<boolean>>;
   deleteArchive(): Promise<R<View>>;
+  phoneContinue(): Promise<R<View>>;
   createAssistant(): Promise<R<View>>;
   memory(): Promise<R<string>>;
   saveMemory(md: string): Promise<R<string>>;
@@ -187,6 +188,7 @@ function render() {
 
 const num = (n: number) => n.toLocaleString("en-US");
 const month = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+const clockAt = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /** 1,536 → "1.5 KB" */
@@ -196,6 +198,10 @@ function renderArchive() {
   const s = view.settings;
   const a = view.archive;
   $<HTMLInputElement>("archiveOn").checked = s.archive.enabled;
+  const phoneBox = $<HTMLInputElement>("archivePhone");
+  phoneBox.checked = s.archive.phone;
+  phoneBox.disabled = !s.archive.enabled;
+  phoneBox.closest("label")!.classList.toggle("off", !s.archive.enabled);
   let state = "Off.";
   if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.typical ?? a.since ? `, going back to around ${month(a.typical ?? a.since!)}` : ""}.` : "On. Nothing kept yet.";
   // its size on disk
@@ -208,7 +214,7 @@ function renderArchive() {
     const reading = p.total > 0 && p.done < p.total;
     // then older messages from his phone, busiest chats first
     const ph = p.phone ?? { layer: 0, layers: 0, back: 0, done: 0, total: 0, finishedAt: 0 };
-    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.layers > 0;
+    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.layers > 0 && s.archive.phone;
     // going back three months at a time across all chats: each layer an equal part of the bar
     const overall = fetching ? (ph.layer + (ph.total ? Math.min(ph.done, ph.total) / ph.total : 1)) / ph.layers : 0;
     const pct = (d: number, t: number) => Math.floor((100 * d) / t);
@@ -221,11 +227,22 @@ function renderArchive() {
         ? `Getting older messages from your phone, three months at a time: going back to ${ph.layer === ph.layers - 1 ? `${month(ph.back)} (3 years)` : month(ph.back)}, chat ${num(Math.min(ph.done + 1, ph.total))} of ${num(ph.total)} · ${Math.floor(100 * overall)}% overall… Your phone needs to be on and online.`
         : ph.finishedAt
           ? `All chats are in, with older messages from your phone (up to 3 years), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
+          : p.finishedAt && !s.archive.phone
+            ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Getting older messages from your phone is off${ph.layers ? `: it had gone back to ${month(ph.back)}` : ""}; tick the box to carry on from there. New messages are added as they come.`
           : p.finishedAt
             ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Older messages from your phone come next. New messages are added as they come.`
             : "The history WhatsApp Web holds is read once WhatsApp has loaded.";
     if (p.failed.length) h += ` Couldn't read ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${num(p.failed.length - 5)} more` : ""}: tried again at the next start.`;
     $("historyState").textContent = h;
+    // waiting: for the phone (Continue asks again now), or for WhatsApp's own pause
+    const w = fetching ? ph.waiting : null;
+    $("phoneWait").hidden = !w;
+    $("phoneContinue").hidden = w?.why !== "phone";
+    if (w)
+      $("phoneWaitText").textContent =
+        w.why === "phone"
+          ? `Waiting: your phone didn't answer the last few chats (is it on and online?). Trying again at ${clockAt(w.until)}.`
+          : `Waiting: WhatsApp has paused asking your phone after 10 requests it didn't answer. It starts again around ${clockAt(w.until)}.`;
     $("historyState").className = `small${p.failed.length ? " warn" : ""}`;
   }
   if (!a && view.archiveProblem) state = view.archiveProblem;
@@ -546,6 +563,8 @@ async function init() {
   }
   api.onGoto(goto);
   onChange("archiveOn", (_v, el) => ({ archive: { enabled: el.checked } }));
+  onChange("archivePhone", (_v, el) => ({ archive: { phone: el.checked } }));
+  $("phoneContinue").addEventListener("click", () => void run(api.phoneContinue(), "Asking your phone again"));
   onChange("assistantOn", (_v, el) => ({ assistant: { enabled: el.checked } }));
   $("turnOnSearch").addEventListener("click", () => void run(api.set({ archive: { enabled: true } }), "AI search is on"));
   $("openMemory").addEventListener("click", () => void openMemory());

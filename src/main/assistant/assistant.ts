@@ -354,7 +354,7 @@ export class Assistant {
       // 👀 under his question, and a thinking line at once (WhatsApp shows him no typing of his own);
       // its dots come one a second and go again (each a WhatsApp edit); the line becomes the answer
       await quiet("react", groupId, qId, "👀");
-      const thinking = thinkingLine(this.prefix(), DOT_FIELD - 3);
+      const thinking = thinkingLine(this.prefix(), sweep(0));
       this.sending.add(thinking);
       try {
         thinkingId = await calls.call<string>("sendText", groupId, thinking);
@@ -365,16 +365,15 @@ export class Assistant {
         this.sending.delete(thinking);
       }
       if (thinkingId) {
-        let at = DOT_FIELD - 3;
+        let step = 0;
         let busy = false;
         const id = thinkingId;
         dots = setInterval(() => {
           if (busy) return; // WhatsApp slow: skip a beat rather than queue edits
           busy = true;
-          // one place left each time; from the left edge back to the right
-          at = at === 0 ? DOT_FIELD - 3 : at - 1;
+          // one place a step, sweeping right and back
           dotEdit = calls
-            .call("editText", groupId, id, thinkingLine(this.prefix(), at))
+            .call("editText", groupId, id, thinkingLine(this.prefix(), sweep(++step)))
             .catch(() => {
               if (dots) clearInterval(dots); // an edit failed: the dots stop, the answer still replaces the line
             })
@@ -446,14 +445,21 @@ function textOf(m: BgMsg): string {
   return m.text.trim() || `(${m.kind})`;
 }
 
-/** The thinking line: "💭" and three dots in a field of DOT_FIELD equal-width cells, at `at` (0 = left).
- *  Braille cells: a blank one is the space and ⠄ the dot; every cell is as wide as the next and WhatsApp
- *  doesn't trim blank ones (it trims spaces), so the line keeps its width as the dots move. */
-export const DOT_FIELD = 8;
+/** The thinking line: "💭" and a short dash sweeping across DOT_FIELD equal-width spots, like Knight Rider:
+ *  right, then back left, and so on (each step a WhatsApp edit). Braille cells keep every spot the same width
+ *  in any font: ⠀ is the blank, ⠒ (two middle dots) half the dash, so its dots sit close together. */
+export const DOT_FIELD = 5;
+const DASH = 2;
 const BLANK = "\u2800";
-const DOT = "\u2804";
-export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${BLANK.repeat(at)}${DOT.repeat(3)}${BLANK.repeat(DOT_FIELD - 3 - at)}`;
-const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804]+)$/u.test(rest);
+const DOT = "\u2812";
+export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${BLANK.repeat(at)}${DOT.repeat(DASH)}${BLANK.repeat(DOT_FIELD - DASH - at)}`;
+/** the dash's place at step n: 0, 1, 2, 3, 2, 1, 0, 1, … */
+export const sweep = (n: number) => {
+  const end = DOT_FIELD - DASH;
+  const k = n % (2 * end);
+  return k <= end ? k : 2 * end - k;
+};
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+)$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

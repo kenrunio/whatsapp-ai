@@ -369,6 +369,15 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       if (typeof gate?.isHistorySyncOnDemandEnabled === "function" && !gate.isHistorySyncOnDemandEnabled()) return { off: true, more: false, answered: false, msgs: [] };
       const req = tryReq("WAWebSendNonMessageDataRequest");
       if (typeof req?.sendPeerDataOperationRequest !== "function") throw new Error("WhatsApp doesn't offer getting older messages from the phone here.");
+      // WhatsApp's own brake: after 10 requests the phone didn't answer within 2 hours, it sends none for 2 hours
+      // (dropping them without a word). Respected: nothing is asked meanwhile, and the caller waits.
+      const odu = tryReq("WAWebNonMessageDataRequestHistorySyncOnDemandUtils");
+      const brake = odu?.historySyncOnDemandRequestsFailureRecord;
+      const ab = (k, d) => { try { const v = tryReq("WAWebABProps")?.getABPropConfigValue(k); return typeof v === "number" && v > 0 ? v : d; } catch { return d; } };
+      if (brake?.disableRequestSending) {
+        const from = num(brake.firstFailureRequestTimeStampSec) * 1000 || Date.now();
+        return { off: false, paused: true, until: from + ab("history_sync_on_demand_cooldown_sec", 7200) * 1000, more: true, answered: false, msgs: [] };
+      }
       const load = tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs;
       const col = get(c, map.chat.msgs);
       let st = phoneState.get(chatId);
@@ -398,17 +407,18 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       };
       await loadAll();
       const before = oldest();
-      // WhatsApp's values (Dec 2026): 0 more on the phone, 2 incomplete, 4 an on-demand fetch done but more
-      // remain: more, for sure. 1 nothing more, 5 more but no access: nothing to ask. 3 not in the history,
-      // 6 paused, or missing: maybe, so asked once (sure: false)
+      // asked only when WhatsApp's own "get older messages" link would ask (Dec 2026): 0 (more on the phone),
+      // and 5 (more, no access) where WhatsApp offers it for that. 4 (an on-demand fetch done, the rest only on
+      // the phone), 1 (nothing more), 2, 3, 6 and a missing value: WhatsApp doesn't ask, so neither does this.
       const kind = () => get(c, map.chat.moreOnPhone || ["endOfHistoryTransferType"]);
-      const more = () => kind() !== 1 && kind() !== 5;
-      const sure = () => [0, 2, 4, 1, 5].includes(kind());
+      const more = () => kind() === 0 || (kind() === 5 && !!gate?.isHistorySyncOnDemandCompleteCompanionEnabled?.());
+      // one request a chat at a time, like WhatsApp
+      const inFlight = () => { try { return [...(odu?.inFlightHistorySyncOnDemandRequests?.values?.() ?? [])].some((j) => wid(j) === wid(c.id)); } catch { return false; } };
       let answered = false;
-      if (more()) {
+      if (more() && !inFlight()) {
         await req.sendPeerDataOperationRequest(3, { chatId: c.id });
-        // a "maybe" gets less time: the phone answers within seconds when it has them
-        const wait = o.waitMs || (sure() ? 40000 : 15000), step = o.stepMs || 2000;
+        // WhatsApp gives the phone 10 seconds (then counts a failure toward its brake): a little longer here
+        const wait = o.waitMs || ab("history_sync_on_demand_timeout_ms", 10000) + 5000, step = o.stepMs || 2000;
         for (let waited = 0; waited < wait && !answered; waited += step) {
           await sleep(step);
           await loadAll();
@@ -417,7 +427,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       }
       const msgs = chatMsgs(c).filter((m) => t(m) < before).map((m) => toMsg(m));
       trim();
-      return { off: false, more: more(), sure: sure(), answered, msgs };
+      return { off: false, more: more(), answered, msgs };
     },
     letGo: (chatId) => {
       const st = phoneState.get(chatId);

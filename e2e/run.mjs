@@ -716,9 +716,16 @@ try {
   await settings.locator("#archiveState", { hasText: /messages in \d+ chats/ }).waitFor({ timeout: 20000 });
   check(savedSettings().archive.enabled && (await settings.locator("#searchOffNote").isHidden()), `Turn on AI search: it reads what WhatsApp Web holds (${await settings.locator("#archiveState").textContent()})`);
   check(/Background reading works/.test(await settings.locator("#readingState").textContent()), "Settings says background reading works");
+  check((await settings.locator("#archivePhone").isChecked()) && (await settings.locator("#archivePhone").isEnabled()), "\"Get older messages from your phone\" is ticked by default");
   await settings.locator("#historyState", { hasText: "with older messages from your phone" }).waitFor({ timeout: 60000 }).catch(() => {});
   const phoneAsked = (await fakeState()).phoneRequests ?? 0;
   check(phoneAsked >= 2 && /with older messages from your phone/.test(await settings.locator("#historyState").textContent()), `…then each chat's older messages from the phone, until it has nothing older (${phoneAsked} requests: ${await settings.locator("#historyState").textContent()})`);
+  await settings.locator("#archivePhone").uncheck();
+  await settings.waitForTimeout(400);
+  check(savedSettings().archive.phone === false, "…and can be turned off (saved)");
+  await settings.locator("#archivePhone").check();
+  await settings.waitForTimeout(400);
+  check(savedSettings().archive.phone === true, "…and on again");
   await settings.locator("#assistantName").fill("Edith");
   await settings.locator("#createAssistant").click();
   await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });
@@ -760,7 +767,7 @@ try {
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
   const thinking = (await fakeState()).sent.at(-1);
-  check(/^\*Edith:\* 💭 [\u2800\u2804]{8}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  check(/^\*Edith:\* 💭 [\u2800\u2812]{5}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
   check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);

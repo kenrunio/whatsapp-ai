@@ -42,6 +42,8 @@
   const Groups = new Collection();
   let seq = 1000;
   const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], opened: [], edited: [], sendBroken: false, editBroken: false };
+  // WhatsApp's brake on asking the phone (WAWebNonMessageDataRequestHistorySyncOnDemandUtils)
+  const onDemand = { historySyncOnDemandRequestsFailureRecord: { disableRequestSending: false, failureCount: 0 }, inFlightHistorySyncOnDemandRequests: new Map() };
 
   function makeMsg(chatId, o) {
     const id = o.id ?? `${o.fromMe ? "true" : "false"}_${chatId}_M${seq++}`;
@@ -127,16 +129,19 @@
       sendPeerDataOperationRequest: async (type, o) => {
         const chat = o && o.chatId && Chat.get(o.chatId._serialized ?? o.chatId);
         if (type !== 3 || !chat) throw new Error("bad request");
+        // WhatsApp's brake: sends nothing, says nothing
+        if (onDemand.historySyncOnDemandRequestsFailureRecord.disableRequestSending) return null;
         state.phoneRequests = (state.phoneRequests ?? 0) + 1;
         if (state.phoneOffline) return;
         setTimeout(() => {
           chat.earlier.unshift(...chat.onPhone.splice(-50));
-          // like WhatsApp (Dec 2026): 4 = "on-demand fetch done, but more remain on the phone"; 1 = nothing more
-          chat.endOfHistoryTransferType = chat.onPhone.length ? 4 : 1;
+          // like WhatsApp: 0 while the phone has more it can send; then 4 (the rest only on the phone) or 1
+          chat.endOfHistoryTransferType = chat.onPhone.length ? 0 : state.phoneRestOnPhone ? 4 : 1;
         }, state.phoneDelay ?? 30);
       },
     },
-    WAWebSyncGatingUtils: { isHistorySyncOnDemandEnabled: () => !state.phoneOff },
+    WAWebSyncGatingUtils: { isHistorySyncOnDemandEnabled: () => !state.phoneOff, isHistorySyncOnDemandCompleteCompanionEnabled: () => false },
+    WAWebNonMessageDataRequestHistorySyncOnDemandUtils: onDemand,
     // the real one (Dec 2026): sendMessageEdit(msg, text, options) — options read as below
     WAWebSendMessageEditAction: {
       sendMessageEdit: async (msg, text, opts) => {
@@ -220,6 +225,7 @@
     ME,
     ME_LID,
     state,
+    onDemand,
     Msg,
     Chat,
     makeChat,

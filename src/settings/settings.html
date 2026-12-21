@@ -61,9 +61,11 @@
         <label class="check"><input id="archiveOn" type="checkbox" /> Turn on AI search</label>
         <p class="small" id="archiveState"></p>
         <p class="small" id="archiveSize" hidden></p>
+        <label class="check sub"><input id="archivePhone" type="checkbox" /> Get older messages from your phone</label>
         <div id="historyBox" hidden>
           <p class="small" id="historyState"></p>
           <progress id="historyBar" max="1" value="0" aria-labelledby="historyState"></progress>
+          <p class="small" id="phoneWait" hidden><span id="phoneWaitText"></span> <button id="phoneContinue" type="button">Continue</button></p>
         </div>
         <p class="small" id="readingState"></p>
         <p><button id="deleteArchive" type="button">Delete what AI search kept…</button></p>

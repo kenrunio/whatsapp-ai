@@ -182,8 +182,8 @@ describe("the assistant", () => {
       return `Answer to: ${i.question}`;
     };
     await ask(msg(GROUP, "q"));
-    // no word: three dots in a field of eight equal-width cells (braille: a blank is the space, ⠄ the dot)
-    expect(seen).toEqual(["*Edith:* 💭 ⠀⠀⠀⠀⠀⠄⠄⠄"]);
+    // no word: a short dash (two braille cells of middle dots, ⠒⠒) at the left of five equal-width spots
+    expect(seen).toEqual(["*Edith:* 💭 ⠒⠒⠀⠀⠀"]);
   });
   it("the dots move one place a second, then start again; the answer is the last edit", async () => {
     a.stop();
@@ -200,8 +200,8 @@ describe("the assistant", () => {
       dotsMs = 60_000;
     }
     const texts = r.edits.map((e) => e.text);
-    // the dots move left through the spaces, then start again at the right; the line keeps its width
-    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 ⠀⠀⠀⠀⠄⠄⠄⠀', '*Edith:* 💭 ⠀⠀⠀⠄⠄⠄⠀⠀', '*Edith:* 💭 ⠀⠀⠄⠄⠄⠀⠀⠀', '*Edith:* 💭 ⠀⠄⠄⠄⠀⠀⠀⠀', '*Edith:* 💭 ⠄⠄⠄⠀⠀⠀⠀⠀', '*Edith:* 💭 ⠀⠀⠀⠀⠀⠄⠄⠄']);
+    // like Knight Rider: the dash sweeps right, then back left, and so on; the line keeps its width
+    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 ⠀⠒⠒⠀⠀', '*Edith:* 💭 ⠀⠀⠒⠒⠀', '*Edith:* 💭 ⠀⠀⠀⠒⠒', '*Edith:* 💭 ⠀⠀⠒⠒⠀', '*Edith:* 💭 ⠀⠒⠒⠀⠀', '*Edith:* 💭 ⠒⠒⠀⠀⠀']);
     expect(new Set(texts.slice(0, 6).map((t) => [...t].length)).size).toBe(1);
     expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;

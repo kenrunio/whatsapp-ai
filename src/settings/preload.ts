@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("settingsApi", {
   copyCliCmd: call(CH.sCopyCliCmd),
   openCliGuide: call(CH.sOpenCliGuide),
   deleteArchive: call(CH.sArchiveDelete),
+  phoneContinue: call(CH.sArchivePhoneContinue),
   createAssistant: call(CH.sAssistantCreate),
   memory: call(CH.sMemoryGet),
   saveMemory: call(CH.sMemorySave),
