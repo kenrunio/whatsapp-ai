@@ -11,7 +11,8 @@ export interface ReadingMap {
   where: { msgs: [string, string]; chats: [string, string] };
   /** ack (sent / delivered / read) is optional: maps self-healing saved before 1.3.9 have none */
   msg: Record<MsgField, string[]> & { ack?: string[] };
-  chat: Record<ChatField, string[]>;
+  /** moreOnPhone (the phone has older messages) is optional: maps saved before 1.5.0 have none */
+  chat: Record<ChatField, string[]> & { moreOnPhone?: string[] };
 }
 
 export type MsgField = "id" | "chatId" | "fromMe" | "author" | "from" | "senderName" | "t" | "type" | "body" | "caption" | "filename" | "quotedId" | "forwarded" | "mentions" | "edited" | "viewOnce" | "isNew";
@@ -59,6 +60,7 @@ export const DEFAULT_MAP: ReadingMap = {
     ephemeral: ["ephemeralDuration"],
     t: ["t"],
     msgs: ["msgs"],
+    moreOnPhone: ["endOfHistoryTransferType"],
   },
 };
 

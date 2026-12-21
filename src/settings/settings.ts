@@ -15,7 +15,7 @@ interface View {
     archive: { enabled: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { done: number; total: number; finishedAt: number } }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -206,14 +206,22 @@ function renderArchive() {
   if (a) {
     const p = a.progress;
     const reading = p.total > 0 && p.done < p.total;
+    // then older messages from his phone, busiest chats first
+    const ph = p.phone ?? { done: 0, total: 0, finishedAt: 0 };
+    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.total > 0 && ph.done < ph.total;
+    const pct = (d: number, t: number) => Math.floor((100 * d) / t);
     const bar = $<HTMLProgressElement>("historyBar");
-    bar.hidden = !reading;
-    bar.value = reading ? p.done / p.total : 1;
+    bar.hidden = !reading && !fetching;
+    bar.value = reading ? p.done / p.total : fetching ? ph.done / ph.total : 1;
     let h = reading
-      ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${Math.floor((100 * p.done) / p.total)}%)…`
-      : p.finishedAt
-        ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. New messages are added as they come.`
-        : "The history WhatsApp Web holds is read once WhatsApp has loaded.";
+      ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${pct(p.done, p.total)}%)…`
+      : fetching
+        ? `Getting older messages from your phone, busiest chats first: ${num(ph.done)} of ${num(ph.total)} chats (${pct(ph.done, ph.total)}%)… Your phone needs to be on and online; it goes back up to 3 years.`
+        : ph.finishedAt
+          ? `All chats are in, with older messages from your phone (up to 3 years), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
+          : p.finishedAt
+            ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Older messages from your phone come next. New messages are added as they come.`
+            : "The history WhatsApp Web holds is read once WhatsApp has loaded.";
     if (p.failed.length) h += ` Couldn't read ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${num(p.failed.length - 5)} more` : ""}: tried again at the next start.`;
     $("historyState").textContent = h;
     $("historyState").className = `small${p.failed.length ? " warn" : ""}`;

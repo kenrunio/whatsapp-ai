@@ -8,7 +8,8 @@ layout; the design record is `docs/superpowers/specs/2026-10-23-whatsapp-ai-desi
 - **WhatsApp Web's in-page data (its modules and collections) is touched only by
   `src/preload/internals.ts`**, through the reading map (`src/shared/bg.ts`); keep
   `e2e/fixture/fake-wa.js` mirroring what it relies on. Self-healing may change the map's property
-  names only, never code; actions (send, edit his own message, react, typing, create group, description) are never
+  names only, never code; actions (send, edit his own message, react, typing, create group, description, asking his own
+  phone for a chat's older messages) are never
   discovered by the AI.
 - The AI code is a port of the author's mail app ClassicMail (`../ClassicMail/src-tauri/src/ai` when
   checked out next to this repo). Prompts, the JSON reply handling and the tool-use loop should stay

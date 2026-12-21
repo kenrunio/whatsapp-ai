@@ -185,6 +185,11 @@ describe("recent messages", () => {
     expect(a.recentMessages(5).map((m) => m.text)).toEqual(["newer", "older"]);
     expect(a.recentMessages(1)[0]).toMatchObject({ chatId: DAN, text: "newer" });
   });
+  it("only since a time: older ones (fetched from the phone) aren't in WhatsApp's memory to check against", () => {
+    a.addMessage(msg(DAN, "from the phone", { t: 1000 }));
+    a.addMessage(msg(DAN, "this week", { t: 5000 }));
+    expect(a.recentMessages(5, 2000).map((m) => m.text)).toEqual(["this week"]);
+  });
 });
 
 describe("notes and the reading map", () => {

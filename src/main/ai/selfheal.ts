@@ -36,6 +36,7 @@ export const NEEDED = {
     pinned: "set when pinned",
     ephemeral: "disappearing-messages duration (0 = off)",
     t: "last activity, seconds since 1970",
+    moreOnPhone: "a number: 0 when the phone has older messages than WhatsApp Web holds",
     msgs: "the collection of its loaded messages",
   },
 };

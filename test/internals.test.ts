@@ -253,3 +253,44 @@ describe("review fixes: checking a new map", () => {
     expect((await api.call("validate", DEFAULT_MAP, { msgs: [{ id: m.id, chatId: PERSON, text: m.text, fromMe: false }] })).ok).toBe(true);
   });
 });
+
+describe("older messages from the phone", () => {
+  const OPTS = { waitMs: 600, stepMs: 20 };
+  const older = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ body: `old ${i}`, t: from + i }));
+  it("asks the phone, waits for what it sends, and gives only those; then says the phone has nothing older", async () => {
+    fake.onPhone(PERSON, older(120, 1_600_000_000));
+    const r1 = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r1).toMatchObject({ answered: true, more: true });
+    // the newest 50 of the phone's older ones (old 70 … old 119)
+    expect(r1.msgs.map((m: BgMsg) => m.text)).toEqual(Array.from({ length: 50 }, (_, i) => `old ${70 + i}`));
+    const r2 = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r2.msgs).toHaveLength(50);
+    const r3 = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r3).toMatchObject({ answered: true, more: false });
+    expect(r3.msgs).toHaveLength(20);
+    // nothing more: no request
+    const asked = fake.state.phoneRequests;
+    expect((await api.call("olderFromPhone", PERSON, OPTS)).msgs).toEqual([]);
+    expect(fake.state.phoneRequests).toBe(asked);
+  });
+  it("keeps only a few of them in WhatsApp's memory meanwhile, and lets them all go at the end", async () => {
+    const start = fake.Chat.get(PERSON).msgs.list.length;
+    fake.onPhone(PERSON, older(400, 1_600_000_000));
+    for (let i = 0; i < 4; i++) await api.call("olderFromPhone", PERSON, OPTS);
+    expect(fake.Chat.get(PERSON).msgs.list.length).toBeLessThanOrEqual(start + 100);
+    await api.call("letGo", PERSON);
+    expect(fake.Chat.get(PERSON).msgs.list.length).toBe(start);
+  });
+  it("the phone doesn't answer (off, no signal): says so, after waiting", async () => {
+    fake.onPhone(PERSON, older(60, 1_600_000_000));
+    fake.state.phoneOffline = true;
+    const r = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r).toMatchObject({ answered: false, more: true, msgs: [] });
+  });
+  it("WhatsApp has the feature off for this account: says so, asks nothing", async () => {
+    fake.onPhone(PERSON, older(60, 1_600_000_000));
+    fake.state.phoneOff = true;
+    expect(await api.call("olderFromPhone", PERSON, OPTS)).toMatchObject({ off: true, more: false, msgs: [] });
+    expect(fake.state.phoneRequests ?? 0).toBe(0);
+  });
+});

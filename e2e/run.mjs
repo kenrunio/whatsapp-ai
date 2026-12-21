@@ -710,6 +710,9 @@ try {
   await settings.locator("#archiveState", { hasText: /messages in \d+ chats/ }).waitFor({ timeout: 20000 });
   check(savedSettings().archive.enabled && (await settings.locator("#searchOffNote").isHidden()), `Turn on AI search: it reads what WhatsApp Web holds (${await settings.locator("#archiveState").textContent()})`);
   check(/Background reading works/.test(await settings.locator("#readingState").textContent()), "Settings says background reading works");
+  await settings.locator("#historyState", { hasText: "with older messages from your phone" }).waitFor({ timeout: 60000 }).catch(() => {});
+  const phoneAsked = (await fakeState()).phoneRequests ?? 0;
+  check(phoneAsked >= 2 && /with older messages from your phone/.test(await settings.locator("#historyState").textContent()), `…then each chat's older messages from the phone, until it has nothing older (${phoneAsked} requests: ${await settings.locator("#historyState").textContent()})`);
   await settings.locator("#assistantName").fill("Edith");
   await settings.locator("#createAssistant").click();
   await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });

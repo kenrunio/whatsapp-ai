@@ -449,7 +449,7 @@ function registerIpc() {
     if (patch.archive) {
       openArchive();
       // just turned on: read what WhatsApp holds now
-      if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).catch(() => undefined);
+      if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).then(() => sync.phone()).catch(() => undefined);
     }
     if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
     return changed();
@@ -796,6 +796,8 @@ async function readingStarted() {
   await sync.catchUp();
   await assistantStarted().catch((e) => console.error("assistant:", e));
   await sync.history();
+  // then each chat's older messages from his phone (in the background, for hours: not awaited further)
+  void sync.phone().catch((e) => console.error("older from the phone:", e));
 }
 
 /** why the archive couldn't be opened, for Personal Settings */

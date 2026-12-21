@@ -81,6 +81,10 @@
       t: o.t ?? Math.floor(Date.now() / 1000),
       msgs: new Collection(),
       earlier: [],
+      // older messages only the phone has: asked for with sendPeerDataOperationRequest (about 50 a time)
+      onPhone: [],
+      // as on the real one: 0 = the phone has more, 1 = it has nothing older
+      endOfHistoryTransferType: 1,
     };
     c.msgs.msgLoadState = { noEarlierMsgs: false };
     Chat.list.push(c);
@@ -117,6 +121,21 @@
         return more;
       },
     },
+    // the phone's older messages (the real one, Dec 2026: sendPeerDataOperationRequest(3, { chatId }); the
+    // phone answers in the background, the messages land where loadEarlierMsgs finds them)
+    WAWebSendNonMessageDataRequest: {
+      sendPeerDataOperationRequest: async (type, o) => {
+        const chat = o && o.chatId && Chat.get(o.chatId._serialized ?? o.chatId);
+        if (type !== 3 || !chat) throw new Error("bad request");
+        state.phoneRequests = (state.phoneRequests ?? 0) + 1;
+        if (state.phoneOffline) return;
+        setTimeout(() => {
+          chat.earlier.unshift(...chat.onPhone.splice(-50));
+          if (!chat.onPhone.length) chat.endOfHistoryTransferType = 1;
+        }, state.phoneDelay ?? 30);
+      },
+    },
+    WAWebSyncGatingUtils: { isHistorySyncOnDemandEnabled: () => !state.phoneOff },
     // the real one (Dec 2026): sendMessageEdit(msg, text, options) — options read as below
     WAWebSendMessageEditAction: {
       sendMessageEdit: async (msg, text, opts) => {
@@ -206,6 +225,12 @@
     addMsg,
     /** an incoming message, as WhatsApp delivers it */
     incoming: (chatId, body, o = {}) => addMsg(chatId, { ...o, body, isNewMsg: true }),
+    /** older messages only the phone has */
+    onPhone: (chatId, list) => {
+      const c = Chat.get(chatId);
+      c.onPhone.push(...list.map((o) => makeMsg(chatId, o)));
+      c.endOfHistoryTransferType = 0;
+    },
     /** older messages only loadEarlierMsgs brings */
     earlier: (chatId, list) => {
       const c = Chat.get(chatId);

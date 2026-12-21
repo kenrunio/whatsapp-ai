@@ -27,6 +27,8 @@
         f.addMsg("120363111111@g.us", { body: "see you", t: t - 1500, author: "972501234567@c.us", senderName: "Dan" });
         f.addMsg("120363222222@g.us", { body: "results out", t: t - 86400, author: "972501234567@c.us", senderName: "Dan" });
         f.addMsg("972509999999@c.us", { body: "ok", t: t - 2100, senderName: "Yael" });
+        // older messages only the phone has (AI search asks for them after the history)
+        f.onPhone("120363222222@g.us", Array.from({ length: 60 }, (_, i) => ({ body: i === 0 ? "the 2024 budget was approved" : `older ${i}`, t: t - 400 * 86400 + i * 60, author: "972501234567@c.us", senderName: "Dan" })));
       })();
     </script>
     <meta charset="utf-8" />

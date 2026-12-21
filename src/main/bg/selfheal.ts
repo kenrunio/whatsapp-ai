@@ -99,7 +99,8 @@ export async function healReading(d: HealDeps): Promise<"healed" | "failed" | "s
   // 2. what the map must read: the marker, and messages the archive already knows
   const me = await d.reader.call<{ pn: string; lid: string }>("me").catch(() => ({ pn: "", lid: "" }));
   const archive = d.archive();
-  const known = archive?.recentMessages(300) ?? [];
+  // the last 30 days only: older ones (the history, the phone's) were let go from WhatsApp's memory
+  const known = archive?.recentMessages(300, Date.now() - 30 * 86_400_000) ?? [];
   const expected: Expected = { marker: { chatId: where.id, text }, msgs: known.map((m) => ({ id: m.id, chatId: m.chatId, text: m.text, fromMe: m.fromMe })), chats: [{ id: where.id, name: where.name }] };
   const current = archive?.getMap() ?? loadMap();
 

@@ -564,3 +564,15 @@ What this means in the code:
   it is undone in other chats. `google.gmail` is in the defaults (mergeSettings dropped it, so a sign-in that
   granted Gmail still read "not allowed") and is taken from the scopes Google returns at every token renewal;
   Settings asks for a renewal (at most once a minute) while it shows Gmail as not allowed.
+- **1.5.0**: older messages from his phone (probes on 21 Dec 2026: 625 of 1,088 chats had
+  `endOfHistoryTransferType` 0; one request brought 49 older messages in under 10 s; WhatsApp's limit for
+  desktops is 1,095 days). After the history, `ArchiveSync.phone()` goes through the chats busiest first
+  (`messageCounts`), one request at a time: the page's `olderFromPhone` sends
+  `WAWebSendNonMessageDataRequest.sendPeerDataOperationRequest(3, { chatId })`, then loads (up to 40 s) what
+  arrives and gives only messages older than the chat had; WhatsApp's memory keeps the chat's own messages
+  and the oldest 50 (the next load starts there), and `letGo` lets the rest go after the chat. A chat is done
+  when the phone has nothing older (`moreOnPhone`, an optional map field) or at 3 years; done chats are kept
+  in kv `phone.v1.chats`, so a restart carries on; one the phone didn't answer (or stopped answering) is asked
+  again; three such chats in a row: a 10-minute wait. `phone.v1.done` when all are done. Settings shows the
+  progress with the history's bar. Self-healing checks a new map against the last 30 days' messages only
+  (older ones were let go from WhatsApp's memory).

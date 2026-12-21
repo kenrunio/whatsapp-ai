@@ -20,6 +20,12 @@ class FakeReader {
   chats: BgChat[] = [];
   msgs: Record<string, BgMsg[]> = {};
   failing = new Set<string>();
+  /** older messages only the phone has, newest last; handed out 2 at a time */
+  phone: Record<string, BgMsg[]> = {};
+  /** requests the phone doesn't answer, counted down */
+  silent = 0;
+  off = false;
+  onLetGo: (id: string) => void = () => {};
   calls: { op: string; args: unknown[] }[] = [];
   private fns: ((e: BgEvent) => void)[] = [];
   on(fn: (e: BgEvent) => void) {
@@ -35,6 +41,22 @@ class FakeReader {
       const [id, o] = args as [string, { sinceMs?: number; max?: number }];
       if (this.failing.has(id)) throw new Error("boom");
       return (this.msgs[id] ?? []).filter((m) => m.t > (o.sinceMs ?? 0)).slice(-(o.max ?? 300)) as T;
+    }
+    if (op === "olderFromPhone") {
+      const [id] = args as [string];
+      if (this.off) return { off: true, more: false, answered: false, msgs: [] } as T;
+      const left = this.phone[id] ?? [];
+      if (!left.length) return { off: false, more: false, answered: false, msgs: [] } as T;
+      if (this.silent > 0) {
+        this.silent--;
+        return { off: false, more: true, answered: false, msgs: [] } as T;
+      }
+      const msgs = left.splice(-2);
+      return { off: false, more: left.length > 0, answered: true, msgs } as T;
+    }
+    if (op === "letGo") {
+      this.onLetGo(args[0] as string);
+      return true as T;
     }
     throw new Error(op);
   }
@@ -204,5 +226,77 @@ describe("filling the archive", () => {
     });
     await s2.history();
     expect(s2.progress().finishedAt).toBe(0);
+  });
+});
+
+describe("older messages from the phone", () => {
+  const slept: number[] = [];
+  const old = (chatId: string, n: number) => Array.from({ length: n }, (_, i) => msg(chatId, `${chatId}-old${i}`, Date.now() - (400 - i) * 86_400_000));
+  beforeEach(() => {
+    slept.length = 0;
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async (ms) => void slept.push(ms) });
+    // Board is the busiest: asked first
+    r.msgs[BOARD].push(msg(BOARD, "b2", 2100), msg(BOARD, "b3", 2200));
+    r.phone = { [DAN]: old(DAN, 3), [BOARD]: old(BOARD, 5) };
+  });
+  const asked = () => r.calls.filter((c) => c.op === "olderFromPhone").map((c) => c.args[0]);
+  it("only once the history WhatsApp Web holds is read", async () => {
+    await s.phone();
+    expect(asked()).toEqual([]);
+  });
+  it("busiest chat first, each until the phone has nothing older; all stored; then not again", async () => {
+    await s.history();
+    await s.phone();
+    expect([...new Set(asked())]).toEqual([BOARD, DAN]);
+    expect(asked().filter((id) => id === BOARD)).toHaveLength(3);
+    expect(a.search({ words: ["old4"] }).length).toBe(1);
+    expect(r.calls.filter((c) => c.op === "letGo").map((c) => c.args[0])).toEqual([BOARD, DAN]);
+    expect(s.progress().phone).toMatchObject({ done: 2, total: 2 });
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+    r.calls.length = 0;
+    await s.phone();
+    expect(asked()).toEqual([]);
+  });
+  it("carries on after a restart: a chat done isn't asked again", async () => {
+    await s.history();
+    r.onLetGo = (id) => id === BOARD && s.stop();
+    await s.phone();
+    r.calls.length = 0;
+    r.onLetGo = () => {};
+    const again = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {} });
+    await again.phone();
+    expect([...new Set(asked())]).toEqual([DAN]);
+  });
+  it("the phone doesn't answer three chats in a row (off, no signal): waits 10 minutes, then asks again", async () => {
+    r.chats.push(chat("972500000003@c.us", "Third", 1000));
+    r.msgs["972500000003@c.us"] = [msg("972500000003@c.us", "t1", 900)];
+    r.phone["972500000003@c.us"] = old("972500000003@c.us", 2);
+    await s.history();
+    r.silent = 6; // two unanswered requests per chat, three chats
+    await s.phone();
+    expect(slept).toContain(600_000);
+    expect(a.search({ words: ["old4"] }).length).toBe(1); // Board's, after the wait
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("the phone stops answering partway through a chat: that chat isn't done, it's asked again", async () => {
+    await s.history();
+    let n = 0;
+    const call = r.call.bind(r);
+    r.call = (async (op: string, ...args: unknown[]) => {
+      if (op === "olderFromPhone" && args[0] === BOARD && ++n >= 2 && n <= 3) return { off: false, more: true, answered: false, msgs: [] };
+      return call(op, ...args);
+    }) as typeof r.call;
+    await s.phone();
+    expect(s.progress().phone.finishedAt).toBe(0);
+    await s.phone();
+    expect(a.search({ words: ["old4"] }).length).toBe(1);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("WhatsApp has the feature off: stops, and tries again at the next start", async () => {
+    await s.history();
+    r.off = true;
+    await s.phone();
+    expect(asked()).toEqual([BOARD]);
+    expect(s.progress().phone.finishedAt).toBe(0);
   });
 });

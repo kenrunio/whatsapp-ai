@@ -158,6 +158,12 @@ export class Archive {
   }
 
   /** the newest message kept for a chat, ms (0 = none) */
+  /** how many messages each chat has (its busyness) */
+  messageCounts(): Map<string, number> {
+    const rows = this.db.prepare("SELECT chat_id AS id, count(*) AS n FROM messages GROUP BY chat_id").all() as { id: string; n: number }[];
+    return new Map(rows.map((r) => [r.id, r.n]));
+  }
+
   newestT(chatId: string): number {
     const r = this.db.prepare("SELECT max(t) AS t FROM messages WHERE chat_id = ?").get(chatId) as { t: number | null };
     return r.t ?? 0;
@@ -280,8 +286,9 @@ export class Archive {
   }
 
   /** The newest text messages kept (what self-healing checks a new map against). */
-  recentMessages(n: number): { id: string; chatId: string; text: string; fromMe: boolean }[] {
-    const rows = this.db.prepare("SELECT id, chat_id AS chatId, text, from_me AS fromMe FROM messages WHERE kind = 'text' AND text != '' ORDER BY t DESC LIMIT ?").all(Math.max(1, Math.min(n, 1000))) as { id: string; chatId: string; text: string; fromMe: number }[];
+  /** the newest text messages (since sinceMs), for checking a reading map against what WhatsApp holds */
+  recentMessages(n: number, sinceMs = 0): { id: string; chatId: string; text: string; fromMe: boolean }[] {
+    const rows = this.db.prepare("SELECT id, chat_id AS chatId, text, from_me AS fromMe FROM messages WHERE kind = 'text' AND text != '' AND t >= ? ORDER BY t DESC LIMIT ?").all(sinceMs, Math.max(1, Math.min(n, 1000))) as { id: string; chatId: string; text: string; fromMe: number }[];
     return rows.map((r) => ({ ...r, fromMe: !!r.fromMe }));
   }
 

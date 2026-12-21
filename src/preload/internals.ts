@@ -42,6 +42,8 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
   const chatsCol = () => collection(map.where.chats);
   const version = () => String(window.Debug?.VERSION ?? "");
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** olderFromPhone: per chat, the messages it had and how far back (so letGo leaves exactly those) */
+  const phoneState = new Map();
 
   const me = () => {
     const m = tryReq("WAWebUserPrefsMeUser");
@@ -356,6 +358,73 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       setTimeout(release, 15000);
       if (failed) throw new Error("Couldn't load the chat's older messages: " + String(failed?.message ?? failed).slice(0, 120));
       return out;
+    },
+    // older messages from his phone, as WhatsApp Web's own "get older messages from your phone" asks:
+    // sendPeerDataOperationRequest(3, { chatId }); the phone answers in the background and they land where
+    // loadEarlierMsgs finds them. Gives only what came: older than anything the chat had. Meanwhile WhatsApp's
+    // memory keeps the chat's own messages and the oldest few (where the next load starts); letGo lets the rest go.
+    olderFromPhone: async (chatId, o = {}) => {
+      const c = chatOrThrow(chatId);
+      const gate = tryReq("WAWebSyncGatingUtils");
+      if (typeof gate?.isHistorySyncOnDemandEnabled === "function" && !gate.isHistorySyncOnDemandEnabled()) return { off: true, more: false, answered: false, msgs: [] };
+      const req = tryReq("WAWebSendNonMessageDataRequest");
+      if (typeof req?.sendPeerDataOperationRequest !== "function") throw new Error("WhatsApp doesn't offer getting older messages from the phone here.");
+      const load = tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs;
+      const col = get(c, map.chat.msgs);
+      let st = phoneState.get(chatId);
+      if (!st) {
+        const had = chatMsgs(c);
+        st = { had: new Set(had), cutoff: had.length ? num(get(had[0], map.msg.t)) : Math.floor(Date.now() / 1000), noEarlier: col?.msgLoadState?.noEarlierMsgs };
+        phoneState.set(chatId, st);
+      }
+      const t = (m) => num(get(m, map.msg.t));
+      const oldest = () => { const l = chatMsgs(c); return l.length ? t(l[0]) : Infinity; };
+      // load what this PC holds, down to the oldest (the flag "no earlier" doesn't stop it: the phone may have sent more)
+      const loadAll = async () => {
+        for (let i = 0; load && i < 400; i++) {
+          const n = models(get(c, map.chat.msgs)).length;
+          try { await load({ chat: c }); } catch { return; }
+          if (models(get(c, map.chat.msgs)).length === n) return;
+        }
+      };
+      const trim = () => {
+        if (c.active === true) return;
+        const now = get(c, map.chat.msgs);
+        const extra = chatMsgs(c).filter((m) => !st.had.has(m) && t(m) < st.cutoff);
+        const drop = extra.slice(50);
+        if (!drop.length) return;
+        try { now.remove(drop); } catch {}
+        try { msgsCol()?.remove?.(drop); } catch {}
+      };
+      await loadAll();
+      const before = oldest();
+      // only a real 0 says the phone has more (a missing field isn't 0)
+      const more = () => get(c, map.chat.moreOnPhone || ["endOfHistoryTransferType"]) === 0;
+      let answered = false;
+      if (more()) {
+        await req.sendPeerDataOperationRequest(3, { chatId: c.id });
+        const wait = o.waitMs || 40000, step = o.stepMs || 2000;
+        for (let waited = 0; waited < wait && !answered; waited += step) {
+          await sleep(step);
+          await loadAll();
+          answered = oldest() < before;
+        }
+      }
+      const msgs = chatMsgs(c).filter((m) => t(m) < before).map((m) => toMsg(m));
+      trim();
+      return { off: false, more: more(), answered, msgs };
+    },
+    letGo: (chatId) => {
+      const st = phoneState.get(chatId);
+      const c = findChat(chatId);
+      phoneState.delete(chatId);
+      if (!st || !c || c.active === true) return false;
+      const now = get(c, map.chat.msgs);
+      const extra = models(now).filter((m) => !st.had.has(m) && num(get(m, map.msg.t)) < st.cutoff);
+      try { now.remove(extra); } catch {}
+      try { msgsCol()?.remove?.(extra); } catch {}
+      try { if (now.msgLoadState) now.msgLoadState.noEarlierMsgs = st.noEarlier; } catch {}
+      return true;
     },
     sendText: async (chatId, text) => {
       if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");
