@@ -323,8 +323,7 @@ async function alwaysNotify(chat: string, on: boolean) {
 function restyleAssistant(dark: boolean) {
   const name = status.assistantName;
   const keep = new Set<HTMLElement>();
-  // the group is "Edith AI"; she answers as "Edith" (its first name: botName in src/main/assistant/assistant.ts)
-  const who = (name ?? "").trim().split(/\s+/)[0];
+  const who = (name ?? "").trim();
   if (name && chatName() === name) {
     for (const m of messages()) {
       // a row already styled sits on the left, so "his" can't be told from its side any more

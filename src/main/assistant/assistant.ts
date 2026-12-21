@@ -82,8 +82,7 @@ export class Assistant {
   private get name() {
     return this.s.name.trim();
   }
-  /** who she is: the group's first name ("Edith AI" → Edith; the "AI" is there so the group isn't taken
-   *  for a person) */
+  /** who she is: the group's name */
   private get botName() {
     return botName(this.name);
   }
@@ -137,6 +136,8 @@ export class Assistant {
       const named = chats.filter((c) => c.isGroup && c.name.trim() === this.name);
       const mine: BgChat[] = [];
       for (const c of named) if (await this.onlyMe(c.id)) mine.push(c);
+      // a group whose name WhatsApp hasn't loaded yet may be his: wait, or he would make a second one
+      if (!mine.length && !named.length && chats.some((c) => c.isGroup && unnamed(c))) return fail("WhatsApp hasn't loaded your groups' names yet: try again in a moment.");
       // no group made yet: what to do next, not a complaint that it is missing
       if (!mine.length && !named.length && !s.groupId) return fail(`Press Create the group to make ${groupName(this.name)}.`);
       if (!mine.length) return fail(named.length ? `The group ${this.name} has other people in it: make one with only you.` : `There is no group called ${this.name} with only you in it.`);
@@ -176,8 +177,9 @@ export class Assistant {
     const who = await whoIsIn(this.d.reader, chatId);
     if (who === "unknown") return `WhatsApp hasn't loaded who is in ${this.name} yet: try again in a moment.`;
     if (who !== "me") return `Someone else is in ${this.name}: not answering until it's only you.`;
+    // a rename is followed; a name WhatsApp hasn't loaded yet reads as the group's number and is not one
     const name = c.name.trim();
-    if (name && name !== this.name) this.d.save({ assistant: { name } });
+    if (name && !unnamed(c) && name !== this.name) this.d.save({ assistant: { name } });
     return null;
   }
 
@@ -452,24 +454,28 @@ function textOf(m: BgMsg): string {
   return m.text.trim() || `(${m.kind})`;
 }
 
-/** The group's name for an assistant called `name`: "AI" after it, so the group isn't taken for a person. */
-export const groupName = (name: string) => (/\bAI$/i.test(name.trim()) ? name.trim() : `${name.trim()} AI`);
-/** Who answers in a group called `group`: its first name only ("Edith AI" → "Edith"). */
-export const botName = (group: string) => group.trim().split(/\s+/)[0] ?? "";
+/** WhatsApp hasn't loaded this chat's name: the page gives its number instead (src/preload/internals.ts). */
+const unnamed = (c: BgChat) => c.name.trim() === c.id.split("@")[0];
 
-/** The thinking line: "💭" and three large O's sweeping through small ones, like Knight Rider: right, then
- *  back left, and so on (each step a WhatsApp edit). Always four o's and three O's, so the line keeps its
- *  width in any font (Kenny, 21 December 2026: the braille dots before it left gaps that read as two eyes). */
-export const DOT_FIELD = 7;
+/** The group is called whatever he names the assistant, and she answers under that name (Kenny, 21 December
+ *  2026, after trying "Edith AI" with the first name only: whatever the user names the group is fine). */
+export const groupName = (name: string) => name.trim();
+export const botName = (group: string) => group.trim();
+
+/** The thinking line: "💭" and three raised dots sweeping through two low ones, like Knight Rider: right,
+ *  then back left, and so on (each step a WhatsApp edit). Always three · and two full stops, so the line
+ *  keeps its width in any font. Kenny's choice of 21 December 2026, after braille dots (gaps that read as
+ *  two eyes) and ooOOOoo. */
+export const DOT_FIELD = 5;
 const DASH = 3;
-export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${"o".repeat(at)}${"O".repeat(DASH)}${"o".repeat(DOT_FIELD - DASH - at)}`;
+export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${".".repeat(at)}${"·".repeat(DASH)}${".".repeat(DOT_FIELD - DASH - at)}`;
 /** the dash's place at step n: 0, 1, 2, 3, 2, 1, 0, 1, … */
 export const sweep = (n: number) => {
   const end = DOT_FIELD - DASH;
   const k = n % (2 * end);
   return k <= end ? k : 2 * end - k;
 };
-const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7})$/u.test(rest);
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7}|\s*[.·]{5})$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

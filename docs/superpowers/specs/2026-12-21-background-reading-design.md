@@ -643,3 +643,8 @@ What this means in the code:
     answers under the group's first name only (Edith AI → Edith). The default name is Edith. No "there is no
     group called…" before a group was ever made.
   - The thinking line: three large O's sweeping through small ones (ooOOOoo), a step every 667 ms.
+- **1.5.10** (Kenny, 21 December 2026): the "AI" after the group's name and the first-name-only rule of 1.5.9
+  are withdrawn: the group is called what he names the assistant, and she answers under that name; the box's
+  default is Edith. A group name WhatsApp hasn't loaded yet reads as the group's number: it is never taken
+  as a rename (1.5.9 showed "Answering in the group 1203…"), and with no group linked the app waits for the
+  names before suggesting to create one. The quarters box is as wide as two digits.

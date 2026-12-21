@@ -655,7 +655,7 @@ async function init() {
     if (name !== view.settings.assistant.name) await run(api.set({ assistant: { name, groupId: "", descSet: "" } }));
     b.disabled = true;
     b.textContent = "Creating…";
-    await run(api.createAssistant(), `The group ${/\bAI$/i.test(name) ? name : `${name} AI`} is ready in WhatsApp`);
+    await run(api.createAssistant(), `The group ${name} is ready in WhatsApp`);
     void loadSummary();
     b.disabled = false;
     b.textContent = "Create the group";
