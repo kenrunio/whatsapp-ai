@@ -35,6 +35,8 @@ export interface AssistantDeps {
   healthy?: () => boolean;
   forwardWindowMs?: number;
   typingEveryMs?: number;
+  /** how often the dots after "Thinking" change (each change is a WhatsApp edit) */
+  dotsEveryMs?: number;
   limitMs?: number;
 }
 
@@ -250,7 +252,7 @@ export class Assistant {
       const out: { q: string; a: string }[] = [];
       let q: string | null = null;
       for (const m of msgs) {
-        if (!m.fromMe || m.text === `${this.prefix()} 💭 Thinking…`) continue;
+        if (!m.fromMe || /^💭 Thinking(\.{0,3}|…)$/u.test(m.text.slice(this.prefix().length).trim())) continue;
         if (this.isAnswer(m)) {
           if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").slice(0, 2000) });
           q = null;
@@ -342,18 +344,38 @@ export class Assistant {
     const saved = { added: [] as string[], removed: [] as string[] };
     let typing: ReturnType<typeof setInterval> | null = null;
     let thinkingId = "";
+    let dots: ReturnType<typeof setInterval> | null = null;
+    let dotEdit: Promise<unknown> = Promise.resolve();
     if (job.reply !== undefined) text = job.reply;
     else {
-      // a thinking line at once (WhatsApp shows no typing of his own to him); it becomes the answer
-      const thinking = `${this.prefix()} 💭 Thinking…`;
+      // 👀 under his question, and a thinking line at once (WhatsApp shows him no typing of his own);
+      // its dots come one a second and go again (each a WhatsApp edit); the line becomes the answer
+      await quiet("react", groupId, qId, "👀");
+      const thinking = `${this.prefix()} 💭 Thinking`;
       this.sending.add(thinking);
       try {
         thinkingId = await calls.call<string>("sendText", groupId, thinking);
         this.d.save({ assistant: { answered: [...this.s.answered, thinkingId].slice(-300) } });
       } catch {
-        await quiet("react", groupId, qId, "👀");
+        // the 👀 and the typing still show it works
       } finally {
         this.sending.delete(thinking);
+      }
+      if (thinkingId) {
+        let n = 0;
+        let busy = false;
+        const id = thinkingId;
+        dots = setInterval(() => {
+          if (busy) return; // WhatsApp slow: skip a beat rather than queue edits
+          busy = true;
+          n = (n + 1) % 4;
+          dotEdit = calls
+            .call("editText", groupId, id, `${thinking}${".".repeat(n)}`)
+            .catch(() => {
+              if (dots) clearInterval(dots); // an edit failed: the dots stop, the answer still replaces the line
+            })
+            .finally(() => (busy = false));
+        }, this.d.dotsEveryMs ?? 1000);
       }
       await quiet("typing", groupId, true);
       typing = setInterval(() => void quiet("typing", groupId, true), this.d.typingEveryMs ?? 8000);
@@ -384,6 +406,8 @@ export class Assistant {
         text = e instanceof TooSlow ? "That took too long, try asking it more narrowly." : `I couldn't answer that: ${e instanceof Error ? e.message : String(e)}`;
       } finally {
         if (typing) clearInterval(typing);
+        if (dots) clearInterval(dots);
+        await dotEdit; // a dot still on its way must not land after the answer
         await quiet("typing", groupId, false);
       }
     }
@@ -407,7 +431,7 @@ export class Assistant {
       this.why = `Couldn't send the answer: ${e instanceof Error ? e.message : String(e)}`;
     }
     this.sentTimes.push(this.now);
-    if (job.reply === undefined && !thinkingId) await quiet("react", groupId, qId, "");
+    if (job.reply === undefined) await quiet("react", groupId, qId, "");
     await quiet("markUnread", groupId);
   }
 }

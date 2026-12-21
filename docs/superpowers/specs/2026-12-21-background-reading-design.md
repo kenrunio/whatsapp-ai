@@ -535,3 +535,6 @@ What this means in the code:
   second account's) and edits that message into the answer (`WAWebSendMessageEditAction.sendMessageEdit`);
   the edit failing, the line is deleted and the answer sent anew. Someone joining while the AI works: the
   line becomes the security line. Answers given without the AI have no thinking line.
+- **1.3.8**: 👀 under his question again (Kenny liked it); the thinking line reads "💭 Thinking" and its dots
+  come one a second and go again (".", "..", "...", none), each a WhatsApp edit, skipped while one is still
+  on its way, stopped if one fails; the answer waits for a dot in flight, so it is always the last edit.

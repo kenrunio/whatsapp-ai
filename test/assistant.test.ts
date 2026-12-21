@@ -99,6 +99,7 @@ let answerWith: (i: AskInput, run: ToolRunner) => Promise<string>;
 let a: Assistant;
 let readingOk = true;
 let mem: Memory;
+let dotsMs = 60_000;
 
 const make = () =>
   new Assistant({
@@ -115,6 +116,7 @@ const make = () =>
     healthy: () => readingOk,
     forwardWindowMs: 40,
     typingEveryMs: 10,
+    dotsEveryMs: dotsMs,
   });
 
 beforeEach(async () => {
@@ -149,10 +151,13 @@ describe("the assistant", () => {
     expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp AI is running."]);
     const q = msg(GROUP, "when are the movie tickets?");
     await ask(q);
-    // a thinking line straight away, then that same message becomes the answer
+    // 👀 under his question; a thinking line straight away, then that same message becomes the answer
     expect(r.edits).toEqual([{ id: r.sent[0].id, text: "*Edith:* Answer to: when are the movie tickets?" }]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Answer to: when are the movie tickets?"]);
-    expect(r.reactions).toEqual([]);
+    expect(r.reactions).toEqual([
+      { id: q.id, emoji: "👀" },
+      { id: q.id, emoji: "" },
+    ]);
     expect(r.typing[0]).toBe(true);
     expect(r.typing.at(-1)).toBe(false);
     expect(r.unread).toEqual([GROUP]);
@@ -165,7 +170,28 @@ describe("the assistant", () => {
       return `Answer to: ${i.question}`;
     };
     await ask(msg(GROUP, "q"));
-    expect(seen).toEqual(["*Edith:* 💭 Thinking…"]);
+    expect(seen).toEqual(["*Edith:* 💭 Thinking"]);
+  });
+  it("the dots after Thinking come one a second, then go, and come again; the answer is the last edit", async () => {
+    a.stop();
+    dotsMs = 15;
+    a = make();
+    await a.findGroup();
+    answerWith = async (i) => {
+      await new Promise((res) => setTimeout(res, 140));
+      return `Answer to: ${i.question}`;
+    };
+    try {
+      await ask(msg(GROUP, "q"));
+    } finally {
+      dotsMs = 60_000;
+    }
+    const texts = r.edits.map((e) => e.text);
+    expect(texts.slice(0, 4)).toEqual(["*Edith:* 💭 Thinking.", "*Edith:* 💭 Thinking..", "*Edith:* 💭 Thinking...", "*Edith:* 💭 Thinking"]);
+    expect(texts.at(-1)).toBe("*Edith:* Answer to: q");
+    const n = r.edits.length;
+    await new Promise((res) => setTimeout(res, 60));
+    expect(r.edits.length).toBe(n);
   });
   it("the edit fails: the thinking line is deleted and the answer sent as a new message", async () => {
     r.editBroken = true;
