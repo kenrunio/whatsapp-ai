@@ -251,11 +251,17 @@ try {
   await page.keyboard.press("Backspace");
   await page.evaluate(() => document.querySelector("#main").append(window.__footer));
 
-  // Settings: in WhatsApp's ⋮ menu
-  await page.locator('[aria-label="Menu"]').click();
+  // Settings: in WhatsApp's main menu (the ⋮ above the chat list), just above Log out; not in a chat's ⋮ menu
+  await page.locator('#main [aria-label="Menu"]').click();
+  await page.locator("#menus li").first().waitFor({ timeout: 3000 });
+  await page.waitForTimeout(400);
+  check((await page.locator('#menus li[data-waai="settings"]').count()) === 0, "a chat's ⋮ menu has no Personal Settings");
+  await page.keyboard.press("Escape");
+  await page.locator('#side [aria-label="Menu"]').click();
   const item = page.locator('#menus li[data-waai="settings"]');
   await item.waitFor({ timeout: 3000 });
-  check((await item.textContent()) === "Personal Settings" && (await page.locator("#menus li").last().getAttribute("data-waai")) === "settings", `the ⋮ menu ends with "Personal Settings" (${await item.textContent()})`);
+  const mainLabels = await page.locator("#menus li").evaluateAll((lis) => lis.map((li) => li.querySelector("div[aria-label]")?.getAttribute("aria-label") ?? li.textContent.trim()));
+  check((await item.textContent()) === "Personal Settings" && mainLabels.at(-2) === "Personal Settings" && mainLabels.at(-1) === "Log out", `WhatsApp's main menu has "Personal Settings" just above Log out (${JSON.stringify(mainLabels)})`);
   await page.screenshot({ path: path.join(out, "5-menu.png") });
   const [settings] = await Promise.all([app.waitForEvent("window"), item.click()]);
   check((await page.locator("#menus li").count()) === 0, "choosing it closes the menu");
@@ -589,7 +595,7 @@ try {
   const BOARD_ID = "120363111111@g.us";
   const ACME_ID = "120363222222@g.us";
 
-  await page.locator('[aria-label="Menu"]').click();
+  await page.locator('#side [aria-label="Menu"]').click();
   await page.locator('#menus li[data-waai="settings"]').waitFor({ timeout: 3000 });
   check((await page.locator('#menus li[data-waai="summary"]').count()) === 0, "the ⋮ menu no longer has AI summary: it is in Personal Settings");
   await page.evaluate(() => (document.getElementById("menus").innerHTML = ""));

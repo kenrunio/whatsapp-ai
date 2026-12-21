@@ -125,7 +125,7 @@ the **undo arrow** (shown after a translation) puts back what you typed, **{AI}*
 your instructions (it turns green while the message holds one), and the **speech bubbles** start an
 AI conversation (green while one runs; press again to see or stop it). The **AI search** button
 (a brain with a magnifying glass), right after {AI}, opens your AI assistant's group.
-**Personal Settings** is the last item in the chat's ⋮ menu (also
+**Personal Settings** is in WhatsApp's main ⋮ menu (above the chat list), just above Log out (also
 Ctrl+, and the tray icon). Messages ("Translated —
 check it…", errors) appear just under the top bar; click one to dismiss it.
 
@@ -135,7 +135,7 @@ check it…", errors) appear just under the top bar; click one to dismiss it.
    it (Windows 10/11; installs for your Windows user, no admin rights). It isn't code-signed, so
    SmartScreen may warn: **More info → Run anyway**. Or build it yourself (see Development).
 2. Scan the QR code with your phone (WhatsApp › Settings › Linked devices › Link a device).
-3. Open **Personal Settings** (a chat's ⋮ menu › Personal Settings, or Ctrl+,):
+3. Open **Personal Settings** (WhatsApp's main ⋮ menu › Personal Settings, or Ctrl+,):
    - **AI**: choose Google Gemini, Anthropic Claude, OpenAI or xAI, paste your API key, **Save
      key**, **Test**. The well-known models are listed at once; once the key is saved the list
      comes from the provider (only the models your key can use — providers list them only to a

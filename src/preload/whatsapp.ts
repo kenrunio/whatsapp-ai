@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, showAsReceived, undoReceived, receivedRows, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, logOutItem, showAsReceived, undoReceived, receivedRows, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -247,7 +247,7 @@ function updateBarLabels() {
 }
 
 // ---- our items in WhatsApp's menus --------------------------------------------------------------------------
-// "Personal Settings" ends the chat's ⋮ menu; "Always notify" follows "Mute notifications" in a chat
+// "Personal Settings" goes just above Log out in WhatsApp's main menu (the ⋮ above the chat list); "Always notify" follows "Mute notifications" in a chat
 // list row's menu (right-click, or the row's arrow). Each is a copy of one of WhatsApp's own items.
 
 let headerMenuAt = 0;
@@ -296,16 +296,18 @@ function addMenuItems() {
   const items = openMenuItems();
   if (!items.length || items.some((i) => i.dataset.waai)) return;
   const now = Date.now();
-  if (rowMenu && now - rowMenu.at < 2000 && rowMenu.at > headerMenuAt) {
+  const logOut = logOutItem(items);
+  if (logOut) {
+    // WhatsApp's main menu: just above Log out, shaped like the item before it (Log out may be drawn in red)
+    const template = items[items.indexOf(logOut) - 1] ?? logOut;
+    const item = menuItem(template, "settings", ICONS.settings, SETTINGS_ITEM, () => ipcRenderer.send(CH.openSettings));
+    if (item) logOut.before(item);
+  } else if (rowMenu && now - rowMenu.at < 2000 && rowMenu.at > headerMenuAt) {
     const chat = rowMenu.chat;
     const on = status.notifications.always.some((c) => sameChat(c, chat));
     const after = items.find((i) => /mute/i.test(i.textContent ?? "")) ?? items[items.length - 1];
     const item = menuItem(after, "always-notify", ICONS.bell, on ? "Stop always notifying" : "Always notify", () => void alwaysNotify(chat, !on));
     if (item) after.after(item);
-  } else if (now - headerMenuAt < 2000) {
-    const last = items[items.length - 1];
-    const item = menuItem(last, "settings", ICONS.settings, SETTINGS_ITEM, () => ipcRenderer.send(CH.openSettings));
-    if (item) last.after(item);
   }
 }
 

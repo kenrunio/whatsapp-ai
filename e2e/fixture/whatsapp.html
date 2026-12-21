@@ -64,6 +64,7 @@
     <div id="app">
       <div id="side">
         <div role="button" aria-label="New chat" id="new-chat" style="cursor: pointer">✎</div>
+        <div role="button" aria-label="Menu" id="side-menu" style="cursor: pointer">⋮</div>
         <div id="new-panel" style="display: none"><div role="button" tabindex="0"><span>New group</span></div><div role="button" tabindex="0" id="msg-yourself"><span dir="auto">Message yourself</span></div></div>
         <div role="tablist"><button role="tab" id="chip-all">All</button><button role="tab" id="chip-unread">Unread</button></div>
         <div id="pane-side" aria-label="Chat list">
@@ -185,10 +186,16 @@
         (menus.innerHTML = `<div role="application"><ul>${items
           .map((t) => `<li tabindex="-1" role="button" data-animate-dropdown-item="true"><svg width="20" height="20" viewBox="0 0 24 24"><title>${t.toLowerCase()}</title><circle cx="12" cy="12" r="8"/></svg><div aria-label="${t}">${t}</div>${/^Mute/.test(t) ? '<svg width="20" height="20" viewBox="0 0 24 24"><title>ic-chevron-right</title><path d="M10 6l6 6-6 6"/></svg>' : ""}</li>`)
           .join("")}</ul></div>`);
-      document.querySelector('[aria-label="Menu"]').addEventListener("click", (e) => {
+      document.querySelector('#main [aria-label="Menu"]').addEventListener("click", (e) => {
         e.stopPropagation();
         if (menus.firstChild) return (menus.innerHTML = "");
         openMenu(["Contact info", "Select messages", "Export chat", "Close chat"]);
+      });
+      // WhatsApp's main menu, above the chat list
+      document.getElementById("side-menu").addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (menus.firstChild) return (menus.innerHTML = "");
+        openMenu(["New group", "Starred messages", "Select chats", "Mark all as read", "App lock", "Log out"]);
       });
       let menuRow = null;
       document.getElementById("pane-side").addEventListener("contextmenu", (e) => {

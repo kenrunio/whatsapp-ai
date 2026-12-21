@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { showAsReceived, undoReceived, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { openMenuItems, logOutItem, showAsReceived, undoReceived, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -513,5 +513,27 @@ describe("the assistant's answers shown like received messages (on the left, the
     expect(row.querySelector<HTMLElement>(".bubble")!.style.backgroundColor).toBe("rgb(217, 253, 211)");
     expect(row.querySelector<HTMLElement>("[data-icon=tail-out]")!.style.display).toBe("");
     expect(row.querySelector("[data-waai-set], [data-waai-received]")).toBeNull();
+  });
+});
+
+describe("WhatsApp's main menu", () => {
+  const menu = (labels: string[]) => {
+    document.body.innerHTML = `<div role="application"><ul>${labels.map((l) => `<li data-animate-dropdown-item="true"><div aria-label="${l}">${l}</div></li>`).join("")}</ul></div>`;
+    return [...document.querySelectorAll<HTMLElement>("li")];
+  };
+  it("is the one with Log out (Personal Settings goes just above it)", () => {
+    const items = menu(["New group", "Starred messages", "Select chats", "Log out"]);
+    expect(logOutItem(items)).toBe(items[3]);
+  });
+  it("found even when WhatsApp draws it inside the chat-list panel", () => {
+    document.body.innerHTML = `<div id="side"><header><button aria-label="Menu"></button></header>
+      <div role="application"><ul><li data-animate-dropdown-item="true"><div>Starred messages</div></li><li data-animate-dropdown-item="true"><div>Log out</div></li></ul></div>
+      <div id="pane-side"><div role="application"><ul><li><span title="Dan">Dan</span></li></ul></div></div></div>`;
+    for (const li of document.querySelectorAll("li")) li.getClientRects = () => [{}] as any;
+    const items = openMenuItems();
+    expect(items.map((i) => i.textContent?.trim())).toEqual(["Starred messages", "Log out"]);
+  });
+  it("a chat's menu has no Log out", () => {
+    expect(logOutItem(menu(["Contact info", "Select messages", "Close chat"]))).toBeNull();
   });
 });

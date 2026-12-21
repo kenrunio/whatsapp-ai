@@ -285,9 +285,18 @@ export function isHeaderMenuButton(target: EventTarget | null): boolean {
 
 /** The items of the drop-down menu that is open now (WhatsApp draws it outside the header). */
 export function openMenuItems(): HTMLElement[] {
-  const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"], [role="application"] li, li[data-animate-dropdown-item]')];
+  // WhatsApp's dropdown items count wherever it draws them (the main menu may sit in the chat-list panel);
+  // a plain list item only outside it (the chat list is made of those)
+  const dropdown = '[role="menu"] [role="menuitem"], li[data-animate-dropdown-item]';
+  const items = [...document.querySelectorAll<HTMLElement>(`${dropdown}, [role="application"] li`)];
   const header = chatHeader();
-  return items.filter((li) => !header?.contains(li) && !li.closest("#side, .waai, [data-id], .message-in, .message-out") && li.getClientRects().length > 0);
+  return items.filter(
+    (li) =>
+      !header?.contains(li) &&
+      !li.closest(".waai, [data-id], .message-in, .message-out, #pane-side") &&
+      (li.matches(dropdown) || !li.closest("#side")) &&
+      li.getClientRects().length > 0,
+  );
 }
 
 // ---- the chat list -------------------------------------------------------------------------------
@@ -616,6 +625,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A menu item's label, without its icon's hidden title ("mark as unread" in an svg <title>). */
 export const menuItemLabel = (li: Element) => textOf(li).replace(DIR_MARKS, "").trim();
+
+/** WhatsApp's main menu (the ⋮ above the chat list) is the one ending with Log out: its item, or null. */
+export const logOutItem = (items: HTMLElement[]) => items.find((li) => /^log ?out$/i.test(menuItemLabel(li))) ?? null;
 
 /** "Mark as unread" from a row's right-click menu; false (menu closed) if it isn't there. */
 export async function markUnreadViaMenu(row: HTMLElement, timeoutMs = 2000): Promise<boolean> {
