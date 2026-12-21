@@ -161,3 +161,32 @@ describe("kinds", () => {
     expect(kindOf("weird")).toBe("other");
   });
 });
+
+describe("review fixes: actions don't follow the reading map", () => {
+  it("typing, the description and sending reach the right chat even with a wrong map", async () => {
+    const wrong: ReadingMap = { ...DEFAULT_MAP, where: { ...DEFAULT_MAP.where, chats: ["WAWebCollections", "Contact"] }, chat: { ...DEFAULT_MAP.chat, id: ["formattedTitle"] } };
+    await api.call("setMap", wrong);
+    await api.call("typing", GROUP, true);
+    expect(fake.state.typing.at(-1)).toEqual({ chatId: GROUP, on: true });
+    await api.call("setDescription", GROUP, "about");
+    expect(fake.state.descriptions.at(-1)).toEqual({ chatId: GROUP, text: "about" });
+    await api.call("sendText", PERSON, "hello").catch(() => undefined);
+    expect(fake.state.sent.at(-1)).toEqual({ chatId: PERSON, text: "hello" });
+  });
+});
+
+describe("review fixes: checking a new map", () => {
+  it("a known message the map can't find by its id is a mismatch", async () => {
+    const [m] = await api.call("messages", PERSON, { max: 1 });
+    const badId: ReadingMap = { ...DEFAULT_MAP, msg: { ...DEFAULT_MAP.msg, id: ["t"] } };
+    const v = await api.call("validate", badId, { msgs: [{ id: m.id, chatId: PERSON, text: m.text, fromMe: false }], chats: [{ id: PERSON, name: "Dan Amir" }] });
+    expect(v.ok).toBe(false);
+  });
+  it("his or not is checked too", async () => {
+    const [m] = await api.call("messages", PERSON, { max: 1 });
+    const alwaysMine: ReadingMap = { ...DEFAULT_MAP, msg: { ...DEFAULT_MAP.msg, fromMe: ["id"] } };
+    const v = await api.call("validate", alwaysMine, { msgs: [{ id: m.id, chatId: PERSON, text: m.text, fromMe: false }] });
+    expect(v.ok).toBe(false);
+    expect((await api.call("validate", DEFAULT_MAP, { msgs: [{ id: m.id, chatId: PERSON, text: m.text, fromMe: false }] })).ok).toBe(true);
+  });
+});

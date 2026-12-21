@@ -140,7 +140,11 @@ export class Archive {
     if (chat?.ephemeral) return false;
     if (!chat) this.db.prepare("INSERT OR IGNORE INTO chats (id, name, is_group) VALUES (?, ?, ?)").run(m.chatId, m.chatId.split("@")[0], m.chatId.endsWith("@g.us") ? 1 : 0);
     const r = this.db
-      .prepare("INSERT OR IGNORE INTO messages (chat_id, id, from_me, sender, sender_name, t, kind, text, quoted_id, forwarded, edited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      // stored once; one stored with empty text (read while reading was broken) gets its text
+      .prepare(
+        "INSERT INTO messages (chat_id, id, from_me, sender, sender_name, t, kind, text, quoted_id, forwarded, edited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT (chat_id, id) DO UPDATE SET text = excluded.text WHERE messages.text = '' AND excluded.text != '' AND messages.kind != 'deleted'",
+      )
       .run(m.chatId, m.id, m.fromMe ? 1 : 0, m.sender, m.senderName, Math.round(m.t), m.kind === "deleted" ? "deleted" : m.kind, m.kind === "deleted" ? "" : m.text, m.quotedId, m.forwarded ? 1 : 0, m.edited ? 1 : 0);
     return r.changes > 0;
   }
@@ -276,8 +280,9 @@ export class Archive {
   }
 
   /** The newest text messages kept (what self-healing checks a new map against). */
-  recentMessages(n: number): { id: string; chatId: string; text: string }[] {
-    return this.db.prepare("SELECT id, chat_id AS chatId, text FROM messages WHERE kind = 'text' AND text != '' ORDER BY t DESC LIMIT ?").all(Math.max(1, Math.min(n, 1000))) as { id: string; chatId: string; text: string }[];
+  recentMessages(n: number): { id: string; chatId: string; text: string; fromMe: boolean }[] {
+    const rows = this.db.prepare("SELECT id, chat_id AS chatId, text, from_me AS fromMe FROM messages WHERE kind = 'text' AND text != '' ORDER BY t DESC LIMIT ?").all(Math.max(1, Math.min(n, 1000))) as { id: string; chatId: string; text: string; fromMe: number }[];
+    return rows.map((r) => ({ ...r, fromMe: !!r.fromMe }));
   }
 
   stats(): { messages: number; chats: number; since: number | null } {
@@ -294,6 +299,11 @@ export class Archive {
     const created = Date.now();
     const r = this.db.prepare("INSERT INTO notes (text, kind, created) VALUES (?, ?, ?)").run(text, kind, created);
     return { id: Number(r.lastInsertRowid), text, kind, created };
+  }
+
+  /** Personal Settings › Edit: the text changes, whether he asked for it or it was noted stays. */
+  editNote(id: number, text: string): boolean {
+    return this.db.prepare("UPDATE notes SET text = ? WHERE id = ?").run(text, id).changes > 0;
   }
 
   removeNote(id: number): boolean {

@@ -2,6 +2,7 @@
 // when he turns it off. The file is archive.db in the user data folder.
 
 import { app } from "electron";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { archiveKey } from "../settings";
@@ -15,7 +16,7 @@ export const currentArchive = () => archive;
 
 /** Open or close it to match the setting; excluded = chat ids left out of search. */
 export function applyArchive(enabled: boolean, excluded: string[]): Archive | null {
-  if (enabled && !archive) archive = Archive.open(archiveFile(), archiveKey());
+  if (enabled && !archive) archive = Archive.open(archiveFile(), archiveKey(existsSync(archiveFile())));
   if (!enabled && archive) {
     archive.close();
     archive = null;
@@ -33,5 +34,5 @@ export function eraseArchive() {
   archive?.close();
   archive = null;
   deleteArchive(archiveFile());
-  if (was) archive = Archive.open(archiveFile(), archiveKey());
+  if (was) archive = Archive.open(archiveFile(), archiveKey(false));
 }

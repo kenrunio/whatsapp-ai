@@ -147,6 +147,14 @@ describe("messages", () => {
   });
 });
 
+describe("editing a note", () => {
+  it("keeps whether he asked for it or the assistant noted it", () => {
+    const n = a.addNote("Dan's son is Ben", "learned");
+    expect(a.editNote(n.id, "Dan's son is Benny")).toBe(true);
+    expect(a.notes()).toMatchObject([{ id: n.id, text: "Dan's son is Benny", kind: "learned" }]);
+  });
+});
+
 describe("recent messages", () => {
   it("the newest text messages, for checking a reading map", () => {
     a.addMessage(msg(DAN, "older", { t: 1 }));

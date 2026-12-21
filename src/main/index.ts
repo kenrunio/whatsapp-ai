@@ -31,7 +31,8 @@ import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
 import { allowedTools, mcpConfigFor, removeConfig, startToolHost, type ToolHost } from "./mcp-host";
 import { loadMap, saveMap } from "./bg/map";
-import { healReading } from "./bg/selfheal";
+import { healReading, healTarget, safeMap } from "./bg/selfheal";
+import { fallbackSender } from "./bg/send";
 import { selfhealSystem } from "./ai/selfheal";
 import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
@@ -312,6 +313,7 @@ function registerIpc() {
   const view = () => ({
     settings: getSettings(),
     archive: archiveView(),
+    archiveProblem,
     reading: reader.lastHealth ? (reader.healthy ? "ok" : "update") : "waiting",
     assistantStatus: assistant.status(),
     sleep: sleepNote,
@@ -362,8 +364,7 @@ function registerIpc() {
     const a = currentArchive();
     const t = String(text ?? "").trim().slice(0, 500);
     if (!a || !t) throw new Error("Write the note first.");
-    a.removeNote(Number(id));
-    a.addNote(t, "asked");
+    a.editNote(Number(id), t);
     return view();
   });
   // a chat's right-click menu › Always notify
@@ -620,21 +621,10 @@ function screenSend(chatName: string, text: string): Promise<boolean> {
 }
 
 /** The reader the assistant and the summary send through: WhatsApp's own send, else the screen. */
-const sender = {
-  call: async <T>(op: string, ...args: unknown[]): Promise<T> => {
-    if (op !== "sendText") return reader.call<T>(op, ...args);
-    try {
-      return await reader.call<T>(op, ...args);
-    } catch (e) {
-      const [chatId, text] = args as [string, string];
-      const chats = await reader.call<BgChat[]>("chats").catch(() => [] as BgChat[]);
-      const s = getSettings();
-      const name = chats.find((c) => c.id === chatId)?.name || (chatId === s.assistant.groupId ? s.assistant.name : chatId === s.summary.groupId ? s.summary.groupName : "");
-      if (name && (await screenSend(name, text))) return "" as T;
-      throw e;
-    }
-  },
-};
+const sender = fallbackSender(reader, screenSend, (chatId) => {
+  const s = getSettings();
+  return chatId === s.assistant.groupId ? s.assistant.name : chatId === s.summary.groupId ? s.summary.groupName : "";
+});
 
 /** Self-healing (src/main/bg/selfheal.ts): at most once per WhatsApp version and app run. */
 let healing: Promise<boolean> | null = null;
@@ -648,17 +638,22 @@ function heal(): Promise<boolean> {
     reader,
     archive: currentArchive,
     ask: (prompt) => withModel((cfg) => completeJson(cfg, selfhealSystem(), prompt, { timeoutMs: 120_000 })),
-    target: async () => {
-      const s = getSettings();
-      if (s.assistant.groupId) return { id: s.assistant.groupId, name: s.assistant.name };
-      if (s.summary.groupId) return { id: s.summary.groupId, name: s.summary.groupName };
-      return null;
-    },
+    target: () => healTarget(reader, getSettings()),
     screenSend,
     notify: (m) => toast("WhatsApp AI", m),
     saveMap,
   })
-    .then((r) => r === "healed")
+    .then((r) => {
+      // skipped (not signed in, nothing to check with): tried again later, not counted as tried
+      if (r === "skipped") healTriedFor = null;
+      // healed: what came while reading was broken is fetched, and questions asked meanwhile answered
+      if (r === "healed" && currentArchive())
+        void sync
+          .catchUp()
+          .then(() => assistantStarted())
+          .catch(() => undefined);
+      return r === "healed";
+    })
     .catch(() => false)
     .finally(() => (healing = null));
   return healing;
@@ -675,6 +670,7 @@ export const assistant = new Assistant({
     settingsWin?.webContents.send(CH.settingsChanged);
   },
   ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, ASSISTANT_SPECS, run))).answer,
+  healthy: () => reader.healthy,
 });
 reader.on((e) => assistant.onEvent(e));
 
@@ -687,21 +683,31 @@ async function assistantStarted() {
 
 /** After each page load: wait for WhatsApp, then catch up and (once) read the history. */
 async function readingStarted() {
-  await reader.inject(currentArchive()?.getMap() ?? loadMap());
+  const stored = currentArchive()?.getMap();
+  await reader.inject(stored && safeMap(stored) ? stored : loadMap());
   const h = await reader.ready();
   // WhatsApp loaded but reads wrong: work out its new format
   if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
   if (!currentArchive()) return;
+  // the chat list fills in over the first seconds: catch up on it once it is there
+  for (let i = 0; i < 30; i++) {
+    if ((await reader.call<BgChat[]>("chats").catch(() => [])).length) break;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
   await sync.catchUp();
   await assistantStarted().catch((e) => console.error("assistant:", e));
   await sync.history();
 }
 
+/** why the archive couldn't be opened, for Personal Settings */
+let archiveProblem = "";
 function openArchive() {
   const s = getSettings().archive;
+  archiveProblem = "";
   try {
     applyArchive(s.enabled, s.excluded);
   } catch (e) {
+    archiveProblem = e instanceof Error ? e.message : String(e);
     console.error("archive:", e);
   }
   if (currentArchive()) sync.start();

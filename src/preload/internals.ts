@@ -103,6 +103,14 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     return models(col).find((c) => wid(get(c, mp.chat.id)) === id) || null;
   };
   const chatOrThrow = (id) => { const c = findChat(id); if (!c) throw new Error("No such chat."); return c; };
+  // actions never follow the reading map (self-healing may change it): WhatsApp's own chat
+  // collection, looked up by id, and the chat's own id
+  const actionChat = (id) => {
+    let c = null;
+    try { c = tryReq("WAWebCollections")?.Chat?.get?.(id) ?? null; } catch {}
+    if (!c || wid(c.id) !== id) throw new Error("No such chat.");
+    return c;
+  };
   const chatMsgs = (c, mp = map) => models(get(c, mp.chat.msgs)).slice().sort((a, b) => num(get(a, mp.msg.t)) - num(get(b, mp.msg.t)));
   const findMsg = (chatId, msgId) => {
     const c = findChat(chatId);
@@ -252,15 +260,25 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       const hit = c && chatMsgs(c, mp).find((m) => textOf(m) === expected.marker.text && toMsg(m, mp).fromMe);
       if (!hit) mismatches.push("marker not read");
     }
+    // known messages: each must be found by its id and read the same (text, his or not); one the page
+    // no longer holds (its chat not loaded) is left out, but most must be there
+    let known = 0;
+    let missing = 0;
     for (const e of expected.msgs || []) {
       const c = findChat(e.chatId, mp);
       if (!c) continue;
+      known++;
       const list = chatMsgs(c, mp);
       const m = e.id ? list.find((x) => toMsg(x, mp).id === e.id) : list.find((x) => textOf(x) === e.text);
-      if (e.id && !m) continue;
+      if (!m) {
+        missing++;
+        continue;
+      }
       checks++;
-      if (!m || textOf(m) !== e.text) mismatches.push("message " + (e.id || e.text.slice(0, 20)));
+      const r = toMsg(m, mp);
+      if (r.text !== e.text || (typeof e.fromMe === "boolean" && r.fromMe !== e.fromMe)) mismatches.push("message " + (e.id || e.text.slice(0, 20)));
     }
+    if (known && missing > known * 0.1) mismatches.push(missing + " of " + known + " known messages not found by their id");
     for (const e of expected.chats || []) {
       const c = findChat(e.id, mp);
       checks++;
@@ -300,7 +318,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     },
     sendText: async (chatId, text) => {
       if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");
-      const c = chatOrThrow(chatId);
+      const c = actionChat(chatId);
       const mod = tryReq("WAWebSendTextMsgChatAction");
       if (typeof mod?.sendTextMsgToChat !== "function") throw new Error("WhatsApp's send isn't available.");
       const known = new Set(chatMsgs(c).map((m) => wid(get(m, map.msg.id))));
@@ -316,7 +334,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       throw new Error("The message didn't show as sent.");
     },
     markUnread: async (chatId) => {
-      const c = chatOrThrow(chatId);
+      const c = actionChat(chatId);
       const cmd = tryReq("WAWebCmd")?.Cmd;
       if (typeof cmd?.markChatUnread === "function") await cmd.markChatUnread(c, true);
       else await req("WAWebUpdateUnreadChatAction").markUnread(c, true);
@@ -329,9 +347,9 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       return true;
     },
     typing: async (chatId, on) => {
-      const c = chatOrThrow(chatId);
+      const c = actionChat(chatId);
       const b = req("WAWebChatStateBridge");
-      const w = get(c, map.chat.id);
+      const w = c.id;
       if (on) await b.sendChatStateComposing(w);
       else await b.sendChatStatePaused(w);
       return true;
@@ -346,13 +364,13 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     },
     setDescription: async (chatId, text) => {
       if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");
-      const c = chatOrThrow(chatId);
+      const c = actionChat(chatId);
       const newId = await req("WAWebMsgKey").newId();
-      await req("WAWebGroupModifyInfoJob").setGroupDescription(get(c, map.chat.id), text, newId, groupMeta(chatId)?.descId);
+      await req("WAWebGroupModifyInfoJob").setGroupDescription(c.id, text, newId, groupMeta(chatId)?.descId);
       return true;
     },
     revoke: async (chatId, msgId) => {
-      const c = chatOrThrow(chatId);
+      const c = actionChat(chatId);
       const m = findMsg(chatId, msgId);
       if (!m || !get(m, map.msg.fromMe)) throw new Error("Only his own message can be deleted.");
       await req("WAWebCmd").Cmd.sendRevokeMsgs(c, { list: [m], type: "message" }, { clearMedia: true });

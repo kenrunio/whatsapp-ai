@@ -9,6 +9,8 @@ import { randomInt } from "node:crypto";
 import type { Archive } from "../archive/db";
 import { selfhealPrompt } from "../ai/selfheal";
 import type { BgMsg, Discovery, Expected, Health, ReadingMap } from "../../shared/bg";
+import type { Settings } from "../settings";
+import { onlyMe } from "./groups";
 import { loadMap, validMap } from "./map";
 
 export interface HealReader {
@@ -49,13 +51,29 @@ export function safeMap(m: unknown): m is ReadingMap {
 const letters = () => Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function healReading(d: HealDeps): Promise<"healed" | "failed"> {
+/** Where the marker may go: the assistant's group (when it is on), else the summaries group, each
+ * only while he is its only member. Members and his ids don't go through the reading map. */
+export async function healTarget(reader: HealReader, s: Settings): Promise<{ id: string; name: string } | null> {
+  const list = [
+    ...(s.assistant.enabled && s.assistant.groupId ? [{ id: s.assistant.groupId, name: s.assistant.name }] : []),
+    ...(s.summary.groupId ? [{ id: s.summary.groupId, name: s.summary.groupName }] : []),
+  ];
+  for (const g of list) if (await onlyMe(reader, g.id).catch(() => false)) return g;
+  return null;
+}
+
+export async function healReading(d: HealDeps): Promise<"healed" | "failed" | "skipped"> {
   const fail = (msg = NEEDS_UPDATE): "failed" => {
     d.notify(msg);
     return "failed";
   };
+  // not a WhatsApp change: the page isn't WhatsApp's yet, or he isn't signed in
+  const h = await d.reader.health().catch(() => null);
+  if (h?.ok) return "healed";
+  if (!h || h.problems.includes("require") || h.problems.includes("me")) return "skipped";
+  // nothing that reads needs a group to check with (or none is his alone): Personal Settings says it
   const where = await d.target().catch(() => null);
-  if (!where) return fail("Background reading needs an update: WhatsApp changed, and there's no assistant or summaries group to check the new format with.");
+  if (!where) return "skipped";
   const text = MARKER((d.code ?? letters)());
   const t = Date.now();
 
@@ -82,7 +100,7 @@ export async function healReading(d: HealDeps): Promise<"healed" | "failed"> {
   const me = await d.reader.call<{ pn: string; lid: string }>("me").catch(() => ({ pn: "", lid: "" }));
   const archive = d.archive();
   const known = archive?.recentMessages(300) ?? [];
-  const expected: Expected = { marker: { chatId: where.id, text }, msgs: known.map((m) => ({ id: m.id, chatId: m.chatId, text: m.text })), chats: [{ id: where.id, name: where.name }] };
+  const expected: Expected = { marker: { chatId: where.id, text }, msgs: known.map((m) => ({ id: m.id, chatId: m.chatId, text: m.text, fromMe: m.fromMe })), chats: [{ id: where.id, name: where.name }] };
   const current = archive?.getMap() ?? loadMap();
 
   // 3. the AI's map, checked; one retry with what it read wrong
@@ -99,13 +117,15 @@ export async function healReading(d: HealDeps): Promise<"healed" | "failed"> {
       mismatches = ["the map wasn't a set of name paths for every field"];
       continue;
     }
+    // where the collections are is what was found, never the AI's
+    map.where = discovery.where;
     const v = await d.reader.call<{ ok: boolean; mismatches: string[] }>("validate", map, expected).catch((e) => ({ ok: false, mismatches: [String(e?.message ?? e)] }));
     if (!v.ok) {
       mismatches = v.mismatches;
       continue;
     }
     // 4. use it
-    const m: ReadingMap = { ...map, madeFor: discovery.version || map.madeFor };
+    const m: ReadingMap = { ...map, where: discovery.where, madeFor: discovery.version || map.madeFor };
     await d.reader.inject(m);
     d.saveMap(m);
     archive?.setMap(m);

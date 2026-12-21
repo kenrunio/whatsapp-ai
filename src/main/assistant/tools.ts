@@ -73,8 +73,11 @@ export const ASSISTANT_SPECS: ToolSpec[] = [
   ...SPECS.filter((s) => READ_ONLY.includes(s.name)),
 ];
 
-const ASKED = /remember|note that|זכור|תרשום|רשום לך/i;
-const FORGET = /forget|remove|delete|שכח|תמחק|מחק/i;
+// his request, said as one: at the start of the message or a sentence (after the assistant's name
+// or "please"), so "do you remember…" (a recall question) or "did Dan delete…" doesn't count
+const LEAD = String.raw`(?:^|[.!?\n]\s*)(?:[^\s,.!?]{1,30},\s*)?(?:please\s+|pls\s+|בבקשה\s+)?`;
+const ASKED = new RegExp(`${LEAD}(?:remember(?!\\s+(?:when|what|who|where|whether|if|how)\\b)|note that|make a note|זכור|תזכור|תזכרי|תרשום|תרשמי|רשום לך|רשמי לך)`, "iu");
+const FORGET = new RegExp(`${LEAD}(?:forget|remove|delete|שכח|תשכח|תשכחי|תמחק|תמחקי|מחק)`, "iu");
 
 type Args = Record<string, any>;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");

@@ -742,7 +742,7 @@ try {
   const onScreen = await page.evaluate(() => window.__chatTexts("Summaries"));
   check(!run.error && run.chats > 0 && (await fakeState()).sent.length === n && onScreen.some((t) => /WhatsApp summary/.test(t)), `its own send broken: the summary is sent on screen into Summaries (${JSON.stringify(run)} ${onScreen.length})`);
   check(await page.evaluate(() => window.__current === "Summaries"), "…in the Summaries chat, checked open before sending");
-  await page.evaluate(() => (window.__fakeWa.state.sendBroken = false));
+  await page.evaluate(() => window.__fakeWa.fixSend());
 
   // WhatsApp renames a field: reading heals itself from the marker message
   await page.evaluate(() => window.__fakeWa.renameField("body", "text2"));

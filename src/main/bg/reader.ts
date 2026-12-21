@@ -45,7 +45,9 @@ export class Reader {
     const code = `(async () => { const w = window[${name}]; if (!w) throw new Error("not injected"); return w.call(${JSON.stringify(op)}, ...${JSON.stringify(args)}); })()`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`WhatsApp didn't answer (${op}).`)), this.timeoutMs);
+      // loading a chat's history page by page can take minutes
+      const long = op === "messages" && !!(args[1] as { loadEarlier?: boolean } | undefined)?.loadEarlier;
+      timer = setTimeout(() => reject(new Error(`WhatsApp didn't answer (${op}).`)), long ? Math.max(this.timeoutMs, 600_000) : this.timeoutMs);
     });
     const run = async (): Promise<T> => {
       try {

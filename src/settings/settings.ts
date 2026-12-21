@@ -16,6 +16,7 @@ interface View {
     assistant: { enabled: boolean; name: string; answerHere: boolean; groupId: string };
   };
   archive: { messages: number; chats: number; since: number | null; progress: { done: number; total: number; failed: string[] }; notes: Note[]; healedAt: number | null } | null;
+  archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
   sleep: string | null;
@@ -183,7 +184,9 @@ function renderArchive() {
     if (p.total && p.done < p.total) state += ` Reading what WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats…`;
     if (p.failed.length) state += ` Couldn't read: ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${p.failed.length - 5} more` : ""} (tried again next start).`;
   }
+  if (!a && view.archiveProblem) state = view.archiveProblem;
   $("archiveState").textContent = state;
+  $("archiveState").className = `small${!a && view.archiveProblem ? " warn" : ""}`;
   const reading = $("readingState");
   reading.className = `small${view.reading === "update" ? " warn" : ""}`;
   reading.textContent =
@@ -205,7 +208,7 @@ function renderArchive() {
     }),
   );
   if (!s.archive.excluded.length) ul.innerHTML = '<li class="muted">None: the assistant can search every chat kept.</li>';
-  $<HTMLButtonElement>("deleteArchive").disabled = !a;
+  $<HTMLButtonElement>("deleteArchive").disabled = !a && !view.archiveProblem;
   $("deleteArchive").title = a ? "" : "Not now: the archive is off";
 }
 

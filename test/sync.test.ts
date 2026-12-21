@@ -16,6 +16,7 @@ const chat = (id: string, name: string, t: number, o: Partial<BgChat> = {}): BgC
 const msg = (chatId: string, id: string, t: number, text = id): BgMsg => ({ id, chatId, fromMe: false, sender: chatId, senderName: "X", t, kind: "text", text, quotedId: "", forwarded: false, mentions: [], edited: false, viewOnce: false });
 
 class FakeReader {
+  healthy = true;
   chats: BgChat[] = [];
   msgs: Record<string, BgMsg[]> = {};
   failing = new Set<string>();
@@ -91,15 +92,53 @@ describe("filling the archive", () => {
     await s.catchUp();
     expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
   });
-  it("history runs once, and names chats that keep failing", async () => {
+  it("history runs once, and names chats that keep failing (retried until they load)", async () => {
     r.failing.add(BOARD);
     await s.history();
     expect(a.stats().messages).toBe(2);
     expect(s.progress()).toMatchObject({ done: 2, total: 2, failed: ["Board"] });
     expect(r.calls.filter((c) => c.op === "messages" && c.args[0] === BOARD).length).toBe(3);
+    // the next run (the next start) retries only the failed chat
+    r.calls = [];
+    await s.history();
+    expect([...new Set(r.calls.filter((c) => c.op === "messages").map((c) => c.args[0]))]).toEqual([BOARD]);
+    r.failing.clear();
+    await s.history();
     r.calls = [];
     await s.history();
     expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
+  });
+  it("a failed chat is retried at the next start, and the failure is remembered", async () => {
+    r.failing.add(BOARD);
+    await s.history();
+    const s2 = new ArchiveSync(r, () => a, { busy: () => false, sleep: noSleep });
+    expect(s2.progress().failed).toEqual(["Board"]);
+    r.failing.clear();
+    r.calls = [];
+    await s2.history();
+    expect(r.calls.filter((c) => c.op === "messages").map((c) => c.args[0])).toEqual([BOARD]);
+    expect(s2.progress().failed).toEqual([]);
+    expect(a.stats().messages).toBe(3);
+  });
+  it("reading broken: live messages are not stored (empty text would stick)", () => {
+    s.start();
+    r.healthy = false;
+    r.emit({ kind: "msg", msg: msg(DAN, "x1", 9000, "") });
+    expect(a.stats().messages).toBe(0);
+  });
+  it("a message stored with empty text gets its text when read again", () => {
+    a.addMessage(msg(DAN, "e1", 100, ""));
+    a.addMessage(msg(DAN, "e1", 100, "the real text"));
+    expect(a.search({ words: ["real"] }).length).toBe(1);
+  });
+  it("disappearing-message chats: nothing stored, live or caught up", async () => {
+    r.chats.push(chat("972500000077@c.us", "Secret", 9000, { ephemeral: true }));
+    r.msgs["972500000077@c.us"] = [msg("972500000077@c.us", "s1", 8000)];
+    await s.catchUp();
+    s.start();
+    r.emit({ kind: "msg", msg: msg("972500000077@c.us", "s2", 9500) });
+    expect(a.search({ words: ["s1"] }).length + a.search({ words: ["s2"] }).length).toBe(0);
+    expect(a.stats().messages).toBe(3);
   });
   it("history waits while WhatsApp AI is busy", async () => {
     let busy = true;

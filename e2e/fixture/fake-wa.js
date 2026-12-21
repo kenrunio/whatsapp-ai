@@ -187,7 +187,17 @@
       }
       names[Object.keys(names).find((k) => names[k] === from)] = to;
     },
-    breakSend: () => (state.sendBroken = true),
+    // a WhatsApp update that takes the send function away (WhatsApp AI then sends on screen)
+    breakSend: () => {
+      state.sendBroken = true;
+      modules.WAWebSendTextMsgChatAction.saved ??= modules.WAWebSendTextMsgChatAction.sendTextMsgToChat;
+      modules.WAWebSendTextMsgChatAction.sendTextMsgToChat = undefined;
+    },
+    fixSend: () => {
+      state.sendBroken = false;
+      const m = modules.WAWebSendTextMsgChatAction;
+      if (m.saved) m.sendTextMsgToChat = m.saved;
+    },
     addMember: (chatId, id) => Groups.get(chatId).participants.list.push({ id: wid(id) }),
     removeMember: (chatId, id) => {
       const p = Groups.get(chatId).participants;

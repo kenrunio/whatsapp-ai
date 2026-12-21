@@ -9,10 +9,14 @@ import type { Archive } from "./db";
 export interface SyncReader {
   call<T>(op: string, ...args: unknown[]): Promise<T>;
   on(fn: (e: BgEvent) => void): void;
+  /** false while reading is broken (a WhatsApp change, before self-healing) */
+  healthy: boolean;
 }
 
 const HISTORY_FLAG = "history.done";
-const skipped = (c: BgChat) => c.id.endsWith("@newsletter") || c.id.endsWith("@broadcast") || c.ephemeral;
+/** chats whose history load failed: [{id, name}], retried at the next start */
+const HISTORY_RETRY = "history.retry";
+const notKept = (id: string) => id.endsWith("@newsletter") || id.endsWith("@broadcast");
 
 export class ArchiveSync {
   private running = false;
@@ -50,12 +54,23 @@ export class ArchiveSync {
   }
 
   progress() {
-    return { done: this.prog.done, total: this.prog.total, failed: [...this.prog.failed] };
+    const failed = this.prog.total ? this.prog.failed : this.retryList().map((c) => c.name);
+    return { done: this.prog.done, total: this.prog.total, failed: [...failed] };
+  }
+
+  private retryList(): { id: string; name: string }[] {
+    try {
+      const v = JSON.parse(this.archive()?.getKv(HISTORY_RETRY) ?? "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
   }
 
   private live(e: BgEvent) {
     const a = this.archive();
-    if (!a) return;
+    // with reading broken, a message would be stored wrong (empty text); catch-up fetches it after healing
+    if (!a || this.reader.healthy === false) return;
     try {
       if (e.kind === "msg") {
         if (e.msg.chatId.endsWith("@newsletter") || e.msg.chatId.endsWith("@broadcast")) return;
@@ -77,14 +92,16 @@ export class ArchiveSync {
     }, 2000);
   }
 
+  /** The chats to read; disappearing-message chats are recorded as such (so nothing of theirs is
+   *  stored, live either) and left out. */
   private async chats(): Promise<BgChat[]> {
-    const list = (await this.reader.call<BgChat[]>("chats")).filter((c) => !skipped(c));
+    const list = (await this.reader.call<BgChat[]>("chats")).filter((c) => !notKept(c.id));
     const a = this.archive();
     for (const c of list) {
       a?.upsertChat(c);
       this.known.add(c.id);
     }
-    return list;
+    return list.filter((c) => !c.ephemeral);
   }
 
   private store(list: BgMsg[]) {
@@ -115,12 +132,16 @@ export class ArchiveSync {
     }
   }
 
-  /** Once: everything WhatsApp Web on this PC holds. */
+  /** Once: everything WhatsApp Web on this PC holds; chats that failed are retried at each start. */
   async history(): Promise<void> {
     const a = this.archive();
-    if (!a || a.getKv(HISTORY_FLAG)) return;
+    if (!a) return;
+    const retry = this.retryList();
+    if (a.getKv(HISTORY_FLAG) && !retry.length) return;
     this.stopped = false;
-    const list = await this.chats();
+    const all = await this.chats();
+    const list = a.getKv(HISTORY_FLAG) ? all.filter((c) => retry.some((x) => x.id === c.id)) : all;
+    const failed: { id: string; name: string }[] = [];
     this.prog = { done: 0, total: list.length, failed: [] };
     const queue = [...list];
     const worker = async () => {
@@ -136,12 +157,17 @@ export class ArchiveSync {
             if (attempt < 2) await this.sleep(3000);
           }
         }
-        if (!ok && !this.stopped) this.prog.failed.push(c.name);
+        if (!ok && !this.stopped) {
+          this.prog.failed.push(c.name);
+          failed.push({ id: c.id, name: c.name });
+        }
         this.prog.done++;
         await this.sleep(1000);
       }
     };
     await Promise.all([worker(), worker()]);
-    if (!this.stopped) this.archive()?.setKv(HISTORY_FLAG, String(Date.now()));
+    if (this.stopped) return;
+    this.archive()?.setKv(HISTORY_RETRY, JSON.stringify(failed));
+    this.archive()?.setKv(HISTORY_FLAG, String(Date.now()));
   }
 }

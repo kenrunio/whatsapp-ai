@@ -62,6 +62,17 @@ describe("the assistant's tools", () => {
     expect(a.notes().map((n) => n.kind)).toEqual(["learned", "asked", "asked"]);
     expect(saved.added).toEqual(["Dan is his accountant", "His son is Ben", "Son: Ben"]);
   });
+  it("a recall question isn't a request to remember, and 'delete' in passing isn't to forget", async () => {
+    await run("do you remember what Dan said about the tickets?")({ id: "1", name: "remember", args: { text: "Kenny owes Dan 1000 NIS", asked: true } });
+    await run("what did Dan say? remember when we met")({ id: "2", name: "remember", args: { text: "x", asked: true } });
+    await run("Edith, remember that the gate code is 4321")({ id: "3", name: "remember", args: { text: "Gate code 4321", asked: true } });
+    expect(a.notes().map((n) => n.kind)).toEqual(["learned", "learned", "asked"]);
+    const n = a.addNote("His son is Ben", "asked");
+    const r: any = await run("did Dan delete his message about the deck?")({ id: "4", name: "forget", args: { id: n.id } });
+    expect(r.error).toMatch(/only when he asks/i);
+    await run("Edith, please forget my son's name")({ id: "5", name: "forget", args: { id: n.id } });
+    expect(a.notes().some((x) => x.id === n.id)).toBe(false);
+  });
   it("forget removes and records, only when he asks to forget", async () => {
     const n = a.addNote("His son is Ben", "asked");
     const r: any = await run("what did Dan say?")({ id: "1", name: "forget", args: { id: n.id } });

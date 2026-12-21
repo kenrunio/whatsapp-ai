@@ -126,7 +126,7 @@ export interface Discovery {
 /** What validate() compares a map against. */
 export interface Expected {
   marker?: { chatId: string; text: string };
-  msgs?: { id: string; chatId: string; text: string }[];
+  msgs?: { id: string; chatId: string; text: string; fromMe?: boolean }[];
   chats?: { id: string; name: string }[];
 }
 

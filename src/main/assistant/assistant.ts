@@ -11,7 +11,7 @@ import type { ToolRunner } from "../ai/client";
 import type { Archive } from "../archive/db";
 import type { Patch, Settings } from "../settings";
 import { clock } from "../tools";
-import { MAX_MESSAGE } from "../../shared/summary";
+import { MAX_MESSAGE, isSummaryPreview } from "../../shared/summary";
 import type { BgChat, BgEvent, BgMsg } from "../../shared/bg";
 import { assistantRunner } from "./tools";
 
@@ -28,6 +28,8 @@ export interface AssistantDeps {
   ask: (input: AskInput, run: ToolRunner) => Promise<string>;
   now?: () => number;
   pcName?: string;
+  /** background reading works (false while a WhatsApp change is being healed) */
+  healthy?: () => boolean;
   forwardWindowMs?: number;
   typingEveryMs?: number;
   limitMs?: number;
@@ -167,8 +169,11 @@ export class Assistant {
     return null;
   }
 
+  /** What this app sent (answers, summaries, self-healing's marker): never a question. */
   private isAnswer(m: BgMsg): boolean {
     if (this.s.answered.includes(m.id)) return true;
+    if ((this.d.settings().summary.sentIds ?? []).includes(m.id) || isSummaryPreview(m.text)) return true;
+    if (/^🔧 Checking WhatsApp's format \(automatic\) · [A-Z0-9]{5}$/u.test(m.text.trim())) return true;
     if (this.sending.has(m.text)) return true;
     return /^\*[^*\n]{1,60}:\*/.test(m.text) && m.text.startsWith(this.prefix());
   }
@@ -179,10 +184,18 @@ export class Assistant {
 
   onEvent(e: BgEvent) {
     if (e.kind !== "msg" || !this.active() || !this.isQuestion(e.msg)) return;
+    // with reading broken the question may not read right: catch-up after healing takes it
+    if (this.d.healthy && !this.d.healthy()) return;
     this.take(e.msg);
   }
 
+  /** questions already taken (a reload re-sends them as catch-up while they wait) */
+  private taken = new Set<string>();
+
   private take(m: BgMsg) {
+    if (this.taken.has(m.id) || this.s.answered.includes(m.id)) return;
+    this.taken.add(m.id);
+    if (this.taken.size > 2000) this.taken = new Set([...this.taken].slice(-1000));
     if (m.forwarded || LIKE_FORWARD.has(m.kind)) {
       // held for a minute: his next message is the question about it
       if (this.pendingForward) {
@@ -216,7 +229,7 @@ export class Assistant {
 
   /** Questions asked while this PC was off: the last 12 hours answered, older ones named in one line. */
   async catchUpQuestions(): Promise<void> {
-    if (!this.active()) return;
+    if (!this.active() || (this.d.healthy && !this.d.healthy())) return;
     const s = this.s;
     const since = s.lastT || this.now;
     if (!s.lastT) this.d.save({ assistant: { lastT: since } });

@@ -77,6 +77,7 @@ let settings: Settings;
 let asked: AskInput[];
 let answerWith: (i: AskInput, run: ToolRunner) => Promise<string>;
 let a: Assistant;
+let readingOk = true;
 
 const make = () =>
   new Assistant({
@@ -89,6 +90,7 @@ const make = () =>
       return answerWith(i, run);
     },
     pcName: "LAPTOP",
+    healthy: () => readingOk,
     forwardWindowMs: 40,
     typingEveryMs: 10,
   });
@@ -101,6 +103,7 @@ beforeEach(async () => {
   r = new FakeReader();
   settings = mergeSettings(defaultSettings("C:/nowhere"), { assistant: { enabled: true, name: "Edith", lastT: Date.now() - 1000 } } as any);
   asked = [];
+  readingOk = true;
   answerWith = async (i) => `Answer to: ${i.question}`;
   a = make();
   expect(await a.findGroup()).toMatchObject({ ok: true, chatId: GROUP });
@@ -265,6 +268,41 @@ describe("the assistant", () => {
     await expect(make().createGroup()).rejects.toThrow(/name/);
     settings = mergeSettings(settings, { assistant: { name: "{x}" } });
     await expect(make().createGroup()).rejects.toThrow(/name/);
+  });
+  it("a summary or a self-healing marker in its group is not a question", async () => {
+    await a.findGroup();
+    const sum = msg(GROUP, "*WhatsApp summary · 13:00, Mon 21 Dec*\nDan: remember the code is 1", { id: "SUM1" });
+    settings = mergeSettings(settings, { summary: { sentIds: ["SUM1"] } });
+    const marker = msg(GROUP, "🔧 Checking WhatsApp's format (automatic) · AB2CD", { id: "MK1" });
+    const other = msg(GROUP, "*WhatsApp summary · 18:00, Mon 21 Dec*\nfrom the other PC", { id: "SUM2" });
+    for (const m of [sum, marker, other]) {
+      r.groupMsgs.push(m);
+      a.onEvent({ kind: "msg", msg: m });
+    }
+    await a.idle();
+    expect(asked).toEqual([]);
+    expect(r.sent).toEqual([]);
+  });
+  it("reading broken: a question waits for catch-up after healing", async () => {
+    readingOk = false;
+    const q = msg(GROUP, "when are the tickets?");
+    r.groupMsgs.push(q);
+    a.onEvent({ kind: "msg", msg: q });
+    await a.idle();
+    expect(asked).toEqual([]);
+    readingOk = true;
+    await a.catchUpQuestions();
+    await a.idle();
+    expect(asked.map((x) => x.question)).toEqual(["when are the tickets?"]);
+  });
+  it("the same question seen twice (a reload while it waits): answered once", async () => {
+    const q = msg(GROUP, "when are the tickets?");
+    r.groupMsgs.push(q);
+    a.onEvent({ kind: "msg", msg: q });
+    await a.catchUpQuestions();
+    a.onEvent({ kind: "msg", msg: q });
+    await a.idle();
+    expect(asked.length).toBe(1);
   });
   it("not answering from this PC: nothing", async () => {
     settings = mergeSettings(settings, { assistant: { answerHere: false } } as any);
