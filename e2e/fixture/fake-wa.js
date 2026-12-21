@@ -131,7 +131,8 @@
         if (state.phoneOffline) return;
         setTimeout(() => {
           chat.earlier.unshift(...chat.onPhone.splice(-50));
-          if (!chat.onPhone.length) chat.endOfHistoryTransferType = 1;
+          // like WhatsApp (Dec 2026): 4 = "on-demand fetch done, but more remain on the phone"; 1 = nothing more
+          chat.endOfHistoryTransferType = chat.onPhone.length ? 4 : 1;
         }, state.phoneDelay ?? 30);
       },
     },
@@ -226,10 +227,10 @@
     /** an incoming message, as WhatsApp delivers it */
     incoming: (chatId, body, o = {}) => addMsg(chatId, { ...o, body, isNewMsg: true }),
     /** older messages only the phone has */
-    onPhone: (chatId, list) => {
+    onPhone: (chatId, list, type = 0) => {
       const c = Chat.get(chatId);
       c.onPhone.push(...list.map((o) => makeMsg(chatId, o)));
-      c.endOfHistoryTransferType = 0;
+      c.endOfHistoryTransferType = type;
     },
     /** older messages only loadEarlierMsgs brings */
     earlier: (chatId, list) => {

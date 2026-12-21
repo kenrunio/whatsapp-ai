@@ -22,12 +22,12 @@ const HISTORY_RETRY = "history.v3.retry";
 /** the chat list is taken as complete once it has shown nothing new this many times, this far apart */
 const SETTLED_LOOKS = 2;
 const LOOK_EVERY_MS = 5000;
-/** older messages from his phone, after the history, in layers of three months (1.5.1): when all were done,
- *  and where it is (its start, the layer, the chats done in it, the chats the phone has nothing older for).
- *  1.5.0 went chat by chat: the chats it finished ("phone.v1.chats") count as having nothing older. */
-const PHONE_FLAG = "phone.v2.done";
-const PHONE_STATE = "phone.v2.state";
-const PHONE_V1_DONE = "phone.v1.chats";
+/** older messages from his phone, after the history, in layers of three months: when all were done, and
+ *  where it is (its start, the layer, the chats done in it, the chats the phone has nothing older for).
+ *  v3 (1.5.2) starts afresh: 1.5.0 and 1.5.1 took WhatsApp's "fetched, more remain" (4) and failed requests
+ *  for "nothing older", so their lists of finished chats are wrong. */
+const PHONE_FLAG = "phone.v3.done";
+const PHONE_STATE = "phone.v3.state";
 const LAYER_MONTHS = 3;
 /** no answer from three chats in a row: the phone is probably off or offline */
 const PHONE_SILENT_CHATS = 3;
@@ -64,6 +64,8 @@ export function phoneLayers(start: number): number[] {
 }
 
 interface PhoneReply {
+  /** WhatsApp isn't sure the phone has more (not in the history): asked once */
+  sure?: boolean;
   off: boolean;
   more: boolean;
   answered: boolean;
@@ -80,6 +82,8 @@ export class ArchiveSync {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private catching: Promise<void> | null = null;
   private prog = { done: 0, total: 0, failed: [] as string[] };
+  /** the phone answered the last request it was sure about (so a "maybe" chat it ignores has none) */
+  private phoneAnswering = false;
   private phoneProg = { layer: 0, layers: 0, back: 0, done: 0, total: 0 };
   private sleep: (ms: number) => Promise<void>;
 
@@ -126,14 +130,7 @@ export class ArchiveSync {
     } catch {
       // started afresh
     }
-    let v1: string[] = [];
-    try {
-      const x = JSON.parse(a?.getKv(PHONE_V1_DONE) ?? "[]");
-      if (Array.isArray(x)) v1 = x;
-    } catch {
-      // none
-    }
-    return { start: Date.now(), layer: 0, done: [], finished: v1 };
+    return { start: Date.now(), layer: 0, done: [], finished: [] };
   }
 
   /** After the history: older messages from his phone, going back three months at a time across all chats
@@ -211,7 +208,7 @@ export class ArchiveSync {
       try {
         r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, {});
       } catch {
-        state = "finished";
+        // not "nothing older": asked again later (after the pause, in the next layer or at the next start)
         break;
       }
       if (r.off) {
@@ -224,11 +221,20 @@ export class ArchiveSync {
         break;
       }
       if (!r.answered) {
-        if (++noAnswer >= 2) break;
+        // WhatsApp wasn't sure the phone has any: no answer while the phone answers others means none
+        if (r.sure === false) {
+          if (this.phoneAnswering) state = "finished";
+          break;
+        }
+        if (++noAnswer >= 2) {
+          this.phoneAnswering = false;
+          break;
+        }
         continue;
       }
       state = "partial";
       noAnswer = 0;
+      this.phoneAnswering = true;
       if (r.msgs.some((m) => m.t <= back)) {
         state = "reached";
         break;

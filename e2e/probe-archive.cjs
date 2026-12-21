@@ -24,7 +24,14 @@ app.whenReady().then(() => {
     const firsts = q("SELECT min(t) t FROM messages GROUP BY chat_id HAVING count(*) >= 20 ORDER BY 1").map((r) => r.t);
     out.typical = firsts.length ? new Date(firsts[Math.floor((firsts.length - 1) / 2)]).toISOString().slice(0, 10) : null;
     out.chatsCounted = firsts.length;
-    out.kv = q("SELECT k, CASE WHEN k LIKE '%retry%' THEN length(v) ELSE v END v FROM kv WHERE k LIKE 'history%'");
+    out.earliestByMonth = q("SELECT strftime('%Y-%m', min(t)/1000, 'unixepoch') m, count(*) chats FROM messages GROUP BY chat_id HAVING count(*) >= 20").reduce((o, r) => ((o[r.m] = (o[r.m] || 0) + 1), o), {});
+    try {
+      const st = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v2.state'")[0]?.v ?? "null");
+      if (st) out.phoneState = { start: new Date(st.start).toISOString(), layer: st.layer, done: st.done.length, finished: st.finished.length };
+      const v1 = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v1.chats'")[0]?.v ?? "null");
+      if (v1) out.phoneV1Chats = v1.length;
+    } catch (e) { out.phoneStateError = String(e); }
+    out.kv = q("SELECT k, CASE WHEN k LIKE '%retry%' OR length(v) > 200 THEN 'len ' || length(v) ELSE v END v FROM kv WHERE k LIKE 'history%' OR k LIKE 'phone%'");
   } catch (e) {
     out.error = String(e);
   }

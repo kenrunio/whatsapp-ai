@@ -583,3 +583,12 @@ What this means in the code:
   phone has nothing older for drops out (kv `phone.v2.state`: start, layer, done in it, finished; 1.5.0's
   finished chats carry over). Settings: "going back to <month>, chat X of Y · N% overall", the bar filling by
   layer and chat.
+- **1.5.2**: 1.5.0 and 1.5.1 marked every chat finished after at most one fetch. WhatsApp's
+  `endOfHistoryTransferType` (WAWebChatConstants, Dec 2026) is 0 more on the phone, 1 nothing more, 2 incomplete,
+  3 not in the history, 4 an on-demand fetch done but more remain, 5 more but no access, 6 paused; only 0 was read
+  as "more", so a chat became "finished" once WhatsApp set 4, and a failed request also counted as finished. On his
+  PC 609 chats still said 0 after the pass. Now 0/2/4 are more (sure), 1/5 nothing, 3/6/missing maybe: asked
+  once with 15 s to answer, dropped if ignored while the phone answers others. A failed request is asked again.
+  kv `phone.v3.*` starts afresh (the v1/v2 lists are wrong). The members check waits up to 8 s for a group just
+  made (WhatsApp loads its members a moment later) and, if they still haven't come, says so instead of "someone
+  else is in it" (`whoIsIn`: me / others / unknown).

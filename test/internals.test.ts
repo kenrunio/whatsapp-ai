@@ -281,6 +281,27 @@ describe("older messages from the phone", () => {
     await api.call("letGo", PERSON);
     expect(fake.Chat.get(PERSON).msgs.list.length).toBe(start);
   });
+  it("what WhatsApp says about the phone: more (0, 2 incomplete, 4 after a fetch: asked, sure), maybe (3 not in the history, missing: asked, not sure), nothing (1, 5 no access: not asked)", async () => {
+    for (const [type, more, sure] of [[0, true, true], [2, true, true], [4, true, true], [3, true, false], [undefined, true, false], [1, false, true], [5, false, true]] as const) {
+      // the phone doesn't answer here, so the value stays what WhatsApp said
+      fake.state.phoneOffline = true;
+      fake.onPhone(PERSON, older(10, 1_500_000_000 + Number(type ?? 9) * 1000));
+      fake.Chat.get(PERSON).endOfHistoryTransferType = type;
+      const asked = fake.state.phoneRequests ?? 0;
+      const r = await api.call("olderFromPhone", PERSON, OPTS);
+      expect([type, r.more, r.sure]).toEqual([type, more, sure]);
+      expect([type, (fake.state.phoneRequests ?? 0) - asked]).toEqual([type, more ? 1 : 0]);
+      await api.call("letGo", PERSON);
+      fake.Chat.get(PERSON).onPhone.length = 0;
+    }
+    fake.state.phoneOffline = false;
+  });
+  it("after a fetch WhatsApp says 4 (more remain): it carries on", async () => {
+    fake.onPhone(PERSON, older(120, 1_600_000_000));
+    const r1 = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(fake.Chat.get(PERSON).endOfHistoryTransferType).toBe(4);
+    expect(r1).toMatchObject({ answered: true, more: true, sure: true });
+  });
   it("the phone doesn't answer (off, no signal): says so, after waiting", async () => {
     fake.onPhone(PERSON, older(60, 1_600_000_000));
     fake.state.phoneOffline = true;

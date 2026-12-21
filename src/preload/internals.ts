@@ -398,12 +398,17 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       };
       await loadAll();
       const before = oldest();
-      // only a real 0 says the phone has more (a missing field isn't 0)
-      const more = () => get(c, map.chat.moreOnPhone || ["endOfHistoryTransferType"]) === 0;
+      // WhatsApp's values (Dec 2026): 0 more on the phone, 2 incomplete, 4 an on-demand fetch done but more
+      // remain: more, for sure. 1 nothing more, 5 more but no access: nothing to ask. 3 not in the history,
+      // 6 paused, or missing: maybe, so asked once (sure: false)
+      const kind = () => get(c, map.chat.moreOnPhone || ["endOfHistoryTransferType"]);
+      const more = () => kind() !== 1 && kind() !== 5;
+      const sure = () => [0, 2, 4, 1, 5].includes(kind());
       let answered = false;
       if (more()) {
         await req.sendPeerDataOperationRequest(3, { chatId: c.id });
-        const wait = o.waitMs || 40000, step = o.stepMs || 2000;
+        // a "maybe" gets less time: the phone answers within seconds when it has them
+        const wait = o.waitMs || (sure() ? 40000 : 15000), step = o.stepMs || 2000;
         for (let waited = 0; waited < wait && !answered; waited += step) {
           await sleep(step);
           await loadAll();
@@ -412,7 +417,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       }
       const msgs = chatMsgs(c).filter((m) => t(m) < before).map((m) => toMsg(m));
       trim();
-      return { off: false, more: more(), answered, msgs };
+      return { off: false, more: more(), sure: sure(), answered, msgs };
     },
     letGo: (chatId) => {
       const st = phoneState.get(chatId);

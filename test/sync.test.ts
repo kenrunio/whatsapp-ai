@@ -25,6 +25,10 @@ class FakeReader {
   /** requests the phone doesn't answer, counted down */
   silent = 0;
   off = false;
+  /** chats WhatsApp isn't sure about (3, not in the history): the phone ignores them */
+  unsure = new Set<string>();
+  /** chats whose request fails */
+  throwing = new Set<string>();
   onLetGo: (id: string) => void = () => {};
   calls: { op: string; args: unknown[] }[] = [];
   private fns: ((e: BgEvent) => void)[] = [];
@@ -45,11 +49,13 @@ class FakeReader {
     if (op === "olderFromPhone") {
       const [id] = args as [string];
       if (this.off) return { off: true, more: false, answered: false, msgs: [] } as T;
+      if (this.throwing.has(id)) throw new Error("rate-limited");
+      if (this.unsure.has(id)) return { off: false, more: true, sure: false, answered: false, msgs: [] } as T;
       const left = this.phone[id] ?? [];
       if (!left.length) return { off: false, more: false, answered: false, msgs: [] } as T;
       if (this.silent > 0) {
         this.silent--;
-        return { off: false, more: true, answered: false, msgs: [] } as T;
+        return { off: false, more: true, sure: true, answered: false, msgs: [] } as T;
       }
       const msgs = left.splice(-2);
       return { off: false, more: left.length > 0, answered: true, msgs } as T;
@@ -323,6 +329,48 @@ describe("older messages from the phone, in layers of three months", () => {
     await s.phone();
     expect(a.search({ words: ["board-2y"] }).length).toBe(1);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("a request that fails doesn't make the chat count as finished: it is asked again", async () => {
+    await s.history();
+    r.throwing.add(DAN);
+    await s.phone();
+    expect(s.progress().phone.finishedAt).toBe(0);
+    r.throwing.clear();
+    r.calls.length = 0;
+    await s.phone();
+    expect(a.search({ words: ["dan-2y"] }).length).toBe(1);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("a chat WhatsApp isn't sure about, that the phone ignores, is asked once and dropped: no 10-minute wait", async () => {
+    const extra = ["972500000011@c.us", "972500000012@c.us", "972500000013@c.us", "972500000014@c.us"];
+    for (const id of extra) {
+      r.chats.push(chat(id, id, 10));
+      r.msgs[id] = [m(id, id + "-1", Date.now() - 5 * 86_400_000)];
+      r.unsure.add(id);
+    }
+    await s.history();
+    await s.phone();
+    expect(slept).not.toContain(600_000);
+    for (const id of extra) expect(asked().filter((x) => x === id)).toHaveLength(1);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("…but not while the phone isn't answering at all", async () => {
+    r.chats = [chat("972500000011@c.us", "Maybe", 10)];
+    r.msgs = { "972500000011@c.us": [m("972500000011@c.us", "x", Date.now() - 5 * 86_400_000)] };
+    r.unsure.add("972500000011@c.us");
+    await s.history();
+    await s.phone();
+    expect(s.progress().phone.finishedAt).toBe(0);
+  });
+  it("1.5.0's and 1.5.1's lists of finished chats aren't trusted (they were wrong): every chat is asked again", async () => {
+    a.setKv("phone.v1.chats", JSON.stringify([DAN, BOARD]));
+    a.setKv("phone.v1.done", "1");
+    a.setKv("phone.v2.done", "1");
+    a.setKv("phone.v2.state", JSON.stringify({ start: Date.now(), layer: 13, done: [], finished: [DAN, BOARD] }));
+    await s.history();
+    await s.phone();
+    expect(asked()).toContain(DAN);
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
   });
   it("WhatsApp has the feature off: stops, and tries again at the next start", async () => {
     await s.history();

@@ -15,6 +15,7 @@ import { MAX_MESSAGE, isSummaryPreview, type SumInput } from "../../shared/summa
 import type { BgChat, BgEvent, BgMsg } from "../../shared/bg";
 import type { Memory } from "./memory";
 import { assistantRunner } from "./tools";
+import { onlyMe, whoIsIn } from "../bg/groups";
 
 export interface AssistantReader {
   call<T>(op: string, ...args: unknown[]): Promise<T>;
@@ -114,9 +115,7 @@ export class Assistant {
   }
 
   private async onlyMe(chatId: string): Promise<boolean> {
-    const [members, me] = await Promise.all([this.d.reader.call<string[]>("participants", chatId), this.d.reader.call<{ pn: string; lid: string }>("me")]);
-    const mine = new Set([me.pn, me.lid].filter(Boolean));
-    return members.length > 0 && members.every((m) => mine.has(m));
+    return onlyMe(this.d.reader, chatId);
   }
 
   /** Find the group: by its remembered id, else by name with only him in it. */
@@ -167,7 +166,9 @@ export class Assistant {
     const chats = await this.d.reader.call<BgChat[]>("chats");
     const c = chats.find((x) => x.id === chatId);
     if (!c || !c.isGroup) return `The group ${this.name} is gone.`;
-    if (!(await this.onlyMe(chatId))) return `Someone else is in ${this.name}: not answering until it's only you.`;
+    const who = await whoIsIn(this.d.reader, chatId);
+    if (who === "unknown") return `WhatsApp hasn't loaded who is in ${this.name} yet: try again in a moment.`;
+    if (who !== "me") return `Someone else is in ${this.name}: not answering until it's only you.`;
     const name = c.name.trim();
     if (name && name !== this.name) this.d.save({ assistant: { name } });
     return null;
