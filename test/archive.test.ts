@@ -53,7 +53,29 @@ describe("the archive file", () => {
     a.close();
     deleteArchive(file);
     a = Archive.open(file, KEY);
-    expect(a.stats()).toEqual({ messages: 0, chats: 0, since: null });
+    expect(a.stats()).toEqual({ messages: 0, chats: 0, since: null, typical: null });
+  });
+});
+
+describe("how far back it goes", () => {
+  const day = (m: number, d: number) => Date.UTC(2026, m, d, 12);
+  const fill = (chatId: string, from: number, n: number) => {
+    for (let i = 0; i < n; i++) a.addMessage(msg(chatId, `m${i}`, { t: from + i * 3600_000 }));
+  };
+  it("typically: the middle one of the chats' earliest messages, counting chats of 20 messages or more", () => {
+    fill("a@c.us", day(7, 10), 25);
+    fill("b@c.us", day(7, 14), 25);
+    fill("c@c.us", day(7, 20), 25);
+    fill("d@c.us", day(3, 1), 3); // a chat WhatsApp Web kept only a little of: left out
+    const s = a.stats();
+    expect(s.since).toBe(day(3, 1));
+    expect(s.typical).toBe(day(7, 14));
+  });
+  it("no chat that big: the chats of two or more messages", () => {
+    fill("a@c.us", day(7, 10), 2);
+    fill("b@c.us", day(7, 20), 2);
+    fill("c@c.us", day(1, 1), 1);
+    expect(a.stats().typical).toBe(day(7, 10));
   });
 });
 

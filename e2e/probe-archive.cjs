@@ -21,6 +21,9 @@ app.whenReady().then(() => {
     out.chatsWithMessages = q("SELECT count(DISTINCT chat_id) n FROM messages")[0].n;
     out.perChat = q(`SELECT CASE WHEN n=1 THEN '1' WHEN n<=5 THEN '2-5' WHEN n<=20 THEN '6-20' WHEN n<=100 THEN '21-100' WHEN n<=500 THEN '101-500' WHEN n<=2000 THEN '501-2000' ELSE '2000+' END b, count(*) chats, sum(n) msgs FROM (SELECT chat_id, count(*) n FROM messages GROUP BY chat_id) GROUP BY b ORDER BY min(n)`);
     out.top = q("SELECT count(*) n, CAST((strftime('%s','now')*1000 - min(t))/86400000 AS INT) oldestDays FROM messages GROUP BY chat_id ORDER BY n DESC LIMIT 12");
+    const firsts = q("SELECT min(t) t FROM messages GROUP BY chat_id HAVING count(*) >= 20 ORDER BY 1").map((r) => r.t);
+    out.typical = firsts.length ? new Date(firsts[Math.floor((firsts.length - 1) / 2)]).toISOString().slice(0, 10) : null;
+    out.chatsCounted = firsts.length;
     out.kv = q("SELECT k, CASE WHEN k LIKE '%retry%' THEN length(v) ELSE v END v FROM kv WHERE k LIKE 'history%'");
   } catch (e) {
     out.error = String(e);

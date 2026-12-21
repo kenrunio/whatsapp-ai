@@ -15,7 +15,7 @@ interface View {
     archive: { enabled: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -186,6 +186,7 @@ function render() {
 }
 
 const num = (n: number) => n.toLocaleString("en-US");
+const month = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 /** 1,536 → "1.5 KB" */
@@ -196,7 +197,7 @@ function renderArchive() {
   const a = view.archive;
   $<HTMLInputElement>("archiveOn").checked = s.archive.enabled;
   let state = "Off.";
-  if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.since ? `, since ${day(a.since)}` : ""}.` : "On. Nothing kept yet.";
+  if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.typical ?? a.since ? `, going back to around ${month(a.typical ?? a.since!)}` : ""}.` : "On. Nothing kept yet.";
   // its size on disk
   $("archiveSize").hidden = !a;
   if (a) $("archiveSize").textContent = `Size on this PC: ${bytes(a.size)}.`;

@@ -285,10 +285,16 @@ export class Archive {
     return rows.map((r) => ({ ...r, fromMe: !!r.fromMe }));
   }
 
-  stats(): { messages: number; chats: number; since: number | null } {
+  /** since: the oldest message; typical: how far back the chats typically go, the middle one of the
+   *  chats' earliest messages (chats of 20+ messages, else 2+: where WhatsApp Web kept only a chat's last
+   *  message, its date says nothing about how far back it goes) */
+  stats(): { messages: number; chats: number; since: number | null; typical: number | null } {
     const m = this.db.prepare("SELECT count(*) AS n, min(t) AS since FROM messages").get() as { n: number; since: number | null };
     const c = this.db.prepare("SELECT count(*) AS n FROM chats").get() as { n: number };
-    return { messages: m.n, chats: c.n, since: m.since };
+    const firsts = (least: number) =>
+      (this.db.prepare("SELECT min(t) AS t FROM messages GROUP BY chat_id HAVING count(*) >= ? ORDER BY 1").all(least) as { t: number }[]).map((r) => r.t);
+    const f = firsts(20).length ? firsts(20) : firsts(2);
+    return { messages: m.n, chats: c.n, since: m.since, typical: f.length ? f[Math.floor((f.length - 1) / 2)] : null };
   }
 
   notes(): Note[] {
