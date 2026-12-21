@@ -82,6 +82,8 @@ export const CH = {
   sumStart: "wa:sumStart",
   /** main → page: warn that a run starts in so many seconds */
   sumWarn: "wa:sumWarn",
+  /** background reading: page script → preload → main ({__waaiEvt: nonce, event}) */
+  bgEvent: "wa:bgEvent",
   sGet: "settings:get",
   sSet: "settings:set",
   sSetKey: "settings:setKey",

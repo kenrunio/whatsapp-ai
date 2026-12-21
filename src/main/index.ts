@@ -26,6 +26,8 @@ import * as google from "./google/auth";
 import { ConnectionWatch } from "./connection";
 import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
+import { Reader } from "./bg/reader";
+import { loadMap } from "./bg/map";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
 
@@ -494,6 +496,18 @@ function registerSummary(conversations: Conversations) {
     };
 }
 
+// ---- background reading (src/main/bg, src/preload/internals.ts) --------------------------------------
+
+export const reader = new Reader(() => win?.webContents ?? null);
+
+function startReading(wc: WebContents) {
+  const inject = () => void reader.inject(loadMap()).then(() => reader.health(), () => undefined);
+  wc.on("did-finish-load", inject);
+  ipcMain.on(CH.bgEvent, (e, data) => {
+    if (e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame) reader.relay(data);
+  });
+}
+
 function createMain() {
   const b = loadBounds();
   win = new BrowserWindow({
@@ -521,6 +535,7 @@ function createMain() {
   if (b.maximized) win.maximize();
   const wc = win.webContents;
   watchConnection(wc);
+  startReading(wc);
   wc.on("did-start-navigation", (e) => {
     if (e.isMainFrame && !e.isSameDocument) summaryNavigated();
   });

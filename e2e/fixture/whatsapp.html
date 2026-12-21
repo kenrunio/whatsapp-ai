@@ -11,6 +11,24 @@
      unread"), the All / Unread chips, "Mark as unread" in a row's menu, and his own chat "Alex Stone (You)". -->
 <html>
   <head>
+    <!-- WhatsApp Web's internal data, for background reading (src/preload/internals.ts) -->
+    <script src="fake-wa.js"></script>
+    <script>
+      (() => {
+        const f = window.__fakeWa;
+        const t = Math.floor(Date.now() / 1000);
+        f.makeChat("972501234567@c.us", { name: "Dan Amir", pinned: true });
+        f.makeChat("120363111111@g.us", { name: "Board", pinned: true, participants: [f.ME, "972501234567@c.us"] });
+        f.makeChat("120363222222@g.us", { name: "Acme IR", participants: [f.ME, "972501234567@c.us"] });
+        f.makeChat("972509999999@c.us", { name: "Yael" });
+        f.makeChat(f.ME, { name: "Alex Stone (You)" });
+        f.addMsg("972501234567@c.us", { body: "Shall we meet at 10?", t: t - 900, senderName: "Dan Amir" });
+        f.addMsg("972501234567@c.us", { body: "מעולה", t: t - 600, fromMe: true });
+        f.addMsg("120363111111@g.us", { body: "see you", t: t - 1500, author: "972501234567@c.us", senderName: "Dan" });
+        f.addMsg("120363222222@g.us", { body: "results out", t: t - 86400, author: "972501234567@c.us", senderName: "Dan" });
+        f.addMsg("972509999999@c.us", { body: "ok", t: t - 2100, senderName: "Yael" });
+      })();
+    </script>
     <meta charset="utf-8" />
     <title>WhatsApp</title>
     <style>

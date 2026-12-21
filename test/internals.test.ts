@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { internalsScript } from "../src/preload/internals";
+import { BgChat, BgEvent, BgMsg, DEFAULT_MAP, ReadingMap, kindOf } from "../src/shared/bg";
+
+const FAKE = readFileSync(path.join(__dirname, "..", "e2e", "fixture", "fake-wa.js"), "utf8");
+const run = (code: string) => new Function(code)();
+
+let api: { call: (op: string, ...args: unknown[]) => Promise<any> };
+let fake: any;
+let events: BgEvent[];
+let listener: ((e: MessageEvent) => void) | null = null;
+const PERSON = "972501234567@c.us";
+const GROUP = "120363001@g.us";
+
+beforeEach(() => {
+  run(FAKE);
+  fake = (window as any).__fakeWa;
+  fake.makeChat(PERSON, { name: "Dan Amir", unread: 2 });
+  fake.makeChat(GROUP, { name: "Board 2027", participants: [fake.ME, "972500000009@c.us"] });
+  fake.makeChat("120363002@g.us", { name: "Old group", archived: true });
+  fake.addMsg(PERSON, { body: "the tickets are for 20:15", t: 1_700_000_000 });
+  fake.addMsg(PERSON, { body: "", type: "image", caption: "poster", t: 1_700_000_100 });
+  fake.addMsg(GROUP, { body: "hi @Alex", mentions: [fake.ME], t: 1_700_000_200, senderName: "Ehud" });
+  (window as any).__waai_n?.stop();
+  delete (window as any).__waai_n;
+  run(internalsScript("n", DEFAULT_MAP));
+  api = (window as any).__waai_n;
+  events = [];
+  if (listener) window.removeEventListener("message", listener);
+  listener = (e) => {
+    if ((e.data as any)?.__waaiEvt === "n") events.push((e.data as any).event);
+  };
+  window.addEventListener("message", listener);
+});
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe("reading WhatsApp's own data", () => {
+  it("lists the chats", async () => {
+    const chats: BgChat[] = await api.call("chats");
+    const dan = chats.find((c) => c.id === PERSON)!;
+    expect(dan).toMatchObject({ name: "Dan Amir", isGroup: false, unread: 2, archived: false, phone: "972501234567" });
+    expect(chats.find((c) => c.id === GROUP)).toMatchObject({ isGroup: true, phone: "" });
+    expect(chats.find((c) => c.id === "120363002@g.us")!.archived).toBe(true);
+  });
+  it("reads a chat's newest messages, as text and kinds", async () => {
+    const msgs: BgMsg[] = await api.call("messages", PERSON, { max: 10 });
+    expect(msgs.map((m) => [m.kind, m.text])).toEqual([
+      ["text", "the tickets are for 20:15"],
+      ["photo", "poster"],
+    ]);
+    expect(msgs[0].t).toBe(1_700_000_000_000);
+    expect(msgs[0].chatId).toBe(PERSON);
+    const one: BgMsg[] = await api.call("messages", PERSON, { max: 1 });
+    expect(one.map((m) => m.text)).toEqual(["poster"]);
+  });
+  it("knows a mention of him and who wrote in a group", async () => {
+    const [m]: BgMsg[] = await api.call("messages", GROUP, { max: 5 });
+    expect(m.mentions).toContain(fake.ME);
+    expect(m.senderName).toBe("Ehud");
+    expect(m.sender).toBe("972500000009@c.us");
+  });
+  it("loads earlier messages, without opening the chat, back to a time", async () => {
+    fake.earlier(PERSON, [{ body: "old one", t: 1_600_000_000 }, { body: "older two", t: 1_650_000_000 }]);
+    const msgs: BgMsg[] = await api.call("messages", PERSON, { sinceMs: 1_640_000_000_000, loadEarlier: true, max: 100 });
+    expect(msgs.map((m) => m.text)).toEqual(["older two", "the tickets are for 20:15", "poster"]);
+  });
+  it("participants of a group, and who he is", async () => {
+    expect(await api.call("participants", GROUP)).toEqual([fake.ME, "972500000009@c.us"]);
+    expect(await api.call("me")).toEqual({ pn: fake.ME, lid: fake.ME_LID });
+  });
+});
+
+describe("events", () => {
+  it("a new message, an edit and a deletion for everyone", async () => {
+    const m = fake.incoming(PERSON, "new here");
+    await flush();
+    expect(events[0]).toMatchObject({ kind: "msg", msg: { text: "new here", chatId: PERSON, fromMe: false } });
+    fake.edit(m, "edited text");
+    await flush();
+    expect(events[1]).toMatchObject({ kind: "edit", msg: { text: "edited text", edited: true } });
+    fake.revoke(m);
+    await flush();
+    expect(events[2]).toEqual({ kind: "revoke", chatId: PERSON, id: String(m.id) });
+    await expect(api.call("revoke", PERSON, String(m.id))).rejects.toThrow(/his own/);
+  });
+  it("messages loaded from history are not new messages", async () => {
+    fake.addMsg(PERSON, { body: "loaded", isNewMsg: false });
+    await flush();
+    expect(events).toEqual([]);
+  });
+});
+
+describe("actions", () => {
+  it("send, react, typing, mark unread, description, create a group", async () => {
+    const id = await api.call("sendText", GROUP, "*Edith:* hello");
+    expect(fake.state.sent).toEqual([{ chatId: GROUP, text: "*Edith:* hello" }]);
+    expect(typeof id).toBe("string");
+    await api.call("react", GROUP, id, "👀");
+    expect(fake.state.reactions).toEqual([{ id, emoji: "👀" }]);
+    await api.call("typing", GROUP, true);
+    await api.call("typing", GROUP, false);
+    expect(fake.state.typing).toEqual([{ chatId: GROUP, on: true }, { chatId: GROUP, on: false }]);
+    await api.call("markUnread", GROUP);
+    expect(fake.state.unread).toEqual([GROUP]);
+    await api.call("setDescription", GROUP, "Ask me anything");
+    expect(fake.state.descriptions).toEqual([{ chatId: GROUP, text: "Ask me anything" }]);
+    const g = await api.call("createGroup", "Summaries");
+    expect(g).toMatch(/@g\.us$/);
+    expect(fake.state.created[0].name).toBe("Summaries");
+  });
+  it("text with { or } is never sent", async () => {
+    await expect(api.call("sendText", GROUP, "hi {x}")).rejects.toThrow(/\{/);
+    expect(fake.state.sent).toEqual([]);
+  });
+});
+
+describe("health and the reading map", () => {
+  it("healthy as it is", async () => {
+    expect(await api.call("health")).toMatchObject({ ok: true, problems: [] });
+  });
+  it("a renamed field shows, and a new map mends it", async () => {
+    fake.renameField("body", "text2");
+    const h = await api.call("health");
+    expect(h.ok).toBe(false);
+    expect(h.problems).toContain("msg.body");
+    const map: ReadingMap = { ...DEFAULT_MAP, msg: { ...DEFAULT_MAP.msg, body: ["text2"] } };
+    expect((await api.call("validate", map, { msgs: [{ id: "", chatId: PERSON, text: "the tickets are for 20:15" }] })).ok).toBe(true);
+    await api.call("setMap", map);
+    expect((await api.call("health")).ok).toBe(true);
+    const msgs: BgMsg[] = await api.call("messages", PERSON, { max: 10 });
+    expect(msgs[0].text).toBe("the tickets are for 20:15");
+  });
+  it("validate names what doesn't match", async () => {
+    const r = await api.call("validate", DEFAULT_MAP, { msgs: [{ id: "", chatId: PERSON, text: "something else" }] });
+    expect(r.ok).toBe(false);
+    expect(r.mismatches.length).toBeGreaterThan(0);
+  });
+  it("discover finds the marker and describes its message and chat", async () => {
+    fake.addMsg(GROUP, { body: "🔧 marker ABCDE", fromMe: true });
+    fake.renameField("body", "text2");
+    const d = await api.call("discover", "🔧 marker ABCDE");
+    expect(d.found).toBe(true);
+    expect(d.msg.text2).toMatchObject({ type: "string", sample: "🔧 marker ABCDE" });
+    expect(d.chat.formattedTitle).toMatchObject({ type: "string", sample: "Board 2027" });
+    expect(d.where.msgs).toEqual(["WAWebCollections", "Msg"]);
+    expect(d.where.chats).toEqual(["WAWebCollections", "Chat"]);
+  });
+});
+
+describe("kinds", () => {
+  it("maps WhatsApp's types to words", () => {
+    expect(kindOf("chat")).toBe("text");
+    expect(kindOf("ptt")).toBe("voice message");
+    expect(kindOf("vcard")).toBe("contact");
+    expect(kindOf("poll_creation")).toBe("poll");
+    expect(kindOf("weird")).toBe("other");
+  });
+});

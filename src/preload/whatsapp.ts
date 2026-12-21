@@ -749,6 +749,8 @@ function start() {
     if (e.source !== window) return;
     if (e.data?.__waai === "notification-click") ipcRenderer.send(CH.notificationClicked);
     if (e.data?.__waai === "notification-shown") ipcRenderer.send(CH.notified);
+    // background reading (src/preload/internals.ts): main checks the nonce and the shape
+    if (typeof e.data?.__waaiEvt === "string") ipcRenderer.send(CH.bgEvent, { __waaiEvt: e.data.__waaiEvt, event: e.data.event });
   });
   window.addEventListener("keydown", onKey, true);
   // WhatsApp may act on any of these: all are stopped, the click carries out the instructions

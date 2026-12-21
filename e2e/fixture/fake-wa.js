@@ -1,0 +1,192 @@
+// A stand-in for the parts of WhatsApp Web's internals that src/preload/internals.ts uses (the
+// shapes found on the real WhatsApp by e2e/probe-internals.mjs, 21 Dec 2026). Used by the unit
+// tests (jsdom) and by the e2e fixture page. Test hooks are on window.__fakeWa.
+(() => {
+  const ME = "972500000001@c.us";
+  const ME_LID = "111111111111@lid";
+  const wid = (s) => {
+    const [user, server] = s.split("@");
+    return { user, server, _serialized: s, toString: () => s };
+  };
+  class Collection {
+    constructor() {
+      this.list = [];
+      this.handlers = {};
+    }
+    getModelsArray() {
+      return this.list.slice();
+    }
+    get(id) {
+      return this.list.find((m) => String(m.id) === id || m.id?._serialized === id);
+    }
+    on(ev, fn) {
+      (this.handlers[ev] ??= []).push(fn);
+    }
+    trigger(ev, m) {
+      for (const fn of this.handlers[ev] ?? []) fn(m);
+    }
+    add(m) {
+      this.list.push(m);
+      this.trigger("add", m);
+    }
+  }
+  // the message's field names; renameField() changes one, as a WhatsApp update might
+  const names = { body: "body", t: "t", type: "type" };
+  const Msg = new Collection();
+  const Chat = new Collection();
+  const Contact = new Collection();
+  const Groups = new Collection();
+  let seq = 1000;
+  const state = { sent: [], reactions: [], typing: [], unread: [], descriptions: [], revoked: [], created: [], sendBroken: false };
+
+  function makeMsg(chatId, o) {
+    const id = o.id ?? `${o.fromMe ? "true" : "false"}_${chatId}_M${seq++}`;
+    const m = {
+      id: { fromMe: !!o.fromMe, remote: wid(chatId), id: id.split("_").pop(), _serialized: id, toString: () => id },
+      from: wid(o.fromMe ? ME : o.author ?? chatId),
+      to: wid(o.fromMe ? chatId : ME),
+      author: chatId.endsWith("@g.us") ? wid(o.fromMe ? ME : o.author ?? "972500000009@c.us") : undefined,
+      notifyName: o.fromMe ? "" : o.senderName ?? "",
+      caption: o.caption,
+      filename: o.filename,
+      isForwarded: o.forwarded ?? undefined,
+      isViewOnce: o.viewOnce ?? undefined,
+      quotedStanzaID: o.quotedId,
+      mentionedJidList: (o.mentions ?? []).map(wid),
+      latestEditMsgKey: undefined,
+      isNewMsg: o.isNewMsg,
+    };
+    m[names.body] = o.body ?? "";
+    m[names.t] = o.t ?? Math.floor(Date.now() / 1000);
+    m[names.type] = o.type ?? "chat";
+    return m;
+  }
+
+  function makeChat(id, o) {
+    const c = {
+      id: wid(id),
+      formattedTitle: o.name,
+      name: o.name,
+      unreadCount: o.unread ?? 0,
+      archive: !!o.archived,
+      muteExpiration: o.muted ? -1 : 0,
+      pin: o.pinned ? 1 : undefined,
+      ephemeralDuration: o.ephemeral ? 86400 : 0,
+      t: o.t ?? Math.floor(Date.now() / 1000),
+      msgs: new Collection(),
+      earlier: [],
+    };
+    c.msgs.msgLoadState = { noEarlierMsgs: false };
+    Chat.list.push(c);
+    if (id.endsWith("@g.us")) Groups.list.push({ id: wid(id), descId: "D0", participants: (() => {
+      const p = new Collection();
+      for (const x of o.participants ?? [ME]) p.list.push({ id: wid(x) });
+      return p;
+    })() });
+    return c;
+  }
+
+  function addMsg(chatId, o) {
+    const c = Chat.get(chatId);
+    const m = makeMsg(chatId, o);
+    c.msgs.list.push(m);
+    c.t = m[names.t];
+    Msg.add(m);
+    return m;
+  }
+
+  const modules = {
+    WAWebCollections: { Msg, Chat, Contact, WAWebGroupMetadataCollection: Groups },
+    WAWebUserPrefsMeUser: { getMaybeMePnUser: () => wid(ME), getMaybeMeLidUser: () => wid(ME_LID) },
+    WAWebChatLoadMessages: {
+      loadEarlierMsgs: async (chat) => {
+        const more = chat.earlier.splice(-50);
+        chat.msgs.list.unshift(...more);
+        if (!chat.earlier.length) chat.msgs.msgLoadState.noEarlierMsgs = true;
+        return more;
+      },
+    },
+    WAWebSendTextMsgChatAction: {
+      sendTextMsgToChat: async (chat, text) => {
+        if (state.sendBroken) throw new Error("send broken");
+        state.sent.push({ chatId: chat.id._serialized, text });
+        const m = addMsg(chat.id._serialized, { fromMe: true, body: text, isNewMsg: true });
+        return m;
+      },
+    },
+    WAWebCmd: {
+      Cmd: {
+        markChatUnread: async (chat, on) => {
+          if (on) {
+            chat.unreadCount = chat.unreadCount > 0 ? chat.unreadCount : -1;
+            state.unread.push(chat.id._serialized);
+          }
+        },
+        sendRevokeMsgs: async (chat, o) => {
+          for (const m of o.list) {
+            m[names.type] = "revoked";
+            state.revoked.push(m.id._serialized);
+            Msg.trigger("change:type", m);
+          }
+        },
+      },
+    },
+    WAWebSendReactionMsgAction: { sendReactionToMsg: async (msg, emoji) => state.reactions.push({ id: msg.id._serialized, emoji }) },
+    WAWebChatStateBridge: {
+      sendChatStateComposing: async (w) => state.typing.push({ chatId: w._serialized, on: true }),
+      sendChatStatePaused: async (w) => state.typing.push({ chatId: w._serialized, on: false }),
+    },
+    WAWebGroupModifyInfoJob: { setGroupDescription: async (w, text) => state.descriptions.push({ chatId: w._serialized, text }) },
+    WAWebFakeGroupCreateJob: {
+      createGroup: async (o) => {
+        const id = `1203630${seq++}@g.us`;
+        makeChat(id, { name: o.title, participants: [ME] });
+        state.created.push({ id, name: o.title });
+        return { wid: wid(id) };
+      },
+    },
+    WAWebMsgKey: { newId: async () => `NEW${seq++}` },
+  };
+  modules.__debug = { modulesMap: Object.fromEntries(Object.keys(modules).map((n) => [n, { exports: modules[n] }])) };
+  window.require = (n) => {
+    if (!(n in modules)) throw new Error(`Requiring unknown module "${n}"`);
+    return modules[n];
+  };
+
+  window.__fakeWa = {
+    ME,
+    ME_LID,
+    state,
+    Msg,
+    Chat,
+    makeChat,
+    addMsg,
+    /** an incoming message, as WhatsApp delivers it */
+    incoming: (chatId, body, o = {}) => addMsg(chatId, { ...o, body, isNewMsg: true }),
+    /** older messages only loadEarlierMsgs brings */
+    earlier: (chatId, list) => {
+      const c = Chat.get(chatId);
+      c.earlier.push(...list.map((o) => makeMsg(chatId, o)));
+    },
+    edit: (m, body) => {
+      m[names.body] = body;
+      m.latestEditMsgKey = { id: "E" + seq++ };
+      Msg.trigger("change:latestEditMsgKey", m);
+    },
+    /** the sender deletes it for everyone */
+    revoke: (m) => {
+      m[names.type] = "revoked";
+      Msg.trigger("change:type", m);
+    },
+    renameField: (from, to) => {
+      for (const m of Msg.list.concat(...Chat.list.map((c) => c.msgs.list.concat(c.earlier)))) {
+        if (from in m) {
+          m[to] = m[from];
+          delete m[from];
+        }
+      }
+      names[Object.keys(names).find((k) => names[k] === from)] = to;
+    },
+    breakSend: () => (state.sendBroken = true),
+  };
+})();
