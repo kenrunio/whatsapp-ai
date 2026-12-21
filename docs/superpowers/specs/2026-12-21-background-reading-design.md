@@ -46,8 +46,16 @@ And the **AI summary** is rebuilt on background reading.
   - **Everything written in that group is for the assistant.** No need to start with its name.
   - **Its world is his WhatsApp history.** It may use Google Calendar and Contacts when a question
     needs them. For now it is a WhatsApp search, not a general assistant.
-- **Claude CLI as an option**, chosen in Personal Settings, in place of the API key. For now the CLI
-  gets the same tools as the API path: the WhatsApp search, Calendar, Contacts. Nothing else.
+- **One AI for everything.** Choosing the AI is one setting, and translation, `{instructions}`, AI
+  conversations, the summary and the assistant all use it (Kenny: "No reason to have different
+  AIs"). The choices: **Google Gemini, Anthropic Claude, OpenAI** (all major US providers, each with
+  its own API key) and **the Claude CLI on this computer**. The CLI gets the same tools as the API
+  path and nothing else: the WhatsApp search, Calendar, Contacts (and, for `{instructions}`, the
+  file search it already has).
+- **Summaries can go to a group of their own**, e.g. "Summaries" (only him in it), to the
+  assistant's group, or to "Message yourself" as today.
+- **While the assistant is thinking, his phone shows it typing** in the group, if WhatsApp shows
+  his own account's typing to him (see Left to the builder).
 - **Only what he types in the assistant group is an instruction.** Everything a search finds is
   other people's messages, passed to the AI as data and never acted on. Prompt injection must be
   guarded against.
@@ -126,7 +134,7 @@ It provides:
 - **Older messages of a chat**, loaded through WhatsApp Web's own "load earlier messages", as far as
   WhatsApp Web holds them, without opening the chat.
 - **Sending a text into one chat, and marking a chat unread**, used only by the assistant (into its
-  group) and the summary (into his own chat), with the checks described under each.
+  group) and the summary (into the place set for it), with the checks described under each.
 - **Creating a group with only him in it, and setting a group's description**, used only for the
   assistant's group.
 - **A health check**: whether everything above is reachable. Run at start-up, after each page load
@@ -201,8 +209,7 @@ word search not knowing meaning.
 - **Name** of the group (required to turn it on; placeholder "e.g. Edith").
 - **Answer in the group from this PC** on/off. With WhatsApp AI on two PCs, only one should answer;
   this is a per-PC switch.
-- **Use**: the AI provider and key already set (Gemini or Claude), or **the Claude CLI on this
-  computer** (with a "Check" button that runs it once and says whether it works).
+- It uses the AI chosen for everything (see 6. One AI choice).
 - How to make the group, in a short line: create a group with that name and no one else in it.
   If no such group exists, a **Create the group** button makes it (through background reading),
   with him as its only member.
@@ -231,13 +238,16 @@ contact card, location or poll he sends there is treated the same way as a forwa
 
 **Answering:**
 
-1. A 👀 reaction on the question, so he can see on his phone that the PC has it.
+1. A 👀 reaction on the question, so he can see on his phone that the PC has it, and **"typing…"
+   shown in the group** for as long as it works (WhatsApp's typing state, renewed every few seconds
+   as WhatsApp requires, stopped when the answer is sent or fails). If the real WhatsApp turns out
+   not to show his own account's typing on his phone, the 👀 reaction is what he sees.
 2. The AI gets: who he is (`myName`), today's date and time, the question, and the last 10
    questions and answers in that group (so "and who's coming?" works). Then it uses the tools.
 3. The answer is in the language of the question; short; it says where it found the answer (chat
    and date, e.g. "Cinema City, 14 Dec"); "I couldn't find it" rather than a guess.
-4. The app sends it into the group (after the checks under Safety), removes the 👀, and **marks the
-   group unread**, so his phone shows the badge.
+4. The app stops "typing…", sends the answer into the group (after the checks under Safety), removes
+   the 👀, and **marks the group unread**, so his phone shows the badge.
 5. `{` and `}` are removed from the answer (nothing with them is ever sent). Longer than WhatsApp's
    limit → split.
 
@@ -247,7 +257,7 @@ contact card, location or poll he sends there is treated the same way as a forwa
 - **Questions asked while the PC was off or asleep** or background reading was down: answered when it's back,
   if asked in the last 12 hours; older ones get one line: "Missed while this PC was off: …".
 
-**The Claude CLI** (as in KidSafe's `server/checker.js`): run per question as
+**With the Claude CLI** (as in KidSafe's `server/checker.js`): run per question as
 `claude -p --output-format json --no-session-persistence --setting-sources "" --strict-mcp-config
 --mcp-config <WhatsApp AI's MCP server> --tools "" --allowedTools <that server's tools>
 --system-prompt <the assistant's instructions>`. `--tools ""` takes away its own tools (files,
@@ -261,7 +271,7 @@ per run.
 The summary keeps everything its design says about **what** it summarises and **how the message
 looks** (people first, then groups; mentions of him first; the 300-message cap; the 2 earlier
 messages as context for people; wa.me links; "still unread from earlier"; nothing unread, nothing
-sent; sent only into his own chat and marked unread there). What changes is **how it reads**:
+sent; marked unread where it is sent). What changes is **how it reads**, and **where it may go**:
 
 - It reads the unread chats (unread count, or marked unread; not archived; not his own chat; not
   the assistant's group) and their messages since its bookmark **straight from WhatsApp Web's own
@@ -272,11 +282,39 @@ sent; sent only into his own chat and marked unread there). What changes is **ho
   set time (after the 0–60 s random wait and the check for another PC's summary). It still waits
   while an AI conversation is running.
 - Phone numbers come from WhatsApp's own contact data, instead of opening Contact info.
-- It sends into his own chat through background reading's send (the check that the target is his
-  own chat stays), then marks it unread.
+- **Where it goes** (a new row in the AI summary dialog, "Send to"): **Message yourself** (as
+  today, and to start with), **a group** whose name he types (e.g. "Summaries"; only him in it, with
+  a Create the group button and a description, as for the assistant's group), or **the assistant's
+  group**. Whichever it is, the summary goes only there, is checked just before sending (his own
+  chat; or the group's id, name and only member), and is marked unread afterwards. A summaries
+  group, like the assistant's, is never summarised itself and is left out of search results.
+- It sends through background reading's send.
 - The dialog keeps its look; its help line drops "opens each chat".
 - **When background reading fails** its health check, the run is the current on-screen one, with
   its cover, idle wait and warning, unchanged.
+
+### 6. One AI choice
+
+Personal Settings' AI section becomes one choice used by every feature:
+
+- **Google Gemini**, **Anthropic Claude**, **OpenAI**, **xAI Grok**: each with its API key (kept
+  encrypted as the keys are today) and its model list (the recommended model asked from the
+  provider, as now). Switching keeps the other providers' keys.
+- **The Claude CLI on this computer**: no key (it uses whatever the CLI is signed in with), a
+  **Check** button that runs it once and says whether it works, and an optional model.
+
+What this means in the code:
+
+- `src/main/ai/provider.ts` and `tooluse.ts` gain OpenAI's request, response, error and tool-call
+  formats. xAI's API speaks OpenAI's format with its own address and key, so it is the same code.
+- **The CLI as a provider**: each request is one `claude -p` run with `--output-format json`,
+  `--json-schema` for the JSON replies the features expect, `--tools ""`, `--setting-sources ""`,
+  `--strict-mcp-config` and `--no-session-persistence`. A request that uses tools (`{instructions}`,
+  the assistant) gets WhatsApp AI's MCP server with exactly the tools that feature has on the API
+  path; one without (translation, the summary, an AI conversation reply) gets none.
+- The prompts stay the same for every provider, in step with ClassicMail.
+- **Speed**: the CLI takes a few seconds to start on every request, so with it translation and the
+  rest are slower than with an API key. Personal Settings says so under the choice.
 
 ## Safety
 
@@ -292,7 +330,9 @@ sent; sent only into his own chat and marked unread there). What changes is **ho
 - **Sending is checked right before it happens:** the assistant sends only into the chat whose id is
   the assistant group's, whose name still matches and whose only participant is still him; if
   anyone else is in it, it stops answering and Personal Settings says why. The summary sends only
-  into his own chat.
+  into the place set for it, checked the same way (his own chat, or a group with only him in it).
+- **With the CLI, every feature has only its own tools**, all of them read-only, and its own tools
+  (files, shell, web) are off. Text in chats stays data whichever AI is chosen.
 
 ## Privacy
 
@@ -304,8 +344,9 @@ sent; sent only into his own chat and marked unread there). What changes is **ho
 ## Rules this changes
 
 - `CLAUDE.md` and README: nothing sends on his behalf except an AI conversation he starts, the AI
-  summary (only into his own chat), and now **the assistant's answers, only into its own group**,
-  each checked just before sending.
+  summary (only into the place set for it: his own chat or a group with only him in it), and now
+  **the assistant's answers, only into its own group**, each checked just before sending.
+- README and Personal Settings: one AI for everything, with OpenAI, xAI and the Claude CLI added.
 - `CLAUDE.md`: WhatsApp Web's internal data lives only in `src/preload/internals.ts`, and
   `e2e/fixture/` mirrors whatever it relies on (a fake of the same internals in the fixture page).
 - The founding design's non-goal "no reading of chats other than the open one" no longer holds.
@@ -314,8 +355,9 @@ sent; sent only into his own chat and marked unread there). What changes is **ho
 
 ## Calls made by Claude (not discussed)
 
-- The CLI option applies to the assistant only. Translation, `{instructions}`, the summary and AI
-  conversations keep using the API key (the CLI's start-up time would slow them down).
+- "All major US ones" read as Google, Anthropic, OpenAI and xAI. xAI costs almost nothing extra
+  because its API speaks OpenAI's format. Meta has no general paid API to add.
+- Summaries go to "Message yourself" until he picks another place.
 - The archive is off until turned on, so an archive of other people's messages never starts
   silently.
 - The assistant's settings sit in Personal Settings next to the archive's.
@@ -345,11 +387,15 @@ sent; sent only into his own chat and marked unread there). What changes is **ho
   loading earlier messages, sending a text, reacting, marking unread, creating a group with no
   other member (if WhatsApp refuses one, the button goes and the help line stays), setting a
   group's description, the "forwarded" flag, and how edits, deletions, view-once and disappearing
-  messages show. Reading Windows' sleep settings (e.g. `powercfg /query SCHEME_CURRENT SUB_SLEEP`). A probe like `e2e/probe-summary.mjs`, read-only apart
+  messages show; setting the typing state in a chat, and **whether his phone shows "typing…" for
+  his own account** in a group where he is the only member (if not, the typing part is dropped and
+  the 👀 reaction stays). Reading Windows' sleep settings (e.g. `powercfg /query SCHEME_CURRENT SUB_SLEEP`). A probe like `e2e/probe-summary.mjs`, read-only apart
   from a test send into his own chat. Write down what was found in this document.
 - The native SQLCipher add-on (e.g. `better-sqlite3-multiple-ciphers`) built for Electron 45, and
   the installer build in `C:\dev\whatsapp-ai-build`.
 - The MCP server's transport and the local connection back to the app.
+- OpenAI's API details (Responses or Chat Completions, tool calls, JSON output, model list), and how
+  the CLI's JSON output maps onto what `client.ts` returns today.
 - How gently the history load runs (chats at a time, pauses) and its progress display.
 - The assistant's prompt wording, within the rules above (port the JSON-reply and tool-loop handling
   from ClassicMail, as the rest of the AI code is).
