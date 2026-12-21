@@ -192,7 +192,9 @@
       sendChatStateComposing: async (w) => state.typing.push({ chatId: w._serialized, on: true }),
       sendChatStatePaused: async (w) => state.typing.push({ chatId: w._serialized, on: false }),
     },
-    WAWebGroupModifyInfoJob: { setGroupDescription: async (w, text) => state.descriptions.push({ chatId: w._serialized, text }) },
+    // as on the real one (Dec 2026): one object { desc, groupWid, newDescId, prevDescId }; given anything else it
+    // fails reading the group's id, as the real one does ("reading 'toJid'")
+    WAWebGroupModifyInfoJob: { setGroupDescription: async (e) => state.descriptions.push({ chatId: e.groupWid._serialized, text: e.desc, ...(e.newDescId ? {} : { noId: true }) }) },
     // as on the real one (Dec 2026): the group-creation code isn't loaded until the New group flow's bundle is
     WAWebNewGroupFlowLoadable: {
       requireBundle: async () => {

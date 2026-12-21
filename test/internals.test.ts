@@ -241,6 +241,13 @@ describe("review fixes: actions don't follow the reading map", () => {
     expect(fake.state.typing.at(-1)).toEqual({ chatId: GROUP, on: true });
     await api.call("setDescription", GROUP, "about");
     expect(fake.state.descriptions.at(-1)).toEqual({ chatId: GROUP, text: "about" });
+    // an older WhatsApp took four separate values: still called that way there
+    const job = (globalThis as any).window.require("WAWebGroupModifyInfoJob");
+    const now = job.setGroupDescription;
+    job.setGroupDescription = async (w: any, text: string, newId: string, _prev: unknown) => fake.state.descriptions.push({ chatId: w._serialized, text, old: !!newId });
+    await api.call("setDescription", GROUP, "older");
+    job.setGroupDescription = now;
+    expect(fake.state.descriptions.at(-1)).toEqual({ chatId: GROUP, text: "older", old: true });
     await api.call("sendText", PERSON, "hello").catch(() => undefined);
     expect(fake.state.sent.at(-1)).toEqual({ chatId: PERSON, text: "hello" });
   });

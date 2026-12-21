@@ -656,3 +656,6 @@ What this means in the code:
   once, so WhatsApp's "Edited" is there before the dots and they don't jump aside.
   The assistant group's description is Kenny's wording (what she is; she answers only while his computer is
   on and connected), and a group that got the earlier one gets it too.
+- **1.5.13**: a group's description was never set on the real WhatsApp: its `setGroupDescription` takes one
+  object `{ desc, groupWid, newDescId, prevDescId }` (read from its script, 21 Dec 2026), not four values; the
+  failure was swallowed (1.5.12 put the reason in the diary). The fixture now takes the object too.

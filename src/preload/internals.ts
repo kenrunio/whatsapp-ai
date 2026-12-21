@@ -529,7 +529,12 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       if (/[{}]/.test(text)) throw new Error("Text with { or } is never sent.");
       const c = actionChat(chatId);
       const newId = await req("WAWebMsgKey").newId();
-      await req("WAWebGroupModifyInfoJob").setGroupDescription(c.id, text, newId, groupMeta(chatId)?.descId);
+      const job = req("WAWebGroupModifyInfoJob");
+      const prev = groupMeta(chatId)?.descId;
+      // WhatsApp takes one object here (seen 21 Dec 2026; given four separate values it fails reading the
+      // group's id, and no description was ever set); an older one took the four values
+      if (job.setGroupDescription.length <= 1) await job.setGroupDescription({ desc: text, groupWid: c.id, newDescId: newId, prevDescId: prev });
+      else await job.setGroupDescription(c.id, text, newId, prev);
       return true;
     },
     // his own message's new text (the assistant's "thinking" line becoming its answer)
