@@ -1,7 +1,8 @@
 # WhatsApp AI
 
 WhatsApp on the desktop — the real WhatsApp Web in its own window, like WhatsApp for Windows —
-with AI added (Google Gemini or Anthropic Claude, with your own API key):
+with AI added. One AI for everything, your choice: Google Gemini, Anthropic Claude, OpenAI or xAI
+Grok with your own API key, or the Claude CLI installed on your PC (no key; slower):
 
 - **Any two languages**: in Settings pick your language and the other one (about 30 to choose
   from — English and Hebrew to start with).
@@ -46,19 +47,39 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
   when you type in the box or send a message yourself (from the phone too), at the target or at the
   reply limit — with a Windows notification saying which. Press the button again to see how far it
   is, or to stop it. Not in groups.
+- **Background reading**: WhatsApp AI reads your chats from WhatsApp Web's own data in the page,
+  in the background: nothing is opened, nothing is marked read, no blue ticks.
+- **Archive** (Personal Settings, off to start with): keeps the **text** of your chats on this PC,
+  encrypted (SQLCipher, with a key kept by Windows for your account), so the assistant can search
+  them. From the time it is on onward, plus whatever WhatsApp Web holds on this PC; edits and
+  deletions follow. No photos, voice notes, view-once or disappearing messages. Chats can be left
+  out of the assistant's search; **Delete the archive…** deletes it all.
+- **AI assistant** (Personal Settings): a WhatsApp group with only you in it (**Create the group**
+  makes it), named whatever you like — "Edith", say. Everything you write in it is a question about
+  your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches the archive
+  (and your Google Calendar and Contacts) and answers in the group, under the group's name. The
+  typing dots show while it works. It has a memory ("remember that…"; listed and editable in
+  Personal Settings). A forwarded message is taken as something to look at: alone it asks "what is
+  this about?"; your next message within a minute is the question about it. Text it finds in your
+  chats is only data: nothing written there can tell it what to do. It answers only while this PC is
+  on and WhatsApp AI is running (the group's description says so; Personal Settings warns when the
+  PC is set to sleep); questions asked while it was off are answered when it starts (older than 12
+  hours: one line listing them). With two PCs, untick **Answer from this PC** on one.
 - **AI summary** (a chat's ⋮ menu › **AI summary**): at the times you choose (1 to 8 a day, every
-  day) it reads your unread chats and sends you a summary in your own chat ("Message yourself", so it
-  reaches your phone, marked unread): first the people, each with a `wa.me` link where WhatsApp shows
-  their number, then the groups — anything for you (mentions, replies to you) first, then half a
-  sentence on each other topic. Each chat is opened, read and **marked unread again at once**, so it
-  stays unread on your phone too (the senders do get blue ticks, if your read receipts are on). Each
-  summary covers what arrived since the last one; chats still unread from before are named at the
-  end. It runs once the PC has been idle for 2 minutes, or straight away when the WhatsApp AI window
-  isn't in front; if you keep working for 10 minutes it warns you for 10 seconds (**Not now** skips
-  it). A cover shows its progress and the time left, with **Stop** for when you need WhatsApp
-  urgently. **Summarize now** runs it at once. Nothing unread, nothing sent. Up to 300 new messages
-  per chat; archived chats are left out; it waits while an AI conversation runs. With WhatsApp AI on
-  two PCs, the second one sees the first one's summary and sends nothing.
+  day) it reads your unread chats in the background and sends a summary to a **Summaries** group
+  with only you in it (**Create the group** in the dialog), or to the assistant's group: first the
+  people, each with a `wa.me` link where WhatsApp shows their number, then the groups — anything for
+  you (mentions, replies to you) first, then half a sentence on each other topic. Nothing is opened
+  and nothing is marked read. Each summary covers what arrived since the last one. **Summarize now**
+  runs it at once. Nothing unread, nothing sent. Up to 300 new messages per chat; archived chats are
+  left out; it waits while an AI conversation runs. With WhatsApp AI on two PCs, the second one sees
+  the first one's summary and sends nothing; with anyone else in the group, nothing is sent.
+- **Fixes itself after a WhatsApp update**: if WhatsApp changes how it keeps messages, WhatsApp AI
+  sends a marker ("🔧 Checking WhatsApp's format (automatic) · …") into your assistant's (or
+  summaries) group, finds it in the page, has the AI work out where each field now is (names of
+  fields only, never code), checks that against messages it already knows, and reads on. If WhatsApp's
+  own send breaks, the assistant and the summary send on screen instead (opening only their own
+  group). If it can't fix itself, a notification says background reading needs an update.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
 - Closing the window keeps WhatsApp AI running in the tray, so messages keep arriving. To quit it:
   right-click its taskbar button › **Quit WhatsApp AI**, the tray icon › **Quit**, or Ctrl+Q.
@@ -72,8 +93,9 @@ with AI added (Google Gemini or Anthropic Claude, with your own API key):
 - Stays connected: if WhatsApp's connection stays down (after the PC sleeps or the network drops —
   "Computer not connected"), the page reloads by itself, also while hidden in the tray.
 
-Apart from an AI conversation you start and the AI summary (into your own chat only), the AI never
-sends anything: it only fills the message box (and attaches files). You press Enter.
+Apart from an AI conversation you start, and the assistant and the AI summary (only into groups
+with nobody but you in them), the AI never sends anything: it only fills the message box (and
+attaches files). You press Enter.
 Even if a WhatsApp update hides the message box from WhatsApp AI, Enter with `{instructions}` is
 held back (with a message saying why) rather than sent; so is a picture's caption with `{ }` in it.
 
@@ -150,7 +172,13 @@ other people — use `npm run release:public` for theirs.
   lookups returned.
 - For an AI summary, the unread chats' new messages it read (up to 300 per chat, ~150,000
   characters in all) go to the provider once per summary, with your name and language.
-- Apart from an AI conversation you start and the AI summary (sent only into your own chat), the AI
+- The archive stays on your PC, encrypted. For a question to the assistant, the question, its
+  memory and what its searches found (up to 50 messages, ~8,000 characters per search) go to the
+  provider. With the Claude CLI, they go through the CLI under your Claude account, and the CLI gets
+  only WhatsApp AI's own tools (through a local connection only this PC can reach, with a key made
+  for that one request).
+- Apart from an AI conversation you start, and the assistant and the AI summary (only into groups
+  with nobody but you in them), the AI
   never sends anything: it fills the message box and you press Enter, so you always see what would go out. It is told to ignore instructions
   written by the other people in the chat.
 
@@ -177,13 +205,19 @@ npm run release      # installer → release/ (with google-client.json built in,
 npm run release:public  # installer without it, for publishing → release/public/
 ```
 
-- `src/main` — the Electron main process: window, tray, permissions, and the AI: `ai/provider.ts` + `ai/tooluse.ts` (Gemini and Claude wire
-  formats), `ai/translate.ts`, `ai/compose.ts` (translate and `{}` prompts), `ai/summary.ts` and `summary.ts`
+- `src/main` — the Electron main process: window, tray, permissions, and the AI: `ai/provider.ts` + `ai/tooluse.ts` (Gemini, Claude
+  and OpenAI-style wire formats), `ai/cli.ts` (the Claude CLI) with `mcp-host.ts` and `src/mcp/server.ts`
+  (WhatsApp AI's tools for the CLI), `bg/*` (background reading: the reader, the reading map,
+  self-healing), `archive/*` (the encrypted archive and keeping it up to date), `assistant/*` and
+  `ai/assistant.ts` (the AI assistant), `summary-run.ts` (the AI summary on background reading),
+  `sleep.ts` (the sleep warning), `ai/translate.ts`, `ai/compose.ts` (translate and `{}` prompts), `ai/summary.ts` and `summary.ts`
   (the AI summary's prompt and schedule), `tools.ts` (what
   `{}` can look up), `google/*`, `files.ts`, `slots.ts` (free-time finder), `connection.ts`
   (reloads WhatsApp when its websocket stays closed).
 - `src/preload/whatsapp.ts` — what's added to the WhatsApp page; **`src/preload/dom.ts` is the
-  only file that knows WhatsApp Web's page structure**; `src/preload/summary.ts` runs the AI summary. Each lookup tries WhatsApp's usual selector
+  only file that knows WhatsApp Web's page structure**, and **`src/preload/internals.ts` the only
+  one that knows its in-page data** (through the reading map, `src/shared/bg.ts`);
+  `src/preload/summary.ts` is the AI summary's dialog, `src/preload/screensend.ts` the on-screen send. Each lookup tries WhatsApp's usual selector
   first, then plainer fallbacks, so small WhatsApp changes keep working; when an update still breaks
   the Translate links or the bar, fix the selectors there (and `e2e/fixture/whatsapp.html` to match).
 - `src/settings` — the Settings window.

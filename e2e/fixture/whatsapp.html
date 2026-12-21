@@ -430,6 +430,17 @@
         window.__setPreview(name, c.group ? `Dan: ${text}` : text, now());
       };
       Object.keys(chats).forEach(drawRow);
+      // a group made since the page loaded (the AI summary's group, the assistant's group): a new row
+      window.__addChat = (name) => {
+        const r = rowOf("Acme IR").cloneNode(true);
+        const [title, preview] = r.querySelectorAll("span[title]");
+        title.title = title.textContent = name;
+        if (preview) preview.title = preview.textContent = "";
+        rowOf("Acme IR").parentElement.prepend(r);
+        allRows.push(r);
+        chats[name] = { group: true, unread: 0, marked: false, nodes: null, pending: [], init: [] };
+        drawRow(name);
+      };
       // the texts of a chat's messages, open or not
       window.__chatTexts = (name) => {
         const nodes = window.__current === name ? [...list.childNodes] : (chats[name].nodes ?? []);

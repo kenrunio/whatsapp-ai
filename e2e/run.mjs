@@ -718,6 +718,44 @@ try {
   await settings.locator("#notes li", { hasText: "4321" }).waitFor({ state: "detached", timeout: 3000 });
   check(true, "Forget removes a note");
 
+  // searching the archive: a question finds a message read in the background
+  await page.evaluate(({ YAEL_ID }) => window.__fakeWa.incoming(YAEL_ID, "the dinner is at Mashya on Thursday", { senderName: "Yael" }), { YAEL_ID });
+  await page.waitForTimeout(500);
+  n = (await fakeState()).sent.length;
+  await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
+  await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
+  const found = (await fakeState()).sent.at(-1).text;
+  check(/^\*Edith:\* Found: /.test(found) && !/\(Edith,/.test(found), `the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
+
+  // WhatsApp's own send broken: the summary goes out on screen, in the Summaries group only
+  await page.evaluate(() => window.__addChat("Summaries"));
+  await page.evaluate(({ YAEL_ID, SUMS_ID }) => {
+    const f = window.__fakeWa;
+    f.addMsg(YAEL_ID, { body: "are we still on for Friday", senderName: "Yael" });
+    f.Chat.get(YAEL_ID).unreadCount = 1;
+    // a message of his after the other PC's summary, so this run isn't taken for a repeat
+    f.addMsg(SUMS_ID, { body: "ok", fromMe: true });
+    f.breakSend();
+  }, { YAEL_ID, SUMS_ID });
+  n = (await fakeState()).sent.length;
+  run = await summarizeNow();
+  const onScreen = await page.evaluate(() => window.__chatTexts("Summaries"));
+  check(!run.error && run.chats > 0 && (await fakeState()).sent.length === n && onScreen.some((t) => /WhatsApp summary/.test(t)), `its own send broken: the summary is sent on screen into Summaries (${JSON.stringify(run)} ${onScreen.length})`);
+  check(await page.evaluate(() => window.__current === "Summaries"), "…in the Summaries chat, checked open before sending");
+  await page.evaluate(() => (window.__fakeWa.state.sendBroken = false));
+
+  // WhatsApp renames a field: reading heals itself from the marker message
+  await page.evaluate(() => window.__fakeWa.renameField("body", "text2"));
+  await page.evaluate(({ YAEL_ID }) => {
+    window.__fakeWa.addMsg(YAEL_ID, { body: "one more thing", senderName: "Yael" });
+    window.__fakeWa.Chat.get(YAEL_ID).unreadCount = 1;
+  }, { YAEL_ID });
+  run = await summarizeNow();
+  const marker = (await fakeState()).sent.find((x) => /Checking WhatsApp's format \(automatic\)/.test(x.text));
+  check(!!marker && marker.chatId === EDITH, `a WhatsApp change: the marker goes into the assistant's group (${JSON.stringify(marker)})`);
+  check(!run.error && run.chats > 0 && JSON.parse(readFileSync(path.join(userData, "reading-map.json"), "utf8")).msg.body[0] === "text2", `…the new map is found, checked and stored, and the summary goes out (${JSON.stringify(run)})`);
+  check((await fakeState()).revoked.length > 0, "…and the marker is deleted afterwards");
+
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
   // Delete the archive: confirmed, with what it does and doesn't do

@@ -1,5 +1,10 @@
 # AI summary — design (2026-12-20)
 
+> **Superseded in 1.3.0** by `2026-12-21-background-reading-design.md`: the summary now reads in
+> the background (no chats opened, nothing marked read, no cover, no idle wait or warning) and is sent
+> to a Summaries group with only him in it, or to the assistant's group — never to his own chat. The
+> schedule, the content and the another-PC check below still hold.
+
 ## Intent
 
 At times of the day the user chooses, WhatsApp AI reads his unread chats and sends him an

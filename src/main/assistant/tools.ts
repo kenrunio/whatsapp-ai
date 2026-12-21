@@ -91,6 +91,9 @@ export function assistantRunner(o: { archive: () => Archive | null; settings: Se
   const need = () => {
     const a = o.archive();
     if (!a) throw new Error("The archive is off.");
+    // the questions and answers in his own groups are not his WhatsApp
+    a.own.clear();
+    for (const id of [o.settings.assistant.groupId, o.settings.summary.groupId]) if (id) a.own.add(id);
     return a;
   };
   const others = toolRunner(o.settings, new Set());

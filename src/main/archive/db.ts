@@ -84,6 +84,8 @@ export function deleteArchive(file: string) {
 export class Archive {
   /** chats he left out of search (Personal Settings) */
   readonly excluded = new Set<string>();
+  /** his own groups (the assistant's, the summaries'): never searched or listed */
+  readonly own = new Set<string>();
 
   private constructor(private db: Database.Database) {}
 
@@ -158,9 +160,10 @@ export class Archive {
   }
 
   private excludedSql(col: string, params: unknown[]): string {
-    if (!this.excluded.size) return "";
-    params.push(...this.excluded);
-    return ` AND ${col} NOT IN (${[...this.excluded].map(() => "?").join(",")})`;
+    const out = [...this.excluded, ...this.own];
+    if (!out.length) return "";
+    params.push(...out);
+    return ` AND ${col} NOT IN (${out.map(() => "?").join(",")})`;
   }
 
   private hits(rows: Row[]): Hit[] {
@@ -227,7 +230,7 @@ export class Archive {
 
   /** Messages around one (by id), or from a time, oldest first. */
   around(chatId: string, id: string | null, fromMs?: number, toMs?: number, before = 10, after = 10): Hit[] {
-    if (this.excluded.has(chatId)) return [];
+    if (this.excluded.has(chatId) || this.own.has(chatId)) return [];
     const base = "SELECT m.*, c.name AS chat_name FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.chat_id = ?";
     before = Math.min(Math.max(0, before), 40);
     after = Math.min(Math.max(0, after), 40);

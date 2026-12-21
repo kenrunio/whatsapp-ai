@@ -81,3 +81,22 @@ describe("the assistant's tools", () => {
     expect(r).toEqual({ error: "The archive is off." });
   });
 });
+
+describe("its own groups", () => {
+  it("the assistant's and the summaries' groups are never searched or listed", async () => {
+    const EDITH = "120363777@g.us";
+    const SUMS = "120363888@g.us";
+    for (const [id, name] of [[EDITH, "Edith"], [SUMS, "Summaries"]])
+      a.upsertChat({ id, name, isGroup: true, unread: 0, archived: false, muted: false, pinned: false, ephemeral: false, t: 0, phone: "" });
+    a.addMessage({ ...msg("q1", "when are the Doomsday tickets", Date.UTC(2026, 11, 20)), chatId: EDITH, fromMe: true });
+    a.addMessage({ ...msg("s1", "WhatsApp summary: Doomsday tickets", Date.UTC(2026, 11, 20)), chatId: SUMS, fromMe: true });
+    const own = { ...settings, assistant: { ...settings.assistant, groupId: EDITH }, summary: { ...settings.summary, groupId: SUMS } };
+    const r = assistantRunner({ archive: () => a, settings: own, question: "q", saved });
+    const found: any = await r({ id: "1", name: "search_messages", args: { words: ["Doomsday"] } });
+    expect(found.messages.map((m: any) => m.id)).toEqual(["m1"]);
+    const chats: any = await r({ id: "2", name: "list_chats", args: {} });
+    expect(chats.chats.map((c: any) => c.id)).toEqual([DAN]);
+    const around: any = await r({ id: "3", name: "read_around", args: { chat_id: EDITH } });
+    expect(around.messages).toEqual([]);
+  });
+});

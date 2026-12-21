@@ -538,7 +538,7 @@ function registerSummary(conversations: Conversations) {
     try {
       r = await runSummary({
         ...groupDeps(),
-        healthy: async () => reader.healthy || (await reader.health()).ok || (await heal()),
+        healthy: async () => (await reader.health()).ok || (await heal()),
         write: async (input) => {
           const s = getSettings();
           const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
@@ -717,6 +717,14 @@ function startReading(wc: WebContents) {
   ipcMain.on(CH.bgEvent, (e, data) => {
     if (e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame) reader.relay(data);
   });
+  // WhatsApp can change under a page that stays open: check the reading every 15 minutes
+  setInterval(() => {
+    if (!reader.lastHealth || healing) return;
+    void reader
+      .health()
+      .then((h) => !h.ok && !h.problems.includes("require") && heal())
+      .catch(() => undefined);
+  }, 15 * 60_000);
 }
 
 function createMain() {

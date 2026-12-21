@@ -43,8 +43,11 @@ messages into English on request, and carry out `{instructions}` in curly braces
 
 - No automatic translation of every message (the user chose click-to-translate).
 - No sending without the user pressing Enter/Send themselves — the AI only fills the box / attaches.
-  (Since 1.1.0, except an AI conversation the user starts: see `2026-11-27-ai-conversation-design.md`.)
-- No reading of chats other than the open one.
+  (Since 1.1.0, except an AI conversation the user starts: see `2026-11-27-ai-conversation-design.md`.
+  Since 1.3.0, also the AI assistant and the AI summary, only into groups with nobody but him in them:
+  see `2026-12-21-background-reading-design.md`.)
+- No reading of chats other than the open one. (Since 1.3.0 every chat is read in the background
+  from WhatsApp Web's in-page data, without opening it: see `2026-12-21-background-reading-design.md`.)
 
 ## Risk
 
