@@ -2,15 +2,19 @@
 // or JSON answers, and the tool-use loop.
 
 import { AiError, BuiltRequest, CompleteOpts, Provider, buildRequest, classifyError, parseJsonReply, parseResponse } from "./provider";
+import { runCli } from "./cli";
 import { ToolCall, ToolSpec, buildToolRequest, parseTurn, resultsMessage, userMessage } from "./tooluse";
 
 export interface AiConfig {
   provider: Provider;
   model: string;
+  /** the API's address; for the Claude CLI, the claude command */
   base: string;
   key: string;
   /** the built-in fake model (tests / demo) */
   demo: boolean;
+  /** Claude CLI only: makes the MCP config that gives a request WhatsApp AI's tools (src/main/mcp-host.ts) */
+  cliTools?: (tools: ToolSpec[], run: ToolRunner) => Promise<{ config: string; allowed: string[]; done: () => void }>;
 }
 
 type Json = any;
@@ -21,7 +25,7 @@ async function send(cfg: AiConfig, req: BuiltRequest, timeoutMs: number): Promis
     try {
       res = await fetch(req.url, {
         method: "POST",
-        headers: { "content-type": "application/json", [req.keyHeader]: cfg.key, ...req.headers },
+        headers: { "content-type": "application/json", [req.keyHeader]: req.keyHeader === "authorization" ? `Bearer ${cfg.key}` : cfg.key, ...req.headers },
         body: JSON.stringify(req.body),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -53,6 +57,7 @@ async function send(cfg: AiConfig, req: BuiltRequest, timeoutMs: number): Promis
 }
 
 export async function complete(cfg: AiConfig, system: string, prompt: string, opts: CompleteOpts = {}): Promise<string> {
+  if (cfg.provider === "cli" && !cfg.demo) return runCli(cfg.base, { system, model: cfg.model }, prompt, opts);
   const req = buildRequest(cfg.provider, cfg.base, cfg.model, system, prompt, opts);
   return parseResponse(cfg.provider, await send(cfg, req, opts.timeoutMs ?? 60_000));
 }
@@ -68,6 +73,14 @@ const MAX_ROUNDS = 8;
 
 /** A JSON answer from a model that may call `tools` first (each round's calls run in parallel). */
 export async function completeJsonTools<T = Json>(cfg: AiConfig, system: string, prompt: string, tools: ToolSpec[], run: ToolRunner, opts: CompleteOpts = {}): Promise<T> {
+  if (cfg.provider === "cli" && !cfg.demo) {
+    const t = tools.length && cfg.cliTools ? await cfg.cliTools(tools, run) : null;
+    try {
+      return parseJsonReply(await runCli(cfg.base, { system, model: cfg.model, mcpConfig: t?.config, allowed: t?.allowed }, prompt, { ...opts, json: true, timeoutMs: opts.timeoutMs ?? 180_000 })) as T;
+    } finally {
+      t?.done();
+    }
+  }
   const history: Json[] = [userMessage(cfg.provider, prompt)];
   const o = { ...opts, json: true };
   for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -86,7 +99,9 @@ export async function completeJsonTools<T = Json>(cfg: AiConfig, system: string,
         }
       }),
     );
-    history.push(resultsMessage(cfg.provider, results));
+    const answer = resultsMessage(cfg.provider, results);
+    if (Array.isArray(answer)) history.push(...answer);
+    else history.push(answer);
   }
   throw new AiError("ai_bad_reply", "The AI kept looking things up without answering. Try a simpler instruction.");
 }

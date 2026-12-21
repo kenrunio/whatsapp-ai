@@ -65,7 +65,7 @@ export interface Settings {
 
 export function defaultSettings(home = app.getPath("home")): Settings {
   return {
-    ai: { provider: "gemini", model: "", recommended: { gemini: "", claude: "" }, modelsCheckedAt: 0, myLanguage: "English", theirLanguage: "Hebrew", myName: "", myGender: "" },
+    ai: { provider: "gemini", model: "", recommended: { gemini: "", claude: "", openai: "", xai: "", cli: "" }, modelsCheckedAt: 0, myLanguage: "English", theirLanguage: "Hebrew", myName: "", myGender: "" },
     calendar: { timeZone: "Asia/Jerusalem", workDays: [0, 1, 2, 3, 4], workStart: 8 * 60, workEnd: 18 * 60, meetingMinutes: 45, gapMinutes: 15 },
     files: {
       folders: ["Pictures", "Desktop", "Documents", "Downloads", "My Drive"].map((f) => path.join(home, f)).filter((f) => existsSync(f)),
@@ -124,7 +124,7 @@ export function setSettings(patch: Patch): Settings {
 
 // ---- secrets ------------------------------------------------------------------------------------
 
-export type SecretName = "geminiKey" | "claudeKey" | "googleClient" | "googleRefreshToken";
+export type SecretName = "geminiKey" | "claudeKey" | "openaiKey" | "xaiKey" | "googleClient" | "googleRefreshToken" | "archiveKey";
 
 export function getSecret(name: SecretName): string | null {
   const v = readJson("secrets.json")[name];
@@ -146,7 +146,10 @@ export function setSecret(name: SecretName, value: string | null) {
   writeJson("secrets.json", all);
 }
 
-export const keyName = (p: Provider): SecretName => (p === "gemini" ? "geminiKey" : "claudeKey");
+export const keyName = (p: Provider): SecretName => (p === "gemini" ? "geminiKey" : p === "openai" ? "openaiKey" : p === "xai" ? "xaiKey" : "claudeKey");
+
+/** Is the chosen AI ready to use (a key where one is needed)? */
+export const aiReady = (p: Provider) => p === "cli" || !!getSecret(keyName(p));
 
 // ---- the AI config every call uses --------------------------------------------------------------
 
@@ -159,6 +162,7 @@ export function aiConfig(): AiConfig {
   const model = s.model.trim() || defaultModel(s.provider);
   const fake = process.env.WA_AI_FAKE_BASE;
   if (fake) return { provider: s.provider, model, base: fake, key: "demo-ai-key", demo: true };
+  if (s.provider === "cli") return { provider: "cli", model: s.model.trim(), base: PROVIDERS.cli.base, key: "", demo: false };
   const key = getSecret(keyName(s.provider));
   if (!key) throw new AiError("ai_not_configured", `Set up the AI first: add your ${PROVIDERS[s.provider].label} API key in Personal Settings.`);
   return { provider: s.provider, model, base: PROVIDERS[s.provider].base, key, demo: false };

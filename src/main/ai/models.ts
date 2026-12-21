@@ -37,7 +37,7 @@ export function version(id: string): [number, number] {
 export function tier(id: string): number {
   const l = id.toLowerCase();
   const unstable = l.includes("preview") || l.includes("exp") || l.includes("latest");
-  const base = l.includes("lite") ? 2 : l.includes("flash") || l.includes("haiku") ? 1 : l.includes("sonnet") ? 3 : 4;
+  const base = l.includes("lite") || l.includes("nano") ? 2 : l.includes("flash") || l.includes("haiku") || l.includes("mini") || l.includes("fast") ? 1 : l.includes("sonnet") ? 3 : 4;
   return base + (unstable ? 10 : 0);
 }
 
@@ -62,6 +62,15 @@ export function parseGemini(body: Json): ModelInfo[] {
     .filter((m) => m.id.toLowerCase().startsWith("gemini") && !GEMINI_SKIP.some((s) => m.id.toLowerCase().includes(s)));
 }
 
+/** OpenAI / xAI: GET {base}/v1/models → {data: [{id}]}; chat models only. */
+export function parseOpenAi(body: Json): ModelInfo[] {
+  const list: Json[] = Array.isArray(body?.data) ? body.data : [];
+  return list
+    .map((m) => String(m?.id ?? ""))
+    .filter((id) => /^(gpt-|o\d|grok-)/i.test(id) && !/(audio|realtime|transcribe|tts|image|search|embedding|vision|codex)/i.test(id))
+    .map((id) => ({ id, label: id }));
+}
+
 export function parseClaude(body: Json): ModelInfo[] {
   const list: Json[] = Array.isArray(body?.data) ? body.data : [];
   return list.filter((m) => typeof m.id === "string").map((m) => ({ id: m.id, label: String(m.display_name ?? m.id) }));
@@ -69,12 +78,14 @@ export function parseClaude(body: Json): ModelInfo[] {
 
 /** Ask the provider (the fake one has no list: its default stands). */
 export async function fetchModels(cfg: Omit<AiConfig, "model">, fallback: string): Promise<ModelList> {
-  if (cfg.demo) return rank([{ id: fallback, label: `${fallback} (demo)` }]);
+  if (cfg.demo || cfg.provider === "cli") return rank(fallback ? [{ id: fallback, label: cfg.demo ? `${fallback} (demo)` : fallback }] : []);
   const base = cfg.base.replace(/\/+$/, "");
   const [url, headers]: [string, Record<string, string>] =
     cfg.provider === "gemini"
       ? [`${base}/v1beta/models?pageSize=1000`, { "x-goog-api-key": cfg.key }]
-      : [`${base}/v1/models?limit=1000`, { "x-api-key": cfg.key, "anthropic-version": ANTHROPIC_VERSION }];
+      : cfg.provider === "openai" || cfg.provider === "xai"
+        ? [`${base}/v1/models`, { authorization: `Bearer ${cfg.key}` }]
+        : [`${base}/v1/models?limit=1000`, { "x-api-key": cfg.key, "anthropic-version": ANTHROPIC_VERSION }];
   let res: Response;
   try {
     res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
@@ -83,5 +94,5 @@ export async function fetchModels(cfg: Omit<AiConfig, "model">, fallback: string
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw classifyError(cfg.provider as Provider, res.status, body);
-  return rank(cfg.provider === "gemini" ? parseGemini(body) : parseClaude(body));
+  return rank(cfg.provider === "gemini" ? parseGemini(body) : cfg.provider === "openai" || cfg.provider === "xai" ? parseOpenAi(body) : parseClaude(body));
 }

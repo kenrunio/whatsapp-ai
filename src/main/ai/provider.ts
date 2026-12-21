@@ -3,15 +3,27 @@
 //
 // * Gemini: POST {base}/v1beta/models/{model}:generateContent, header x-goog-api-key.
 // * Claude: POST {base}/v1/messages, headers x-api-key + anthropic-version: 2023-06-01.
+// * OpenAI and xAI: POST {base}/v1/chat/completions, header Authorization: Bearer <key> (xAI's API
+//   speaks OpenAI's format, so they share this code).
+// * The Claude CLI on this computer: src/main/ai/cli.ts (no HTTP).
 //
 // The API key only ever goes into a request header; never into a URL, an error message or a log.
 
-export type Provider = "gemini" | "claude";
+export type Provider = "gemini" | "claude" | "openai" | "xai" | "cli";
 
 export const PROVIDERS: Record<Provider, { label: string; defaultModel: string; base: string; keyHeader: string }> = {
   gemini: { label: "Google Gemini", defaultModel: "gemini-3.8-flash", base: "https://generativelanguage.googleapis.com", keyHeader: "x-goog-api-key" },
   claude: { label: "Anthropic Claude", defaultModel: "claude-haiku-5-5", base: "https://api.anthropic.com", keyHeader: "x-api-key" },
+  openai: { label: "OpenAI", defaultModel: "gpt-5-mini", base: "https://api.openai.com", keyHeader: "authorization" },
+  xai: { label: "xAI Grok", defaultModel: "grok-4-fast", base: "https://api.x.ai", keyHeader: "authorization" },
+  cli: { label: "Claude CLI on this computer", defaultModel: "", base: "claude", keyHeader: "" },
 };
+
+/** OpenAI and xAI share OpenAI's chat-completions format. */
+export const openAiLike = (p: Provider) => p === "openai" || p === "xai";
+
+/** The providers that need an API key (the CLI uses whatever it is signed in with). */
+export const KEYED: Provider[] = ["gemini", "claude", "openai", "xai"];
 
 export const ANTHROPIC_VERSION = "2023-06-01";
 export const JSON_ONLY = "Reply with valid JSON only — no prose, no Markdown code fences.";
@@ -53,6 +65,16 @@ export function buildRequest(provider: Provider, base: string, model: string, sy
     const body: Record<string, unknown> = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gcfg };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
     return { url: `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, keyHeader: PROVIDERS.gemini.keyHeader, headers: {}, body };
+  }
+  if (openAiLike(provider)) {
+    const sys = systemText(system, !!opts.json);
+    const body: Record<string, unknown> = {
+      model,
+      messages: [...(sys ? [{ role: "system", content: sys }] : []), { role: "user", content: prompt }],
+      max_completion_tokens: opts.maxTokens ?? 8192,
+    };
+    if (opts.json) body.response_format = { type: "json_object" };
+    return { url: `${base}/v1/chat/completions`, keyHeader: "authorization", headers: {}, body };
   }
   const sys = systemText(system, !!opts.json);
   const body: Record<string, unknown> = {
@@ -128,6 +150,16 @@ export function parseResponse(provider: Provider, body: Json): string {
       throw fail("ai_empty", `${name} returned an empty answer.`);
     }
     if (reason === "MAX_TOKENS") throw fail("ai_too_long", `${name}'s answer was cut off (too long).`);
+    return text;
+  }
+  if (openAiLike(provider)) {
+    const c = body?.choices?.[0];
+    if (!c) throw fail("ai_empty", `${name} returned no answer.`);
+    if (c.message?.refusal) throw fail("ai_blocked", `${name} declined this request.`);
+    if (c.finish_reason === "length") throw fail("ai_too_long", `${name}'s answer was cut off (too long).`);
+    if (c.finish_reason === "content_filter") throw fail("ai_blocked", `${name} declined this request.`);
+    const text = typeof c.message?.content === "string" ? c.message.content : "";
+    if (!text) throw fail("ai_empty", `${name} returned an empty answer.`);
     return text;
   }
   const stop = body?.stop_reason ?? "";

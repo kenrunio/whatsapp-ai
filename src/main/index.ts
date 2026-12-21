@@ -24,7 +24,7 @@ import { TranslationCache, translateTexts } from "./ai/translate";
 import { MIME, ext } from "./files";
 import * as google from "./google/auth";
 import { ConnectionWatch } from "./connection";
-import { aiConfig, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings } from "./settings";
+import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
@@ -142,7 +142,7 @@ const MAX_ATTACH = 100 * 1024 * 1024;
 function pageStatus(): PageStatus {
   const s = getSettings();
   return {
-    configured: !!process.env.WA_AI_FAKE_BASE || !!getSecret(keyName(s.ai.provider)),
+    configured: !!process.env.WA_AI_FAKE_BASE || aiReady(s.ai.provider),
     myLanguage: s.ai.myLanguage,
     theirLanguage: s.ai.theirLanguage,
     google: google.isSignedIn(),
@@ -159,6 +159,7 @@ const DAY = 24 * 3600 * 1000;
 /** Ask the provider which models this key can use; its recommendation becomes the default. */
 async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelList> {
   const fake = process.env.WA_AI_FAKE_BASE;
+  if (provider === "cli") return { models: [], recommended: null };
   const key = typedKey.trim() || getSecret(keyName(provider)) || (fake ? FAKE_KEY : "");
   if (!key) throw new Error(`Enter your ${PROVIDERS[provider].label} API key first.`);
   const list = await fetchModels({ provider, base: fake ?? PROVIDERS[provider].base, key, demo: !!fake }, PROVIDERS[provider].defaultModel);
@@ -263,7 +264,7 @@ function registerIpc() {
   // Settings window
   const view = () => ({
     settings: getSettings(),
-    keys: { gemini: !!getSecret("geminiKey"), claude: !!getSecret("claudeKey") },
+    keys: { gemini: !!getSecret("geminiKey"), claude: !!getSecret("claudeKey"), openai: !!getSecret("openaiKey"), xai: !!getSecret("xaiKey"), cli: true },
     googleClient: !!google.client(),
     googleSignedIn: google.isSignedIn(),
     providers: PROVIDERS,
@@ -296,6 +297,11 @@ function registerIpc() {
   });
   handle(CH.sListModels, fromSettings, (provider: Provider, key: string) => refreshModels(provider, key));
   handle(CH.sTestAi, fromSettings, async (provider: Provider, model: string, key: string) => {
+    if (provider === "cli" && !process.env.WA_AI_FAKE_BASE) {
+      const t0 = Date.now();
+      await complete({ provider: "cli", model: model.trim(), base: PROVIDERS.cli.base, key: "", demo: false }, "", "Reply with the single word OK.", { timeoutMs: 60_000 });
+      return `The Claude CLI${model.trim() ? ` (${model.trim()})` : ""} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s.`;
+    }
     const k = key.trim() || getSecret(keyName(provider)) || (process.env.WA_AI_FAKE_BASE ? FAKE_KEY : "");
     if (!k) throw new Error(`Enter your ${PROVIDERS[provider].label} API key first.`);
     const cfg = {
