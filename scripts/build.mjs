@@ -20,6 +20,8 @@ await Promise.all([
     external: ["electron", "better-sqlite3-multiple-ciphers"],
     define: { __GOOGLE_CLIENT_JSON__: JSON.stringify(googleClient) },
   }),
+  // WhatsApp AI's tools for the Claude CLI (src/mcp/server.ts), run with Electron's Node
+  build({ ...common, sourcemap: false, entryPoints: ["src/mcp/server.ts"], outfile: "dist/mcp.js", platform: "node", format: "cjs" }),
   // sandboxed preloads may only require("electron"): everything else is bundled in
   // no source map: it would repeat the 2 MB language-detector model inside the page script
   build({ ...common, sourcemap: false, entryPoints: ["src/preload/whatsapp.ts"], outfile: "dist/preload-whatsapp.js", platform: "node", format: "cjs", external: ["electron"] }),

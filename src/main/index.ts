@@ -29,6 +29,7 @@ import { ConnectionWatch } from "./connection";
 import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings, type Patch } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
+import { allowedTools, mcpConfigFor, removeConfig, startToolHost, type ToolHost } from "./mcp-host";
 import { loadMap, saveMap } from "./bg/map";
 import { healReading } from "./bg/selfheal";
 import { selfhealSystem } from "./ai/selfheal";
@@ -183,16 +184,39 @@ async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelLi
 }
 
 /** Run an AI call; if the provider has retired the default model, refresh the recommendation and try once more. */
+/** The Claude CLI gets WhatsApp AI's tools through its MCP server, one token per request. */
+let toolHost: Promise<ToolHost> | null = null;
+function withCliTools(cfg: AiConfig): AiConfig {
+  if (cfg.provider !== "cli") return cfg;
+  return {
+    ...cfg,
+    cliTools: async (tools, run) => {
+      toolHost ??= startToolHost();
+      const host = await toolHost;
+      const token = host.add("request", run);
+      const config = mcpConfigFor({ pipe: host.pipe, token, feature: "request", specs: tools, script: path.join(__dirname, "mcp.js") });
+      return {
+        config,
+        allowed: allowedTools(tools),
+        done: () => {
+          host.remove(token);
+          removeConfig(config);
+        },
+      };
+    },
+  };
+}
+
 async function withModel<T>(fn: (cfg: AiConfig) => Promise<T>): Promise<T> {
   try {
-    return await fn(aiConfig());
+    return await fn(withCliTools(aiConfig()));
   } catch (e) {
     const s = getSettings().ai;
     if (!(e instanceof AiError && e.code === "ai_model") || s.model.trim()) throw e;
     const before = defaultModel(s.provider);
     await refreshModels(s.provider);
     if (defaultModel(s.provider) === before) throw e;
-    return fn(aiConfig());
+    return fn(withCliTools(aiConfig()));
   }
 }
 
