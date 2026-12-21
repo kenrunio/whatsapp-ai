@@ -475,11 +475,11 @@ const unnamed = (c: BgChat) => c.name.trim() === c.id.split("@")[0];
 export const groupName = (name: string) => name.trim();
 export const botName = (group: string) => group.trim();
 
-/** The thinking line: "💭" and three raised dots sweeping through three low ones, like Knight Rider: right,
- *  then back left, and so on (each step a WhatsApp edit). Always three · and three full stops (six dots: Kenny, 21 December 2026), so the line
+/** The thinking line: "💭" and three raised dots sweeping through four low ones, like Knight Rider: right,
+ *  then back left, and so on (each step a WhatsApp edit). Always three · and four full stops (seven dots: Kenny, 21 December 2026), so the line
  *  keeps its width in any font. Kenny's choice of 21 December 2026, after braille dots (gaps that read as
  *  two eyes) and ooOOOoo. */
-export const DOT_FIELD = 6;
+export const DOT_FIELD = 7;
 const DASH = 3;
 export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${".".repeat(at)}${"·".repeat(DASH)}${".".repeat(DOT_FIELD - DASH - at)}`;
 /** the dash's place at step n: 0, 1, 2, 3, 2, 1, 0, 1, … */
@@ -488,7 +488,7 @@ export const sweep = (n: number) => {
   const k = n % (2 * end);
   return k <= end ? k : 2 * end - k;
 };
-const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7}|\s*[.·]{5,6})?$/u.test(rest);
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7}|\s*[.·]{5,7})?$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

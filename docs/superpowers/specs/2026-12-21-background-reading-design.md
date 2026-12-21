@@ -652,7 +652,7 @@ What this means in the code:
   requests): pressing it starts WhatsApp's count of unanswered requests again (`phoneUnpause`, the same reset
   WhatsApp does itself after two hours) and asks the phone now. Only his press does this; the pass never
   lifts the pause by itself.
-  Also: the thinking line has six dots (three raised, three low), and goes out without them and is edited at
+  Also: the thinking line has seven dots (three raised, four low; six in 1.5.11–1.5.12), and goes out without them and is edited at
   once, so WhatsApp's "Edited" is there before the dots and they don't jump aside.
   The assistant group's description is Kenny's wording (what she is; she answers only while his computer is
   on and connected), and a group that got the earlier one gets it too.
