@@ -576,3 +576,10 @@ What this means in the code:
   again; three such chats in a row: a 10-minute wait. `phone.v1.done` when all are done. Settings shows the
   progress with the history's bar. Self-healing checks a new map against the last 30 days' messages only
   (older ones were let go from WhatsApp's memory).
+- **1.5.1**: Personal Settings is in WhatsApp's main menu, just above Log out (found by its Log out item;
+  WhatsApp's dropdown items count wherever it draws them). Older messages from the phone go back in layers of
+  three months across all chats (`phoneLayers`: the start of each quarter going back from when it began, then
+  the 3-year limit; about 13), busiest first in each; a chat already past a layer's date is skipped, one the
+  phone has nothing older for drops out (kv `phone.v2.state`: start, layer, done in it, finished; 1.5.0's
+  finished chats carry over). Settings: "going back to <month>, chat X of Y · N% overall", the bar filling by
+  layer and chat.

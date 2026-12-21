@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Archive } from "../src/main/archive/db";
-import { ArchiveSync } from "../src/main/archive/sync";
+import { ArchiveSync, phoneLayers } from "../src/main/archive/sync";
 import { BgChat, BgEvent, BgMsg } from "../src/shared/bg";
 
 const DAN = "972501234567@c.us";
@@ -229,35 +229,68 @@ describe("filling the archive", () => {
   });
 });
 
-describe("older messages from the phone", () => {
+describe("older messages from the phone, in layers of three months", () => {
   const slept: number[] = [];
-  const old = (chatId: string, n: number) => Array.from({ length: n }, (_, i) => msg(chatId, `${chatId}-old${i}`, Date.now() - (400 - i) * 86_400_000));
+  const Y = new Date().getFullYear();
+  /** the middle of a month, `back` years ago */
+  const at = (back: number, month: number) => new Date(Y - back, month, 15, 12).getTime();
+  const m = (chatId: string, id: string, t: number) => msg(chatId, id, t, id);
+  let snaps: any[];
   beforeEach(() => {
     slept.length = 0;
+    snaps = [];
     s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async (ms) => void slept.push(ms) });
-    // Board is the busiest: asked first
-    r.msgs[BOARD].push(msg(BOARD, "b2", 2100), msg(BOARD, "b3", 2200));
-    r.phone = { [DAN]: old(DAN, 3), [BOARD]: old(BOARD, 5) };
+    // what WhatsApp Web holds: recent; Board is the busiest
+    r.msgs = {
+      [DAN]: [m(DAN, "d1", Date.now() - 86_400_000)],
+      [BOARD]: [m(BOARD, "b1", Date.now() - 3 * 86_400_000), m(BOARD, "b2", Date.now() - 2 * 86_400_000)],
+    };
+    r.chats = [chat(DAN, "Dan Amir", 3000), chat(BOARD, "Board", 2000)];
+    // the phone's older ones, oldest first; it hands out the newest 2 a time
+    r.phone = {
+      [BOARD]: [m(BOARD, "board-2y", at(2, 1)), m(BOARD, "board-1y-a", at(1, 2)), m(BOARD, "board-1y-b", at(1, 4)), m(BOARD, "board-0y-a", at(0, 1)), m(BOARD, "board-0y-b", at(0, 4))],
+      [DAN]: [m(DAN, "dan-2y", at(2, 5)), m(DAN, "dan-1y", at(1, 5)), m(DAN, "dan-0y", at(0, 2))],
+    };
+    r.onLetGo = () => snaps.push(JSON.parse(JSON.stringify(s.progress().phone)));
   });
   const asked = () => r.calls.filter((c) => c.op === "olderFromPhone").map((c) => c.args[0]);
+  it("the layers: the start of each quarter going back, then WhatsApp's 3-year limit", () => {
+    const start = new Date(2026, 11, 21, 14).getTime();
+    const l = phoneLayers(start);
+    expect(l.slice(0, 5)).toEqual([new Date(2026, 9, 1), new Date(2026, 6, 1), new Date(2026, 3, 1), new Date(2026, 0, 1), new Date(2025, 9, 1)].map((d) => d.getTime()));
+    expect(l.at(-2)).toBe(new Date(2024, 0, 1).getTime());
+    expect(l.at(-1)).toBe(start - 3 * 365 * 86_400_000);
+    expect(l).toHaveLength(13);
+  });
   it("only once the history WhatsApp Web holds is read", async () => {
     await s.phone();
     expect(asked()).toEqual([]);
   });
-  it("busiest chat first, each until the phone has nothing older; all stored; then not again", async () => {
+  it("every chat back one quarter (busiest first), then all back another, and so on; a chat already past it is skipped", async () => {
     await s.history();
     await s.phone();
-    expect([...new Set(asked())]).toEqual([BOARD, DAN]);
-    expect(asked().filter((id) => id === BOARD)).toHaveLength(3);
-    expect(a.search({ words: ["old4"] }).length).toBe(1);
-    expect(r.calls.filter((c) => c.op === "letGo").map((c) => c.args[0])).toEqual([BOARD, DAN]);
-    expect(s.progress().phone).toMatchObject({ done: 2, total: 2 });
+    // October: Board, Dan (both go well past it); January this year: Board (Dan is past it);
+    // April last year: Dan (to the end of what the phone has); January last year: Board (likewise)
+    expect(asked()).toEqual([BOARD, DAN, BOARD, DAN, BOARD]);
+    for (const id of ["board-2y", "board-1y-a", "dan-2y"]) expect(a.search({ words: [id] }).length).toBe(1);
+    // taken while each chat is being worked on (not done yet: "chat 1 of 2")
+    expect(snaps[0]).toMatchObject({ layer: 0, done: 0, total: 2, back: new Date(Y, 9, 1).getTime() });
+    expect(snaps[1]).toMatchObject({ layer: 0, done: 1, total: 2 });
+    expect(snaps[2]).toMatchObject({ layer: 3, done: 0, total: 2, back: new Date(Y, 0, 1).getTime() });
+    expect(snaps[0].layers).toBeGreaterThanOrEqual(12);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
     r.calls.length = 0;
     await s.phone();
     expect(asked()).toEqual([]);
   });
-  it("carries on after a restart: a chat done isn't asked again", async () => {
+  it("a chat whose phone has nothing older drops out of the later layers", async () => {
+    r.phone[DAN] = [m(DAN, "dan-0y", at(0, 2))];
+    await s.history();
+    await s.phone();
+    expect(asked().filter((id) => id === DAN)).toHaveLength(1);
+    expect(snaps.at(-1)).toMatchObject({ total: 1 });
+  });
+  it("carries on after a restart, in the layer it was in", async () => {
     await s.history();
     r.onLetGo = (id) => id === BOARD && s.stop();
     await s.phone();
@@ -265,20 +298,20 @@ describe("older messages from the phone", () => {
     r.onLetGo = () => {};
     const again = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {} });
     await again.phone();
-    expect([...new Set(asked())]).toEqual([DAN]);
+    expect(asked()).toEqual([DAN, BOARD, DAN, BOARD]);
   });
   it("the phone doesn't answer three chats in a row (off, no signal): waits 10 minutes, then asks again", async () => {
     r.chats.push(chat("972500000003@c.us", "Third", 1000));
-    r.msgs["972500000003@c.us"] = [msg("972500000003@c.us", "t1", 900)];
-    r.phone["972500000003@c.us"] = old("972500000003@c.us", 2);
+    r.msgs["972500000003@c.us"] = [m("972500000003@c.us", "t1", Date.now() - 5 * 86_400_000)];
+    r.phone["972500000003@c.us"] = [m("972500000003@c.us", "third-0y", at(0, 3))];
     await s.history();
     r.silent = 6; // two unanswered requests per chat, three chats
     await s.phone();
     expect(slept).toContain(600_000);
-    expect(a.search({ words: ["old4"] }).length).toBe(1); // Board's, after the wait
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
-  it("the phone stops answering partway through a chat: that chat isn't done, it's asked again", async () => {
+  it("the phone stops answering partway: asked again (a later layer, or the next start)", async () => {
     await s.history();
     let n = 0;
     const call = r.call.bind(r);
@@ -287,9 +320,8 @@ describe("older messages from the phone", () => {
       return call(op, ...args);
     }) as typeof r.call;
     await s.phone();
-    expect(s.progress().phone.finishedAt).toBe(0);
     await s.phone();
-    expect(a.search({ words: ["old4"] }).length).toBe(1);
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
   it("WhatsApp has the feature off: stops, and tries again at the next start", async () => {

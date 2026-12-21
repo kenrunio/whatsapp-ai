@@ -53,9 +53,10 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   all your chats on this PC, encrypted (SQLCipher, with a key kept by Windows for your account), so
   the assistant can search them. From the time it is on onward, plus whatever WhatsApp Web holds on
   this PC; edits and deletions follow. No photos, voice notes, view-once or disappearing messages.
-  After that history it asks your phone for each chat's older messages, busiest chats first, as
-  WhatsApp Web's own "get older messages from your phone" does (about 50 a request, up to 3 years
-  back; your phone must be on and online, and it waits 10 minutes when the phone doesn't answer).
+  After that history it asks your phone for older messages, as WhatsApp Web's own "get older messages
+  from your phone" does (about 50 a request): three months back at a time across all chats, busiest
+  first in each round, down to 3 years back, so every chat goes back evenly. Your phone must be on and
+  online; it waits 10 minutes when the phone doesn't answer.
   Personal Settings shows how much it holds, how far back it typically goes, its size on this PC, and
   how far it has got (a bar for the history, then for your phone, then "All chats are in"). **Delete what AI search kept…**
   deletes it all.

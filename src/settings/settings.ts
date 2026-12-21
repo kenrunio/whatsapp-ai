@@ -15,7 +15,7 @@ interface View {
     archive: { enabled: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { done: number; total: number; finishedAt: number } }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; finishedAt: number } }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -207,16 +207,18 @@ function renderArchive() {
     const p = a.progress;
     const reading = p.total > 0 && p.done < p.total;
     // then older messages from his phone, busiest chats first
-    const ph = p.phone ?? { done: 0, total: 0, finishedAt: 0 };
-    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.total > 0 && ph.done < ph.total;
+    const ph = p.phone ?? { layer: 0, layers: 0, back: 0, done: 0, total: 0, finishedAt: 0 };
+    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.layers > 0;
+    // going back three months at a time across all chats: each layer an equal part of the bar
+    const overall = fetching ? (ph.layer + (ph.total ? Math.min(ph.done, ph.total) / ph.total : 1)) / ph.layers : 0;
     const pct = (d: number, t: number) => Math.floor((100 * d) / t);
     const bar = $<HTMLProgressElement>("historyBar");
     bar.hidden = !reading && !fetching;
-    bar.value = reading ? p.done / p.total : fetching ? ph.done / ph.total : 1;
+    bar.value = reading ? p.done / p.total : fetching ? overall : 1;
     let h = reading
       ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${pct(p.done, p.total)}%)…`
       : fetching
-        ? `Getting older messages from your phone, busiest chats first: ${num(ph.done)} of ${num(ph.total)} chats (${pct(ph.done, ph.total)}%)… Your phone needs to be on and online; it goes back up to 3 years.`
+        ? `Getting older messages from your phone, three months at a time: going back to ${ph.layer === ph.layers - 1 ? `${month(ph.back)} (3 years)` : month(ph.back)}, chat ${num(Math.min(ph.done + 1, ph.total))} of ${num(ph.total)} · ${Math.floor(100 * overall)}% overall… Your phone needs to be on and online.`
         : ph.finishedAt
           ? `All chats are in, with older messages from your phone (up to 3 years), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
           : p.finishedAt

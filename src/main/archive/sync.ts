@@ -22,9 +22,13 @@ const HISTORY_RETRY = "history.v3.retry";
 /** the chat list is taken as complete once it has shown nothing new this many times, this far apart */
 const SETTLED_LOOKS = 2;
 const LOOK_EVERY_MS = 5000;
-/** older messages from his phone (1.5.0), after the history: when every chat was done, and the chats done */
-const PHONE_FLAG = "phone.v1.done";
-const PHONE_DONE = "phone.v1.chats";
+/** older messages from his phone, after the history, in layers of three months (1.5.1): when all were done,
+ *  and where it is (its start, the layer, the chats done in it, the chats the phone has nothing older for).
+ *  1.5.0 went chat by chat: the chats it finished ("phone.v1.chats") count as having nothing older. */
+const PHONE_FLAG = "phone.v2.done";
+const PHONE_STATE = "phone.v2.state";
+const PHONE_V1_DONE = "phone.v1.chats";
+const LAYER_MONTHS = 3;
 /** no answer from three chats in a row: the phone is probably off or offline */
 const PHONE_SILENT_CHATS = 3;
 const PHONE_PAUSE_MS = 10 * 60_000;
@@ -32,6 +36,32 @@ const PHONE_PAUSE_MS = 10 * 60_000;
 const PHONE_GAP_MS = 1500;
 /** WhatsApp's own limit for desktops (Dec 2026: 1,095 days) */
 const PHONE_LIMIT_MS = 3 * 365 * 86_400_000;
+
+interface PhoneState {
+  start: number;
+  layer: number;
+  done: string[];
+  finished: string[];
+}
+
+/** How far back each layer goes: the start of each quarter, going back from `start`, then WhatsApp's limit. */
+export function phoneLayers(start: number): number[] {
+  const limit = start - PHONE_LIMIT_MS;
+  const d = new Date(start);
+  let y = d.getFullYear();
+  let m = Math.floor(d.getMonth() / LAYER_MONTHS) * LAYER_MONTHS;
+  const out: number[] = [];
+  for (let t = new Date(y, m, 1).getTime(); t > limit; t = new Date(y, m, 1).getTime()) {
+    out.push(t);
+    m -= LAYER_MONTHS;
+    if (m < 0) {
+      m += 12;
+      y--;
+    }
+  }
+  out.push(limit);
+  return out;
+}
 
 interface PhoneReply {
   off: boolean;
@@ -50,7 +80,7 @@ export class ArchiveSync {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private catching: Promise<void> | null = null;
   private prog = { done: 0, total: 0, failed: [] as string[] };
-  private phoneProg = { done: 0, total: 0 };
+  private phoneProg = { layer: 0, layers: 0, back: 0, done: 0, total: 0 };
   private sleep: (ms: number) => Promise<void>;
 
   constructor(
@@ -86,93 +116,131 @@ export class ArchiveSync {
     return { done: this.prog.done, total: this.prog.total, failed: [...failed], finishedAt, phone: { ...this.phoneProg, finishedAt: phoneAt } };
   }
 
-  private phoneDone(): Set<string> {
+
+
+  private phoneState(): PhoneState {
+    const a = this.archive();
     try {
-      const v = JSON.parse(this.archive()?.getKv(PHONE_DONE) ?? "[]");
-      return new Set(Array.isArray(v) ? v : []);
+      const v = JSON.parse(a?.getKv(PHONE_STATE) ?? "null");
+      if (v && typeof v.start === "number" && Array.isArray(v.done) && Array.isArray(v.finished)) return v;
     } catch {
-      return new Set();
+      // started afresh
     }
+    let v1: string[] = [];
+    try {
+      const x = JSON.parse(a?.getKv(PHONE_V1_DONE) ?? "[]");
+      if (Array.isArray(x)) v1 = x;
+    } catch {
+      // none
+    }
+    return { start: Date.now(), layer: 0, done: [], finished: v1 };
   }
 
-  /** After the history: each chat's older messages from his phone, busiest chat first, one chat and one
-   *  request at a time, until the phone has nothing older (or WhatsApp's 3-year limit). A chat done is
-   *  remembered, so a restart carries on; one the phone never answered is asked again at the next start. */
+  /** After the history: older messages from his phone, going back three months at a time across all chats
+   *  (busiest first in each layer), down to WhatsApp's 3-year limit; one request at a time. A chat already
+   *  past a layer's date is skipped; one the phone has nothing older for drops out. Where it is is kept, so a
+   *  restart carries on; a chat the phone didn't answer is asked again in the next layer (or the next start). */
   async phone(): Promise<void> {
     const a = this.archive();
     if (!a || !a.getKv(HISTORY_FLAG) || a.getKv(PHONE_FLAG)) return;
     this.stopped = false;
-    const finished = this.phoneDone();
+    const st = this.phoneState();
+    const layers = phoneLayers(st.start);
+    const save = () => this.archive()?.setKv(PHONE_STATE, JSON.stringify(st));
     const counts = a.messageCounts();
-    const list = (await this.chats()).filter((c) => !finished.has(c.id)).sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
-    this.phoneProg = { done: finished.size, total: finished.size + list.length };
-    const queue = [...list];
-    const silent: BgChat[] = [];
-    const retried = new Map<string, number>();
+    const all = (await this.chats()).sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
     let unanswered = 0;
-    for (let c = queue.shift(); c; c = queue.shift()) {
-      if (this.stopped) return;
-      // "done": the phone has nothing older; "partial": it answered, then stopped; "silent": it never answered
-      let state: "done" | "partial" | "silent" = "silent";
-      let noAnswer = 0;
-      for (let round = 0; round < 5000 && !this.stopped; round++) {
-        while (this.opts.busy() && !this.stopped) await this.sleep(5000);
-        if (this.stopped) break;
-        let r: PhoneReply;
-        try {
-          r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, {});
-        } catch {
-          state = "done";
-          break;
-        }
-        // the feature is off for this account (or not offered now): tried again at the next start
-        if (r.off) return;
-        this.store(r.msgs);
-        if (!r.more) {
-          state = "done";
-          break;
-        }
-        if (!r.answered) {
-          if (++noAnswer >= 2) break;
+    for (; st.layer < layers.length; st.layer++, st.done = [], save()) {
+      const back = layers[st.layer];
+      const finished = new Set(st.finished);
+      const pool = all.filter((c) => !finished.has(c.id));
+      const done = new Set(st.done);
+      this.phoneProg = { layer: st.layer, layers: layers.length, back, done: done.size, total: pool.length };
+      const mark = (c: BgChat) => {
+        done.add(c.id);
+        st.done.push(c.id);
+        save();
+        this.phoneProg.done = done.size;
+      };
+      const queue = pool.filter((c) => !done.has(c.id));
+      const silent: BgChat[] = [];
+      const retried = new Map<string, number>();
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        if (this.stopped) return;
+        const oldest = this.archive()?.oldestT(c.id) ?? 0;
+        if (oldest && oldest <= back) {
+          mark(c);
           continue;
         }
-        state = "partial";
-        noAnswer = 0;
-        if (r.msgs.some((m) => m.t < Date.now() - PHONE_LIMIT_MS)) {
-          state = "done";
-          break;
+        const res = await this.phoneChat(c, back);
+        if (res === "off") return;
+        // remembered even when stopping now: a restart carries on after it
+        if (res === "finished") st.finished.push(c.id);
+        if (res !== "silent") {
+          mark(c);
+          unanswered = 0;
         }
-        await this.sleep(PHONE_GAP_MS);
-      }
-      try {
-        await this.reader.call("letGo", c.id);
-      } catch {
-        // its messages go when WhatsApp restarts
-      }
-      // remembered even when stopping now: a restart carries on after it
-      if (state === "done") {
-        finished.add(c.id);
-        this.archive()?.setKv(PHONE_DONE, JSON.stringify([...finished]));
-        this.phoneProg.done = finished.size;
+        if (this.stopped) return;
+        if (res === "silent") {
+          silent.push(c);
+          if (++unanswered >= PHONE_SILENT_CHATS) {
+            unanswered = 0;
+            await this.sleep(PHONE_PAUSE_MS);
+            const again = silent.splice(0).filter((x) => (retried.get(x.id) ?? 0) < 3);
+            for (const x of again) retried.set(x.id, (retried.get(x.id) ?? 0) + 1);
+            queue.unshift(...again);
+          }
+        }
       }
       if (this.stopped) return;
-      // no answer (or it stopped answering partway): the phone is probably off; asked again
-      if (state !== "done") {
-        silent.push(c);
-        if (++unanswered >= PHONE_SILENT_CHATS) {
-          unanswered = 0;
-          await this.sleep(PHONE_PAUSE_MS);
-          const again = silent.splice(0).filter((x) => (retried.get(x.id) ?? 0) < 3);
-          for (const x of again) retried.set(x.id, (retried.get(x.id) ?? 0) + 1);
-          queue.unshift(...again);
-        }
+      // in the last layer, chats the phone didn't answer are asked again at the next start
+      if (silent.length && st.layer === layers.length - 1) return;
+    }
+    this.archive()?.setKv(PHONE_FLAG, String(Date.now()));
+  }
+
+  /** One chat, back to `back`: "reached" it, "finished" (the phone has nothing older), "silent" (no answer, or
+   *  it stopped answering), or "off" (WhatsApp has the feature off). */
+  private async phoneChat(c: BgChat, back: number): Promise<"reached" | "finished" | "silent" | "off"> {
+    let state: "reached" | "finished" | "partial" | "silent" | "off" = "silent";
+    let noAnswer = 0;
+    for (let round = 0; round < 5000 && !this.stopped; round++) {
+      while (this.opts.busy() && !this.stopped) await this.sleep(5000);
+      if (this.stopped) break;
+      let r: PhoneReply;
+      try {
+        r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, {});
+      } catch {
+        state = "finished";
+        break;
+      }
+      if (r.off) {
+        state = "off";
+        break;
+      }
+      this.store(r.msgs);
+      if (!r.more) {
+        state = "finished";
+        break;
+      }
+      if (!r.answered) {
+        if (++noAnswer >= 2) break;
         continue;
       }
-      unanswered = 0;
+      state = "partial";
+      noAnswer = 0;
+      if (r.msgs.some((m) => m.t <= back)) {
+        state = "reached";
+        break;
+      }
+      await this.sleep(PHONE_GAP_MS);
     }
-    if (this.stopped) return;
-    // chats the phone never answered are asked again at the next start; otherwise, done
-    if (!silent.length) this.archive()?.setKv(PHONE_FLAG, String(Date.now()));
+    try {
+      await this.reader.call("letGo", c.id);
+    } catch {
+      // its messages go when WhatsApp restarts
+    }
+    return state === "partial" ? "silent" : state;
   }
 
   private retryList(): { id: string; name: string }[] {

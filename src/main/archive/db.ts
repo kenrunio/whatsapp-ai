@@ -164,6 +164,12 @@ export class Archive {
     return new Map(rows.map((r) => [r.id, r.n]));
   }
 
+  /** its oldest message's time (0 = none) */
+  oldestT(chatId: string): number {
+    const r = this.db.prepare("SELECT min(t) AS t FROM messages WHERE chat_id = ?").get(chatId) as { t: number | null };
+    return r.t ?? 0;
+  }
+
   newestT(chatId: string): number {
     const r = this.db.prepare("SELECT max(t) AS t FROM messages WHERE chat_id = ?").get(chatId) as { t: number | null };
     return r.t ?? 0;
