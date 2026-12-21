@@ -465,6 +465,10 @@ describe("the AI search button's place", () => {
     expect(slot?.parent.id).toBe("icons");
     expect(slot?.before.id).toBe("wrap");
   });
+  it("takes its colour from a plain icon beside it, not from New chat (white on a green circle)", () => {
+    document.body.innerHTML = `<div id="side"><header><div id="icons"><div><button id="menu" aria-label="Menu"></button></div><span id="wrap"><button aria-label="New chat"></button></span></div></header></div>`;
+    expect(chatListHeaderSlot()?.colorFrom?.id).toBe("menu");
+  });
   it("no New chat button: nowhere", () => {
     document.body.innerHTML = `<div id="side"></div>`;
     expect(chatListHeaderSlot()).toBeNull();

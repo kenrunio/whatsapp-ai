@@ -196,7 +196,8 @@ function placeSearchButton(dark: boolean) {
   if (!slot) return searchBtn.remove();
   if (searchBtn.parentElement !== slot.parent || searchBtn.nextSibling !== slot.before) slot.parent.insertBefore(searchBtn, slot.before);
   searchBtn.classList.toggle("waai-dark", dark);
-  const c = getComputedStyle(slot.before.querySelector("button, [role=button]") ?? slot.before).color;
+  // no plain icon beside it: the header's own text colour (never New chat's white)
+  const c = slot.colorFrom ? getComputedStyle(slot.colorFrom).color : "";
   if (searchBtn.style.color !== c) searchBtn.style.color = c;
 }
 let working = false;
