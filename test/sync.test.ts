@@ -1,0 +1,129 @@
+// Runs under Electron's Node (npm test): the SQLCipher add-on needs it.
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { Archive } from "../src/main/archive/db";
+import { ArchiveSync } from "../src/main/archive/sync";
+import { BgChat, BgEvent, BgMsg } from "../src/shared/bg";
+
+const DAN = "972501234567@c.us";
+const BOARD = "120363001@g.us";
+const NEWS = "1203630099@newsletter";
+
+const chat = (id: string, name: string, t: number, o: Partial<BgChat> = {}): BgChat => ({ id, name, isGroup: id.endsWith("@g.us"), unread: 0, archived: false, muted: false, pinned: false, ephemeral: false, t, phone: "", ...o });
+const msg = (chatId: string, id: string, t: number, text = id): BgMsg => ({ id, chatId, fromMe: false, sender: chatId, senderName: "X", t, kind: "text", text, quotedId: "", forwarded: false, mentions: [], edited: false, viewOnce: false });
+
+class FakeReader {
+  chats: BgChat[] = [];
+  msgs: Record<string, BgMsg[]> = {};
+  failing = new Set<string>();
+  calls: { op: string; args: unknown[] }[] = [];
+  private fns: ((e: BgEvent) => void)[] = [];
+  on(fn: (e: BgEvent) => void) {
+    this.fns.push(fn);
+  }
+  emit(e: BgEvent) {
+    for (const f of this.fns) f(e);
+  }
+  async call<T>(op: string, ...args: unknown[]): Promise<T> {
+    this.calls.push({ op, args });
+    if (op === "chats") return this.chats as T;
+    if (op === "messages") {
+      const [id, o] = args as [string, { sinceMs?: number; max?: number }];
+      if (this.failing.has(id)) throw new Error("boom");
+      return (this.msgs[id] ?? []).filter((m) => m.t > (o.sinceMs ?? 0)).slice(-(o.max ?? 300)) as T;
+    }
+    throw new Error(op);
+  }
+}
+
+let dir: string;
+let a: Archive;
+let r: FakeReader;
+let s: ArchiveSync;
+const noSleep = async () => {};
+
+beforeEach(() => {
+  dir = mkdtempSync(path.join(os.tmpdir(), "waai-sync-"));
+  a = Archive.open(path.join(dir, "a.db"), Buffer.alloc(32, 1));
+  r = new FakeReader();
+  r.chats = [chat(DAN, "Dan Amir", 3000), chat(BOARD, "Board", 2000), chat(NEWS, "Some channel", 9000), chat("status@broadcast", "Status", 9000)];
+  r.msgs = { [DAN]: [msg(DAN, "d1", 1000), msg(DAN, "d2", 3000)], [BOARD]: [msg(BOARD, "b1", 2000)], [NEWS]: [msg(NEWS, "n1", 9000)] };
+  s = new ArchiveSync(r, () => a, { busy: () => false, sleep: noSleep });
+});
+afterEach(() => {
+  s.stop();
+  a.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("filling the archive", () => {
+  it("a live message lands once; edits and deletions follow", async () => {
+    s.start();
+    const m = msg(DAN, "live1", 5000, "hello there");
+    r.emit({ kind: "msg", msg: m });
+    r.emit({ kind: "msg", msg: m });
+    expect(a.stats().messages).toBe(1);
+    r.emit({ kind: "edit", msg: { ...m, text: "hello again", edited: true } });
+    expect(a.search({ words: ["again"] }).length).toBe(1);
+    r.emit({ kind: "revoke", chatId: DAN, id: "live1" });
+    expect(a.search({ words: ["again"] })).toEqual([]);
+  });
+  it("no archive (turned off): live messages are ignored", () => {
+    const off = new ArchiveSync(r, () => null, { busy: () => false, sleep: noSleep });
+    off.start();
+    r.emit({ kind: "msg", msg: msg(DAN, "x", 1) });
+    off.stop();
+    expect(a.stats().messages).toBe(0);
+  });
+  it("catch-up adds only what is missing, and skips channels and status", async () => {
+    a.upsertChat(chat(DAN, "Dan Amir", 0));
+    a.addMessage(msg(DAN, "d1", 1000));
+    await s.catchUp();
+    expect(a.stats().messages).toBe(3);
+    const asked = r.calls.filter((c) => c.op === "messages");
+    expect(asked.map((c) => c.args[0])).toEqual([DAN, BOARD]);
+    expect(asked[0].args[1]).toMatchObject({ sinceMs: 1000, loadEarlier: true });
+    // nothing new: nothing asked
+    r.calls = [];
+    await s.catchUp();
+    expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
+  });
+  it("history runs once, and names chats that keep failing", async () => {
+    r.failing.add(BOARD);
+    await s.history();
+    expect(a.stats().messages).toBe(2);
+    expect(s.progress()).toMatchObject({ done: 2, total: 2, failed: ["Board"] });
+    expect(r.calls.filter((c) => c.op === "messages" && c.args[0] === BOARD).length).toBe(3);
+    r.calls = [];
+    await s.history();
+    expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
+  });
+  it("history waits while WhatsApp AI is busy", async () => {
+    let busy = true;
+    let waited = 0;
+    const s2 = new ArchiveSync(r, () => a, {
+      busy: () => busy,
+      sleep: async () => {
+        waited++;
+        if (waited > 3) busy = false;
+      },
+    });
+    await s2.history();
+    expect(waited).toBeGreaterThan(3);
+    expect(a.stats().messages).toBe(3);
+  });
+  it("stop halts a history run", async () => {
+    let n = 0;
+    const s2 = new ArchiveSync(r, () => a, {
+      busy: () => false,
+      sleep: async () => {
+        if (++n === 1) s2.stop();
+      },
+    });
+    await s2.history();
+    expect(a.getKv("history.done")).toBeNull();
+  });
+});

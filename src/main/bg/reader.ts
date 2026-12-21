@@ -80,6 +80,16 @@ export class Reader {
     }
   }
 
+  /** Wait until WhatsApp has loaded and reads well (or the time is up): the last health. */
+  async ready(timeoutMs = 180_000, everyMs = 3000): Promise<Health> {
+    const end = Date.now() + timeoutMs;
+    for (;;) {
+      const h = await this.health();
+      if (h.ok || Date.now() + everyMs > end) return h;
+      await new Promise((r) => setTimeout(r, everyMs));
+    }
+  }
+
   on(fn: (e: BgEvent) => void) {
     this.listeners.push(fn);
   }

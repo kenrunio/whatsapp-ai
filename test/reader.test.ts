@@ -64,4 +64,20 @@ describe("Reader", () => {
     expect(h.ok).toBe(false);
     expect(r.healthy).toBe(false);
   });
+  it("waits for WhatsApp to load, then reports healthy", async () => {
+    const r = new Reader(() => wc as any);
+    const realRequire = (window as any).require;
+    (window as any).require = undefined;
+    await r.inject(DEFAULT_MAP);
+    setTimeout(() => ((window as any).require = realRequire), 30);
+    const h = await r.ready(2000, 10);
+    expect(h.ok).toBe(true);
+  });
+  it("…or gives up and returns the last health", async () => {
+    const r = new Reader(() => wc as any);
+    await r.inject(DEFAULT_MAP);
+    fake.renameField("body", "text2");
+    const h = await r.ready(60, 10);
+    expect(h.ok).toBe(false);
+  });
 });

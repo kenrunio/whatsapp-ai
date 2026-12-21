@@ -28,6 +28,8 @@ import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSe
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
 import { Reader } from "./bg/reader";
 import { loadMap } from "./bg/map";
+import { ArchiveSync } from "./archive/sync";
+import { applyArchive, currentArchive } from "./archive/service";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
 
@@ -289,7 +291,13 @@ function registerIpc() {
     return always;
   });
   handle(CH.sSet, fromSettings, (patch: Parameters<typeof setSettings>[0]) => {
+    const wasOn = !!currentArchive();
     setSettings(patch);
+    if (patch.archive) {
+      openArchive();
+      // just turned on: read what WhatsApp holds now
+      if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).catch(() => undefined);
+    }
     return changed();
   });
   handle(CH.sSetKey, fromSettings, async (provider: Provider, key: string) => {
@@ -499,10 +507,34 @@ function registerSummary(conversations: Conversations) {
 // ---- background reading (src/main/bg, src/preload/internals.ts) --------------------------------------
 
 export const reader = new Reader(() => win?.webContents ?? null);
+/** something else is using WhatsApp (a summary or an AI conversation): history reading waits */
+let summaryBusy = false;
+export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy });
+
+/** After each page load: wait for WhatsApp, then catch up and (once) read the history. */
+async function readingStarted() {
+  await reader.inject(loadMap());
+  const h = await reader.ready();
+  if (!h.ok) return;
+  if (!currentArchive()) return;
+  await sync.catchUp();
+  await sync.history();
+}
+
+function openArchive() {
+  const s = getSettings().archive;
+  try {
+    applyArchive(s.enabled, s.excluded);
+  } catch (e) {
+    console.error("archive:", e);
+  }
+  if (currentArchive()) sync.start();
+  else sync.stop();
+}
 
 function startReading(wc: WebContents) {
-  const inject = () => void reader.inject(loadMap()).then(() => reader.health(), () => undefined);
-  wc.on("did-finish-load", inject);
+  openArchive();
+  wc.on("did-finish-load", () => void readingStarted().catch((e) => console.error("reading:", e)));
   ipcMain.on(CH.bgEvent, (e, data) => {
     if (e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame) reader.relay(data);
   });
