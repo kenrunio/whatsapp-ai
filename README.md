@@ -63,7 +63,9 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches what AI search kept
   (and your Google Calendar and Contacts) and answers in the group, under the group's name. 👀
   shows under your question, and a "💭 Thinking" line (its dots coming and going) shows at once and
-  turns into the answer when it's ready. If anyone else is added to the group, it asks the AI nothing and
+  turns into the answer when it's ready. Ask it for a summary and it writes the AI summary of
+  everything unread right then (nothing is marked read); it also knows which chats are unread. If
+  anyone else is added to the group, it asks the AI nothing and
   says once (at most every 10 minutes) that, for security reasons, it only responds to you. It has a memory: one page (Personal Settings › **Open its memory**)
   with what you write about yourself, what you asked it to remember ("remember that…") and what it
   noted from your chats; you can read and edit it there. With AI search off it still answers general

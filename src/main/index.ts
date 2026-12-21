@@ -45,6 +45,9 @@ import { assistantSpecs } from "./assistant/tools";
 import { answerQuestion } from "./ai/assistant";
 
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
+/** e2e/probe-*.mjs on his real profile: the page script only; nothing read into AI search, no answers,
+ *  no summaries (a probe once marked his history read after a few chats) */
+const PROBE = process.env.WA_AI_PROBE === "1";
 
 const WA_URL = process.env.WA_AI_URL ?? "https://web.whatsapp.com/";
 const PARTITION = "persist:whatsapp";
@@ -616,7 +619,7 @@ function registerSummary(conversations: Conversations) {
   };
 
   setInterval(() => {
-    if (schedule.tick() === "start") void run();
+    if (!PROBE && schedule.tick() === "start") void run();
   }, 5000);
 
   // set up in Personal Settings, under the AI assistant
@@ -749,8 +752,16 @@ export const assistant = new Assistant({
   },
   ask: async (input, run) => (await withModel((cfg) => answerQuestion(cfg, input, assistantSpecs(input.search), run))).answer,
   healthy: () => reader.healthy,
+  // the ai_summary tool: the AI summary as the schedule writes it
+  summarize: async (input) => {
+    const s = getSettings();
+    const ai = await withModel((cfg) => summarize(cfg, input, me(), s.ai.myLanguage, clock(s.calendar.timeZone)));
+    return summaryMessages(input, ai);
+  },
 });
-reader.on((e) => assistant.onEvent(e));
+reader.on((e) => {
+  if (!PROBE) assistant.onEvent(e);
+});
 
 /** The assistant: find its group, then answer what was asked while this PC was off. */
 async function assistantStarted() {
@@ -765,6 +776,7 @@ async function readingStarted() {
   await reader.inject(stored && safeMap(stored) ? stored : loadMap());
   const h = await reader.ready();
   // WhatsApp loaded but reads wrong: work out its new format
+  if (PROBE) return;
   if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
   if (!currentArchive()) return;
   // the chat list fills in over the first seconds: catch up on it once it is there
@@ -780,6 +792,7 @@ async function readingStarted() {
 /** why the archive couldn't be opened, for Personal Settings */
 let archiveProblem = "";
 function openArchive() {
+  if (PROBE) return;
   const s = getSettings().archive;
   archiveProblem = "";
   try {

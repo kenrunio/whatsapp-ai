@@ -11,7 +11,7 @@ import type { ToolRunner } from "../ai/client";
 import type { Archive } from "../archive/db";
 import type { Patch, Settings } from "../settings";
 import { clock } from "../tools";
-import { MAX_MESSAGE, isSummaryPreview } from "../../shared/summary";
+import { MAX_MESSAGE, isSummaryPreview, type SumInput } from "../../shared/summary";
 import type { BgChat, BgEvent, BgMsg } from "../../shared/bg";
 import type { Memory } from "./memory";
 import { assistantRunner } from "./tools";
@@ -35,6 +35,8 @@ export interface AssistantDeps {
   healthy?: () => boolean;
   forwardWindowMs?: number;
   typingEveryMs?: number;
+  /** the AI summary's writer, for the ai_summary tool */
+  summarize?: (input: SumInput) => Promise<string[]>;
   /** how often the dots after "Thinking" change (each change is a WhatsApp edit) */
   dotsEveryMs?: number;
   limitMs?: number;
@@ -341,7 +343,7 @@ export class Assistant {
       }
     };
     let text: string;
-    const saved = { added: [] as string[], removed: [] as string[] };
+    const saved: { added: string[]; removed: string[]; summary?: string } = { added: [], removed: [] };
     let typing: ReturnType<typeof setInterval> | null = null;
     let thinkingId = "";
     let dots: ReturnType<typeof setInterval> | null = null;
@@ -392,13 +394,15 @@ export class Assistant {
           question: job.question,
           ...(job.forwarded ? { forwarded: job.forwarded } : {}),
         };
-        const run = assistantRunner({ archive: this.d.archive, memory: this.d.memory, settings: this.d.settings(), question: job.question, saved });
+        const run = assistantRunner({ archive: this.d.archive, memory: this.d.memory, settings: this.d.settings(), question: job.question, saved, live: { reader: this.d.reader, summarize: this.d.summarize } });
         let timer: ReturnType<typeof setTimeout> | undefined;
         const limit = new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new TooSlow()), this.d.limitMs ?? 120_000);
         });
         try {
           text = (await Promise.race([this.d.ask(input, run), limit])) || "I couldn't find it.";
+          // asked for the AI summary: it is the answer, as it was written
+          if (saved.summary) text = saved.summary;
         } finally {
           clearTimeout(timer);
         }

@@ -538,3 +538,11 @@ What this means in the code:
 - **1.3.8**: 👀 under his question again (Kenny liked it); the thinking line reads "💭 Thinking" and its dots
   come one a second and go again (".", "..", "...", none), each a WhatsApp edit, skipped while one is still
   on its way, stopped if one fails; the answer waits for a dot in flight, so it is always the last edit.
+- **1.3.8 (more)**: the assistant's `ai_summary` tool writes the AI summary of everything unread now (no
+  bookmarks used or moved, nothing marked read) and that summary is its answer as written; `unread_chats`
+  lists the unread chats live (works with AI search off). The history read keeps going until WhatsApp's chat
+  list, which fills in at startup, has shown nothing new twice 5 s apart (it once took the list after a
+  few chats and marked the history read); `history.v3.done` reads it once more. Probes on his profile set
+  `WA_AI_PROBE=1`: the page script only, no archive, answers or summaries. Create the group: WhatsApp loads
+  its group-creation code only with the New group flow, so `WAWebNewGroupFlowLoadable.requireBundle()` is
+  called first when `WAWebGroupCreateJob.createGroup` isn't there.

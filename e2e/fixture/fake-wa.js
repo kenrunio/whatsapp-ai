@@ -166,15 +166,27 @@
       sendChatStatePaused: async (w) => state.typing.push({ chatId: w._serialized, on: false }),
     },
     WAWebGroupModifyInfoJob: { setGroupDescription: async (w, text) => state.descriptions.push({ chatId: w._serialized, text }) },
-    WAWebFakeGroupCreateJob: {
-      createGroup: async (o) => {
-        const id = `1203630${seq++}@g.us`;
-        makeChat(id, { name: o.title, participants: [ME_LID] });
-        state.created.push({ id, name: o.title });
-        return { wid: wid(id) };
+    // as on the real one (Dec 2026): the group-creation code isn't loaded until the New group flow's bundle is
+    WAWebNewGroupFlowLoadable: {
+      requireBundle: async () => {
+        state.bundles = (state.bundles ?? 0) + 1;
+        if (!modules.WAWebGroupCreateJob) {
+          modules.WAWebGroupCreateJob = groupCreateJob;
+          modules.__debug.modulesMap.WAWebGroupCreateJob = { exports: groupCreateJob };
+        }
       },
     },
     WAWebMsgKey: { newId: async () => `NEW${seq++}` },
+  };
+  const groupCreateJob = {
+    GroupAlreadyExistsError: class extends Error {},
+    createGroup: async (o, participants) => {
+      if (!Array.isArray(participants)) throw new TypeError("participants");
+      const id = `1203630${seq++}@g.us`;
+      makeChat(id, { name: o.title, participants: [ME_LID] });
+      state.created.push({ id, name: o.title });
+      return { wid: wid(id) };
+    },
   };
   modules.__debug = { modulesMap: Object.fromEntries(Object.keys(modules).map((n) => [n, { exports: modules[n] }])) };
   window.require = (n) => {

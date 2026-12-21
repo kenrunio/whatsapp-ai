@@ -14,7 +14,7 @@ const app = await electron.launch({
   executablePath: electronPath,
   args: ["."],
   cwd: root,
-  env: { ...process.env, WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") },
+  env: { ...process.env, WA_AI_PROBE: "1", WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") },
 });
 const page = await app.firstWindow();
 const rows = [];

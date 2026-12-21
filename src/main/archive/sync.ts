@@ -13,11 +13,15 @@ export interface SyncReader {
   healthy: boolean;
 }
 
-/** when the history was read; "v2" since 1.3.6, as older messages didn't load before (WhatsApp changed
- *  how they're asked for), so a history marked read by 1.3.5 or earlier is read once more */
-const HISTORY_FLAG = "history.v2.done";
+/** when the history was read. "v2" (1.3.6): older messages didn't load before (WhatsApp changed how
+ *  they're asked for). "v3" (1.3.8): it could take WhatsApp's chat list while it was still filling in at
+ *  startup and stop after the first chats. Each time, a history marked read before is read once more. */
+const HISTORY_FLAG = "history.v3.done";
 /** chats whose history load failed: [{id, name}], retried at the next start */
-const HISTORY_RETRY = "history.v2.retry";
+const HISTORY_RETRY = "history.v3.retry";
+/** the chat list is taken as complete once it has shown nothing new this many times, this far apart */
+const SETTLED_LOOKS = 2;
+const LOOK_EVERY_MS = 5000;
 const notKept = (id: string) => id.endsWith("@newsletter") || id.endsWith("@broadcast");
 
 export class ArchiveSync {
@@ -143,11 +147,13 @@ export class ArchiveSync {
     const retry = this.retryList();
     if (a.getKv(HISTORY_FLAG) && !retry.length) return;
     this.stopped = false;
-    const all = await this.chats();
-    const list = a.getKv(HISTORY_FLAG) ? all.filter((c) => retry.some((x) => x.id === c.id)) : all;
+    const retrying = !!a.getKv(HISTORY_FLAG);
+    const wanted = (all: BgChat[]) => (retrying ? all.filter((c) => retry.some((x) => x.id === c.id)) : all);
+    const list = wanted(await this.chats());
     const failed: { id: string; name: string }[] = [];
     this.prog = { done: 0, total: list.length, failed: [] };
     const queue = [...list];
+    const seen = new Set(list.map((c) => c.id));
     const worker = async () => {
       for (let c = queue.shift(); c && !this.stopped; c = queue.shift()) {
         while (this.opts.busy() && !this.stopped) await this.sleep(5000);
@@ -170,6 +176,26 @@ export class ArchiveSync {
       }
     };
     await Promise.all([worker(), worker()]);
+    // WhatsApp's chat list fills in over the first seconds (or minutes) after it starts: read the chats
+    // that came into it meanwhile, until it has shown nothing new a few times
+    for (let quiet = 0; quiet < SETTLED_LOOKS && !this.stopped; ) {
+      await this.sleep(LOOK_EVERY_MS);
+      let more: BgChat[] = [];
+      try {
+        more = wanted(await this.chats()).filter((c) => !seen.has(c.id));
+      } catch {
+        // looked at again next time round
+      }
+      if (!more.length) {
+        quiet++;
+        continue;
+      }
+      quiet = 0;
+      for (const c of more) seen.add(c.id);
+      this.prog.total += more.length;
+      queue.push(...more);
+      await Promise.all([worker(), worker()]);
+    }
     if (this.stopped) return;
     this.archive()?.setKv(HISTORY_RETRY, JSON.stringify(failed));
     this.archive()?.setKv(HISTORY_FLAG, String(Date.now()));

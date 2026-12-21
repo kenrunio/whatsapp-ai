@@ -16,7 +16,7 @@ let myFirst = "";
 try {
   myFirst = (JSON.parse(readFileSync(path.join(process.env.APPDATA, "WhatsApp AI", "settings.json"), "utf8")).ai?.myName ?? "").split(/\s+/)[0].replace(/[^\p{L}]/gu, "");
 } catch {}
-const app = await electron.launch({ executablePath: electronPath, args: ["."], cwd: root, env: { ...process.env, WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") } });
+const app = await electron.launch({ executablePath: electronPath, args: ["."], cwd: root, env: { ...process.env, WA_AI_PROBE: "1", WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") } });
 const page = await app.firstWindow();
 const out = {};
 const LIST = '#pane-side [role="listitem"], #pane-side [role="row"], [aria-label="Chat list"] [role="listitem"], [aria-label="Chat list"] [role="row"]';

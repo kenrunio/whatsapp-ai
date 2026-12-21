@@ -170,6 +170,30 @@ describe("filling the archive", () => {
     await s.history();
     expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
   });
+  it("chats that WhatsApp's list shows only later (it fills in at startup) are read too, before it's done", async () => {
+    const all = r.chats;
+    let asks = 0;
+    const real = r.call.bind(r);
+    r.call = async <T,>(op: string, ...args: unknown[]): Promise<T> => {
+      if (op === "chats") {
+        asks++;
+        // the first look sees only Dan; Board comes into the list a little later
+        return (asks <= 2 ? all.filter((c) => c.id === DAN) : all) as T;
+      }
+      return real<T>(op, ...args);
+    };
+    await s.history();
+    expect([...new Set(r.calls.filter((c) => c.op === "messages").map((c) => c.args[0]))].sort()).toEqual([BOARD, DAN].sort());
+    expect(a.stats().messages).toBe(3);
+    expect(s.progress().finishedAt).toBeGreaterThan(0);
+  });
+  it("reads the history again once if 1.3.7 or earlier marked it read (it could stop after the first chats)", async () => {
+    a.setKv("history.v2.done", "1797844331706");
+    a.setKv("history.v2.retry", "[]");
+    expect(s.progress().finishedAt).toBe(0);
+    await s.history();
+    expect(r.calls.filter((c) => c.op === "messages").length).toBe(2);
+  });
   it("stop halts a history run", async () => {
     let n = 0;
     const s2 = new ArchiveSync(r, () => a, {

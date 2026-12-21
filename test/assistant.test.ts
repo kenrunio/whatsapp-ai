@@ -100,6 +100,7 @@ let a: Assistant;
 let readingOk = true;
 let mem: Memory;
 let dotsMs = 60_000;
+let summarized: any[] = [];
 
 const make = () =>
   new Assistant({
@@ -117,6 +118,10 @@ const make = () =>
     forwardWindowMs: 40,
     typingEveryMs: 10,
     dotsEveryMs: dotsMs,
+    summarize: async (input) => {
+      summarized.push(input);
+      return [`*WhatsApp summary*\n${input.chats.map((c) => `${c.chat}: ${c.messages.map((m) => m.text).join(" / ")}`).join("\n")}`];
+    },
   });
 
 beforeEach(async () => {
@@ -127,6 +132,7 @@ beforeEach(async () => {
   r = new FakeReader();
   settings = mergeSettings(defaultSettings("C:/nowhere"), { assistant: { enabled: true, name: "Edith", lastT: Date.now() - 1000 } } as any);
   asked = [];
+  summarized = [];
   readingOk = true;
   let doc: string | null = null;
   mem = new Memory({ read: () => doc, write: (v) => void (doc = v) }, () => "Edith");
@@ -210,6 +216,30 @@ describe("the assistant", () => {
     await ask(msg(GROUP, "", { kind: "voice message" }));
     expect(r.edits).toEqual([]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* I can only read text."]);
+  });
+  it("asked for a summary: the AI summary of the unread chats is the answer, as it is; nothing is marked read and the schedule's bookmarks stay", async () => {
+    r.chats = [chat(GROUP, "Edith"), { ...chat(DAN, "Dan Amir"), unread: 2 }];
+    r.groupMsgs.push(msg(DAN, "are we on for 8?", { fromMe: false, sender: DAN, senderName: "Dan Amir" }), msg(DAN, "bring the tickets", { fromMe: false, sender: DAN, senderName: "Dan Amir" }));
+    settings = mergeSettings(settings, { summary: { bookmarks: { [DAN]: "old" } } } as any);
+    answerWith = async (_i, run) => {
+      await run({ id: "1", name: "ai_summary", args: {} });
+      return "Here it is.";
+    };
+    await ask(msg(GROUP, "summarize my unread"));
+    expect(summarized).toHaveLength(1);
+    expect(r.sent.at(-1)!.text).toBe("*Edith:* *WhatsApp summary*\nDan Amir: are we on for 8? / bring the tickets");
+    expect(settings.summary.bookmarks).toEqual({ [DAN]: "old" });
+    expect(r.unread).toEqual([GROUP]);
+  });
+  it("which chats are unread: live from WhatsApp, without its own groups", async () => {
+    r.chats = [{ ...chat(GROUP, "Edith"), unread: 1 }, { ...chat(DAN, "Dan Amir"), unread: 2, t: 1_797_800_000 }, chat("120363555@g.us", "Quiet group")];
+    let got: any;
+    answerWith = async (_i, run) => {
+      got = await run({ id: "1", name: "unread_chats", args: {} });
+      return "ok";
+    };
+    await ask(msg(GROUP, "what's unread?"));
+    expect(got.chats).toEqual([expect.objectContaining({ name: "Dan Amir", unread: 2, group: false })]);
   });
   it("its own answers are not questions, nor are other chats", async () => {
     await ask(msg(GROUP, "q1"));

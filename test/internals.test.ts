@@ -147,6 +147,10 @@ describe("actions", () => {
     const g = await api.call("createGroup", "Summaries");
     expect(g).toMatch(/@g\.us$/);
     expect(fake.state.created[0].name).toBe("Summaries");
+    // the code wasn't loaded: the New group flow's bundle was, first (once)
+    expect(fake.state.bundles).toBe(1);
+    await api.call("createGroup", "Second");
+    expect(fake.state.bundles).toBe(1);
   });
   it("opens a chat (the AI search button opens the assistant's group)", async () => {
     expect(await api.call("openChat", GROUP)).toBe(true);

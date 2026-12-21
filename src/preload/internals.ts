@@ -161,20 +161,35 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     actions.react = typeof tryReq("WAWebSendReactionMsgAction")?.sendReactionToMsg === "function";
     actions.typing = typeof tryReq("WAWebChatStateBridge")?.sendChatStateComposing === "function";
     actions.setDescription = typeof tryReq("WAWebGroupModifyInfoJob")?.setGroupDescription === "function";
-    actions.createGroup = !!createGroupFn();
+    actions.createGroup = !!createGroupFn() || typeof newGroupLoadable()?.requireBundle === "function";
     actions.editText = typeof tryReq("WAWebSendMessageEditAction")?.sendMessageEdit === "function";
     actions.loadEarlier = typeof tryReq("WAWebChatLoadMessages")?.loadEarlierMsgs === "function";
     return { ok: problems.length === 0, problems: [...new Set(problems)], actions, version: version() };
   }
 
   function createGroupFn() {
+    const job = tryReq("WAWebGroupCreateJob");
+    if (typeof job?.createGroup === "function") return job.createGroup;
     let names = [];
     try { names = Object.keys(req("__debug").modulesMap); } catch {}
-    for (const n of names.filter((x) => /group/i.test(x) && /creat/i.test(x))) {
+    for (const n of names.filter((x) => /group/i.test(x) && /creat/i.test(x) && x !== "WAWebCreateGroupAction")) {
       const m = tryReq(n);
       if (typeof m?.createGroup === "function") return m.createGroup;
     }
     return null;
+  }
+  // WhatsApp loads its group-creation code only with the New group flow (seen Dec 2026): load that
+  // flow's code (nothing opens on screen), then look again
+  const newGroupLoadable = () => tryReq("WAWebNewGroupFlowLoadable");
+  async function loadCreateGroupFn() {
+    let fn = createGroupFn();
+    if (fn) return fn;
+    const l = newGroupLoadable();
+    if (typeof l?.requireBundle === "function") {
+      try { await Promise.race([l.requireBundle(), sleep(20000)]); } catch {}
+      fn = createGroupFn();
+    }
+    return fn;
   }
 
   // ---- self-healing: describe the marker message and its chat; check a map ------------------------
@@ -393,7 +408,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       return true;
     },
     createGroup: async (name) => {
-      const fn = createGroupFn();
+      const fn = await loadCreateGroupFn();
       if (!fn) throw new Error("WhatsApp doesn't offer creating a group here.");
       const r = await fn({ title: name, ephemeralDuration: 0, restrict: false, announce: false, memberAddMode: true, membershipApprovalMode: false, parentGroupId: undefined }, []);
       const id = wid(r?.wid ?? r?.gid ?? r?.id ?? r);

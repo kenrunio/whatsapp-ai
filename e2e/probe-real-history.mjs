@@ -8,7 +8,7 @@ import { _electron as electron } from "playwright-core";
 import electronPath from "electron";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const app = await electron.launch({ executablePath: electronPath, args: ["--js-flags=--expose-gc", "."], cwd: root, env: { ...process.env, WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") } });
+const app = await electron.launch({ executablePath: electronPath, args: ["--js-flags=--expose-gc", "."], cwd: root, env: { ...process.env, WA_AI_PROBE: "1", WA_AI_USER_DATA: path.join(process.env.APPDATA, "WhatsApp AI") } });
 const page = await app.firstWindow();
 let out = {};
 try {
