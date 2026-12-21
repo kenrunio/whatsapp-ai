@@ -265,7 +265,7 @@ describe("whose message, as today's WhatsApp marks it (no true_/false_ ids, no .
 
 // ---- AI summary: the chat list, unread marks and the unread part --------------------------------------
 
-import { chatListHeaderSlot, rowNamed } from "../src/preload/dom";
+import { rowNamed } from "../src/preload/dom";
 import { chatListScroller, chatPhone, contactInfoOpen, contactInfoPhone, isChatOpen, rowLooksGroup, isSelfChatOpen, isSelfHeader, isSelfName, openRow, isSelfRow, menuItemLabel, messageYourselfEntry, newChatButton, listRows, markUnreadViaMenu, mentionsMe, repliesToMe, rowPreview, rowUnread, rowsAfter, unreadDivider, unreadFilterButton, allFilterButton } from "../src/preload/dom";
 
 const listRow = (name: string, preview: string, time: string, extra = "") =>
@@ -458,21 +458,7 @@ describe("AI summary: the unread part of a chat", () => {
   });
 });
 
-describe("the AI search button's place", () => {
-  it("goes just before New chat's outermost wrapper, in its row of icons", () => {
-    document.body.innerHTML = `<div id="side"><header><div id="title">WhatsApp</div><div id="icons"><span id="wrap"><div><button aria-label="New chat"><span data-icon="new-chat-outline"></span></button></div></span><div><button aria-label="Menu"></button></div></div></header></div>`;
-    const slot = chatListHeaderSlot();
-    expect(slot?.parent.id).toBe("icons");
-    expect(slot?.before.id).toBe("wrap");
-  });
-  it("takes its colour from a plain icon beside it, not from New chat (white on a green circle)", () => {
-    document.body.innerHTML = `<div id="side"><header><div id="icons"><div><button id="menu" aria-label="Menu"></button></div><span id="wrap"><button aria-label="New chat"></button></span></div></header></div>`;
-    expect(chatListHeaderSlot()?.colorFrom?.id).toBe("menu");
-  });
-  it("no New chat button: nowhere", () => {
-    document.body.innerHTML = `<div id="side"></div>`;
-    expect(chatListHeaderSlot()).toBeNull();
-  });
+describe("the AI search button's fallback", () => {
   it("finds a chat-list row by its exact name", () => {
     document.body.innerHTML = LIST;
     expect(rowName(rowNamed("Yael")!)).toBe("Yael");

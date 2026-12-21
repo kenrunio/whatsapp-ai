@@ -92,6 +92,11 @@ describe("filling the archive", () => {
     await s.catchUp();
     expect(r.calls.filter((c) => c.op === "messages")).toEqual([]);
   });
+  it("says when the whole history has been read", async () => {
+    expect(s.progress().finishedAt).toBe(0);
+    await s.history();
+    expect(s.progress().finishedAt).toBeGreaterThan(0);
+  });
   it("history runs once, and names chats that keep failing (retried until they load)", async () => {
     r.failing.add(BOARD);
     await s.history();

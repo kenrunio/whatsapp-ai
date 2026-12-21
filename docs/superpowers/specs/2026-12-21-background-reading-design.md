@@ -510,7 +510,8 @@ What this means in the code:
   the in-page dialog are gone). It can go to himself (his own chat, "Message yourself"), the
   assistant's group, or a named group of only him. Sending into his own chat reverses the earlier
   "remove Message yourself" decision, at his request.
-- **AI search button** at the top of the chat list (beside New chat): opens the assistant's group
+- **AI search button** (a brain with a magnifying glass) in the chat's top bar right after {AI} (1.3.4; first
+  beside New chat): opens the assistant's group
   (WhatsApp's `Cmd.openChatBottom`, else the chat-list row); not set up, it opens Personal
   Settings at the AI or the AI assistant section.
 - **Claude CLI**: Settings shows the PowerShell install line (`irm https://claude.ai/install.ps1 | iex`),
@@ -518,3 +519,5 @@ What this means in the code:
   `%USERPROFILE%\.local\bin`, before Windows' PATH reaches this app). Models: haiku, sonnet, opus.
 - **Models** are listed as soon as a provider is chosen: well-known ones until a key is saved,
   then the provider's own list (providers list models only to key holders).
+- **1.3.4**: AI search shows its size on this PC and the history's progress (a bar while reading,
+  then when all chats were in); the AI search button moved after {AI} with a brain-and-magnifier icon.

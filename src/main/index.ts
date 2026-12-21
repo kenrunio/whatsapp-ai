@@ -2,7 +2,7 @@
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
 import { BrowserWindow, Menu, clipboard, safeStorage, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -38,7 +38,7 @@ import { fallbackSender } from "./bg/send";
 import { selfhealSystem } from "./ai/selfheal";
 import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
-import { applyArchive, currentArchive, eraseArchive } from "./archive/service";
+import { applyArchive, archiveFile, currentArchive, eraseArchive } from "./archive/service";
 import { readSleep, sleepWarning } from "./sleep";
 import { Assistant } from "./assistant/assistant";
 import { assistantSpecs } from "./assistant/tools";
@@ -355,7 +355,15 @@ function registerIpc() {
   const archiveView = () => {
     const a = currentArchive();
     if (!a) return null;
-    return { ...a.stats(), progress: sync.progress(), healedAt: Number(a.getKv("healedAt")) || null };
+    // its size on disk: the database and SQLite's write-ahead files
+    const size = ["", "-wal", "-shm"].reduce((n, x) => {
+      try {
+        return n + statSync(archiveFile() + x).size;
+      } catch {
+        return n;
+      }
+    }, 0);
+    return { ...a.stats(), size, progress: sync.progress(), healedAt: Number(a.getKv("healedAt")) || null };
   };
   const view = () => ({
     settings: getSettings(),

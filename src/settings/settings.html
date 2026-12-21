@@ -60,13 +60,18 @@
         <p class="muted">Keeps the text of all your chats on this PC, encrypted, so your AI assistant can search them for you. From the time it is on onward, plus what WhatsApp Web holds. No photos, voice notes or view-once messages.</p>
         <label class="check"><input id="archiveOn" type="checkbox" /> Turn on AI search</label>
         <p class="small" id="archiveState"></p>
+        <p class="small" id="archiveSize" hidden></p>
+        <div id="historyBox" hidden>
+          <p class="small" id="historyState"></p>
+          <progress id="historyBar" max="1" value="0" aria-labelledby="historyState"></progress>
+        </div>
         <p class="small" id="readingState"></p>
         <p><button id="deleteArchive" type="button">Delete what AI search kept…</button></p>
       </section>
 
       <section id="assistant">
         <h2>AI assistant</h2>
-        <p class="muted">A WhatsApp group with only you in it. Everything you write there is for the assistant; it answers in the group, under the group's name. The AI search button at the top of your chat list opens it.</p>
+        <p class="muted">A WhatsApp group with only you in it. Everything you write there is for the assistant; it answers in the group, under the group's name. The AI search button (a brain with a magnifying glass, after {AI} in a chat's top bar) opens it.</p>
         <label class="check"><input id="assistantOn" type="checkbox" /> Use an AI assistant</label>
         <label>Its name (the group's name)
           <span class="row">

@@ -15,7 +15,7 @@ interface View {
     archive: { enabled: boolean };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; progress: { done: number; total: number; failed: string[] }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -184,16 +184,34 @@ function render() {
 const num = (n: number) => n.toLocaleString("en-US");
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
+/** 1,536 → "1.5 KB" */
+const bytes = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
+
 function renderArchive() {
   const s = view.settings;
   const a = view.archive;
   $<HTMLInputElement>("archiveOn").checked = s.archive.enabled;
   let state = "Off.";
+  if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.since ? `, since ${day(a.since)}` : ""}.` : "On. Nothing kept yet.";
+  // its size on disk
+  $("archiveSize").hidden = !a;
+  if (a) $("archiveSize").textContent = `Size on this PC: ${bytes(a.size)}.`;
+  // reading the history WhatsApp Web holds, once: how far it has got
+  $("historyBox").hidden = !a;
   if (a) {
     const p = a.progress;
-    state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.since ? `, since ${day(a.since)}` : ""}.` : "On. Nothing kept yet.";
-    if (p.total && p.done < p.total) state += ` Reading what WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats…`;
-    if (p.failed.length) state += ` Couldn't read: ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${p.failed.length - 5} more` : ""} (tried again next start).`;
+    const reading = p.total > 0 && p.done < p.total;
+    const bar = $<HTMLProgressElement>("historyBar");
+    bar.hidden = !reading;
+    bar.value = reading ? p.done / p.total : 1;
+    let h = reading
+      ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${Math.floor((100 * p.done) / p.total)}%)…`
+      : p.finishedAt
+        ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. New messages are added as they come.`
+        : "The history WhatsApp Web holds is read once WhatsApp has loaded.";
+    if (p.failed.length) h += ` Couldn't read ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${num(p.failed.length - 5)} more` : ""}: tried again at the next start.`;
+    $("historyState").textContent = h;
+    $("historyState").className = `small${p.failed.length ? " warn" : ""}`;
   }
   if (!a && view.archiveProblem) state = view.archiveProblem;
   $("archiveState").textContent = state;

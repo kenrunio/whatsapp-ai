@@ -591,20 +591,6 @@ export function newChatButton(): HTMLElement | null {
   return icon?.closest<HTMLElement>('button, [role="button"]') ?? icon;
 }
 
-/** Where the AI search button goes: just before the chat list's New chat button (its outermost
- *  wrapper, so it sits in the same row of icons). */
-export function chatListHeaderSlot(): { parent: HTMLElement; before: HTMLElement; colorFrom: HTMLElement | null } | null {
-  let node = newChatButton();
-  if (!node) return null;
-  while (node.parentElement && node.parentElement.children.length === 1 && node.parentElement.id !== "side") node = node.parentElement;
-  const parent = node.parentElement;
-  if (!parent) return null;
-  // the colour of a plain icon beside it (the ⋮ menu): New chat is white on a green circle (seen 2026-12-21)
-  const before = node;
-  const colorFrom = [...parent.querySelectorAll<HTMLElement>('button, [role="button"]')].find((b) => !before.contains(b) && b.id !== "waai-aisearch") ?? null;
-  return { parent, before, colorFrom };
-}
-
 /** A chat-list row whose name is exactly this (the first, if WhatsApp shows more than one). */
 export function rowNamed(name: string): HTMLElement | null {
   const want = name.replace(DIR_MARKS, "").trim();

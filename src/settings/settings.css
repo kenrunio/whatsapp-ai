@@ -98,3 +98,4 @@ section.flash { outline: 2px solid var(--accent); outline-offset: 4px; transitio
 @media (prefers-reduced-motion: reduce) { section.flash { transition: none; } }
 fieldset.choices label.check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 fieldset.choices label.check .row { margin: 0; }
+#historyBar { width: 100%; height: 8px; accent-color: var(--accent); }

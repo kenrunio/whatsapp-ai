@@ -691,7 +691,9 @@ try {
   await settings.locator("#provider").selectOption("gemini");
   // the AI search button with no assistant yet: Personal Settings, at the AI assistant
   await page.bringToFront();
-  await page.locator("#waai-aisearch").click();
+  const order2 = await page.evaluate(() => [...document.querySelectorAll("#waai-bar [data-act]")].filter((b) => !b.hidden).map((b) => b.dataset.act));
+  check(order2.indexOf("aisearch") === order2.indexOf("ai") + 1, `the AI search button sits right after {AI} in the chat's top bar (${order2.join(", ")})`);
+  await page.locator('#waai-bar [data-act="aisearch"]').click();
   await settings.waitForFunction(() => document.getElementById("assistant").classList.contains("flash"), null, { timeout: 5000 });
   check(true, "the AI search button, nothing set up yet: opens Personal Settings at the AI assistant");
   // opened fresh at the section (as a closed Settings window is): it jumps there once only
@@ -736,7 +738,7 @@ try {
   // the AI search button with the assistant set up: opens its group
   await page.bringToFront();
   await page.evaluate(() => window.__addChat("Edith"));
-  await page.locator("#waai-aisearch").click();
+  await page.locator('#waai-bar [data-act="aisearch"]').click();
   await page.waitForFunction(() => window.__current === "Edith", null, { timeout: 5000 });
   check((await fakeState()).opened.includes(EDITH), "the AI search button opens the assistant's group");
   await settings.bringToFront();

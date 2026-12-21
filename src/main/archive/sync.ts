@@ -55,7 +55,9 @@ export class ArchiveSync {
 
   progress() {
     const failed = this.prog.total ? this.prog.failed : this.retryList().map((c) => c.name);
-    return { done: this.prog.done, total: this.prog.total, failed: [...failed] };
+    // when the whole history was read (0 = not yet)
+    const finishedAt = Number(this.archive()?.getKv(HISTORY_FLAG)) || 0;
+    return { done: this.prog.done, total: this.prog.total, failed: [...failed], finishedAt };
   }
 
   private retryList(): { id: string; name: string }[] {

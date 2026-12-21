@@ -53,9 +53,11 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   all your chats on this PC, encrypted (SQLCipher, with a key kept by Windows for your account), so
   the assistant can search them. From the time it is on onward, plus whatever WhatsApp Web holds on
   this PC; edits and deletions follow. No photos, voice notes, view-once or disappearing messages.
-  **Delete what AI search kept…** deletes it all.
-- **AI search button**: a magnifying glass with "AI" in it, at the top of your chat list beside New
-  chat, opens your assistant's group. Not set up yet: it opens Personal Settings where it's set up.
+  Personal Settings shows how much it holds, its size on this PC, and how far it has got reading the
+  history WhatsApp Web holds (a bar, then "All chats are in"). **Delete what AI search kept…**
+  deletes it all.
+- **AI search button**: a brain with a magnifying glass, in the chat's top bar right after **{AI}**,
+  opens your assistant's group. Not set up yet: it opens Personal Settings where it's set up.
 - **AI assistant** (Personal Settings): a WhatsApp group with only you in it (**Create the group**
   makes it), named whatever you like — "Edith", say. Everything you write in it is a question about
   your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches what AI search kept
@@ -111,7 +113,7 @@ icons: the **clock** loads the chat's history, **A ⇄ א** (your language ⇄ t
 the **undo arrow** (shown after a translation) puts back what you typed, **{AI}** carries out
 your instructions (it turns green while the message holds one), and the **speech bubbles** start an
 AI conversation (green while one runs; press again to see or stop it). The **AI search** button
-(a magnifying glass with "AI") sits at the top of the chat list, beside New chat.
+(a brain with a magnifying glass), right after {AI}, opens your AI assistant's group.
 **Personal Settings** is the last item in the chat's ⋮ menu (also
 Ctrl+, and the tray icon). Messages ("Translated —
 check it…", errors) appear just under the top bar; click one to dismiss it.
