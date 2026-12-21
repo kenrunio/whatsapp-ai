@@ -56,6 +56,10 @@ describe("Reader", () => {
     const r = new Reader(() => ({ executeJavaScript: () => new Promise(() => {}) }) as any, 50);
     await expect(r.call("chats")).rejects.toThrow(/didn't answer/);
   });
+  it("asking the phone for older messages gets a long limit (loading a big chat, then waiting for the phone)", async () => {
+    const r = new Reader(() => ({ executeJavaScript: () => new Promise((res) => setTimeout(() => res("late"), 150)) }) as any, 50);
+    await expect(r.call("olderFromPhone", "x", {})).resolves.toBe("late");
+  });
   it("health marks it unhealthy when WhatsApp changed", async () => {
     const r = new Reader(() => wc as any);
     await r.inject(DEFAULT_MAP);

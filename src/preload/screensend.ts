@@ -58,8 +58,10 @@ async function findRow(chat: string): Promise<HTMLElement | null> {
   }
 }
 
-export async function screenSend(chat: string, text: string): Promise<boolean> {
-  if (!chat || !text || /[{}]/.test(text)) return false;
+/** `confirm`: main's word that the chat now open is the very group it meant (by id, not by name: another
+ *  group may carry the name while his own is archived). Without a yes nothing is sent. */
+export async function screenSend(chat: string, text: string, confirm?: () => Promise<boolean>): Promise<boolean> {
+  if (!chat || !text || /[{}]/.test(text) || !confirm) return false;
   const row = await findRow(chat);
   if (!row) return false;
   openRow(row);
@@ -72,7 +74,13 @@ export async function screenSend(chat: string, text: string): Promise<boolean> {
   if (!isChatOpen(chat)) return false;
   const before = newestRow()?.id ?? "";
   if (!(await setComposerText(box, text)) || flat(composerText(box)) !== flat(text)) return false;
-  if (!isChatOpen(chat) || !isGroupChat()) return false;
+  if (!(await confirm().catch(() => false))) {
+    // not the group it was meant for: nothing of this stays in someone else's box
+    await setComposerText(box, "").catch(() => false);
+    return false;
+  }
+  // nothing changed while main was asked
+  if (!isChatOpen(chat) || !isGroupChat() || composer() !== box || flat(composerText(box)) !== flat(text)) return false;
   const send = sendButton();
   if (!send) return false;
   send.click();

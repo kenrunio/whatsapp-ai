@@ -219,6 +219,7 @@ export function startFake(): Promise<string> {
       }
       const reply = () => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(out));
       if (data.includes("slow summary")) setTimeout(reply, 6000);
+      else if (data.includes("slow reply")) setTimeout(reply, 2500);
       else reply();
     });
   });

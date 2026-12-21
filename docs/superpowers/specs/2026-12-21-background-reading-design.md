@@ -613,3 +613,18 @@ What this means in the code:
 - **1.5.6** (Kenny, 21 December 2026): "Get older messages from your phone" is off by default; ticked, a note
   says it takes a few hours, to keep the phone on with WhatsApp open, and to consider turning off WhatsApp's
   notifications on the phone meanwhile (the phone shows one for each batch). A setting already saved stays.
+- **1.5.7** (review of 21 December 2026, ten fixes):
+  - Older messages the phone sent too late for a request are no longer lost: each request carries how far back
+    the archive goes (`below`), and everything WhatsApp holds that is older comes back.
+  - `olderFromPhone` gets a 3-minute limit in the reader (it was cut off at 30 s, as in 1.5.0).
+  - The on-screen send (only when WhatsApp's own send is gone) asks main before pressing Send: the open chat's
+    id, read from WhatsApp (`activeChat`), must be the group it meant. No yes, nothing sent, the box is emptied.
+  - `{AI}` / Translate: if he moved to another chat while the AI worked, nothing is written.
+  - A live message carries `ephemeral` when its chat has disappearing messages on at that moment; it isn't kept
+    (a new contact not listed yet, or a timer turned on since the list was read).
+  - Personal Settings can't be navigated to another page, and its calls are accepted only from settings.html.
+  - The assistant starts with AI search off too (its group found, missed questions answered).
+  - The history can't run twice at once; `stop()` ends a phone pass that is waiting, and a pass whose archive
+    was replaced ends without writing into the new one.
+  - A Claude CLI that exits before reading a long prompt is an error shown, not a crash.
+  - Checked in WhatsApp's code: its 2-hour brake clears itself by a timer.

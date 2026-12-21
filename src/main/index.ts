@@ -136,7 +136,17 @@ function fromWhatsApp(e: IpcMainInvokeEvent) {
   const u = e.senderFrame?.url ?? "";
   return e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame && (waOrigin === "null" ? u.startsWith("file:") : u.startsWith(waOrigin));
 }
-const fromSettings = (e: IpcMainInvokeEvent) => !!settingsWin && e.sender === settingsWin.webContents;
+/** The Settings window, and only while it shows our own settings page (never a page it was navigated to). */
+function isSettingsPage(url: string) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "file:" && u.pathname.endsWith("/settings.html");
+  } catch {
+    return false;
+  }
+}
+const fromSettings = (e: IpcMainInvokeEvent) =>
+  !!settingsWin && e.sender === settingsWin.webContents && e.senderFrame === e.sender.mainFrame && isSettingsPage(e.senderFrame?.url ?? "");
 
 function failure(e: unknown): Result<never> {
   if (e instanceof AiError) return { ok: false, error: e.message, code: e.code };
@@ -542,6 +552,9 @@ function openSettings(section = "") {
     webPreferences: { preload: path.join(__dirname, "preload-settings.js"), contextIsolation: true, sandbox: true },
   });
   settingsWin.setMenu(null);
+  // nothing else ever loads in this window (a link or file dropped on it would get Settings' own access)
+  settingsWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  settingsWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   void settingsWin.loadFile(path.join(__dirname, "settings.html"), section ? { hash: section } : undefined);
   settingsWin.on("closed", () => (settingsWin = null));
 }
@@ -680,23 +693,35 @@ export const reader = new Reader(() => win?.webContents ?? null);
 /** Sending on screen (src/preload/screensend.ts), when WhatsApp's own send broke. */
 let screenReq = 0;
 const screenWaits = new Map<number, (ok: boolean) => void>();
-function screenSend(chatName: string, text: string): Promise<boolean> {
+/** the chat each on-screen send is meant for: the page asks (screenConfirm) before it presses Send */
+const screenMeant = new Map<number, string>();
+function screenSend(chatName: string, text: string, chatId: string): Promise<boolean> {
   const wc = win?.webContents;
   if (!wc) return Promise.resolve(false);
   const id = ++screenReq;
   return new Promise((resolve) => {
+    screenMeant.set(id, chatId);
     const timer = setTimeout(() => {
       screenWaits.delete(id);
+      screenMeant.delete(id);
       resolve(false);
     }, 30_000);
     screenWaits.set(id, (ok) => {
       clearTimeout(timer);
       screenWaits.delete(id);
+      screenMeant.delete(id);
       resolve(ok);
     });
     wc.send(CH.screenSend, id, chatName, text);
   });
 }
+
+// By id, read from WhatsApp itself: a chat found by its name on screen may be another group with that name.
+handle(CH.screenConfirm, fromWhatsApp, async (id: number) => {
+  const meant = screenMeant.get(Number(id));
+  if (!meant) return false;
+  return (await reader.call<string>("activeChat")) === meant;
+});
 
 /** The reader the assistant and the summary send through: WhatsApp's own send, else the screen. */
 const sender = fallbackSender(reader, screenSend, (chatId) => {
@@ -725,9 +750,8 @@ function heal(): Promise<boolean> {
       // skipped (not signed in, nothing to check with): tried again later, not counted as tried
       if (r === "skipped") healTriedFor = null;
       // healed: what came while reading was broken is fetched, and questions asked meanwhile answered
-      if (r === "healed" && currentArchive())
-        void sync
-          .catchUp()
+      if (r === "healed")
+        void (currentArchive() ? sync.catchUp() : Promise.resolve())
           .then(() => assistantStarted())
           .catch(() => undefined);
       return r === "healed";
@@ -805,17 +829,18 @@ async function readingStarted() {
   // WhatsApp loaded but reads wrong: work out its new format
   if (PROBE) return;
   if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
-  if (!currentArchive()) return;
   // the chat list fills in over the first seconds: catch up on it once it is there
   for (let i = 0; i < 30; i++) {
     if ((await reader.call<BgChat[]>("chats").catch(() => [])).length) break;
     await new Promise((r) => setTimeout(r, 2000));
   }
   phoneLog({ at: new Date().toISOString(), startup: "chat list there" });
-  await sync.catchUp();
+  if (currentArchive()) await sync.catchUp();
   phoneLog({ at: new Date().toISOString(), startup: "caught up" });
+  // the assistant works with AI search off too: its group is found and missed questions answered either way
   await assistantStarted().catch((e) => console.error("assistant:", e));
   phoneLog({ at: new Date().toISOString(), startup: "assistant started" });
+  if (!currentArchive()) return;
   await sync.history();
   phoneLog({ at: new Date().toISOString(), startup: "history read", phoneOn: getSettings().archive.phone });
   // then each chat's older messages from his phone (in the background, for hours: not awaited further)

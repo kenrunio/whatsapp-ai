@@ -82,6 +82,8 @@ export const CH = {
   sumDone: "wa:sumDone",
   /** main → page: send on screen (WhatsApp's own send broke): (request id, chat name, text) */
   screenSend: "wa:screenSend",
+  /** the page, before pressing Send on screen: is the open chat the one this send was meant for? */
+  screenConfirm: "wa:screenConfirm",
   /** page → main: (request id, sent) */
   screenSent: "wa:screenSent",
   /** background reading: page script → preload → main ({__waaiEvt: nonce, event}) */

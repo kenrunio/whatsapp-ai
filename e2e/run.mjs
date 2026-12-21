@@ -205,6 +205,20 @@ try {
     await clear();
   }
 
+  // he moves to another chat while the AI works: its answer isn't written into that chat's box
+  {
+    const from = await page.evaluate(() => window.__current);
+    await box.click();
+    await page.keyboard.type("{slow reply: say hello}");
+    await page.locator('#waai-bar [data-act="ai"]').click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.__openChat("Acme IR"));
+    await page.waitForFunction(() => /another chat/i.test(document.querySelector(".waai-status")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+    check((await boxText()) === "{slow reply: say hello}" && /another chat/i.test(await page.locator(".waai-status").textContent()), `moved to another chat while the AI worked: nothing is written there, and it says so (${await page.locator(".waai-status").textContent()})`);
+    await page.evaluate((n) => window.__openChat(n), from);
+    await clear();
+  }
+
   // Alt+Shift+T: the messages on screen, even with text in the box
   await box.click();
   await page.keyboard.type("draft");
@@ -848,6 +862,15 @@ try {
   await settings.locator("#confirmDeleteBtn").click();
   await settings.locator("#archiveState", { hasText: "Off." }).waitFor({ timeout: 5000 });
   check(!savedSettings().archive.enabled, "…and then deletes it and turns it off");
+
+  // last (Playwright keeps waiting for a navigation that is refused): a link or file dropped on Personal
+  // Settings must not load in it (the page would get Settings' own access)
+  const urls = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()).filter((u) => u.includes("settings.html") || u.includes("other.html")));
+  const urlsBefore = await urls();
+  void settings.evaluate(() => { location.href = "file:///C:/nowhere/other.html"; }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 1200));
+  const urlsAfter = await urls();
+  check(urlsBefore.length === 1 && JSON.stringify(urlsAfter) === JSON.stringify(urlsBefore), `Personal Settings can't be navigated away to another page (${urlsAfter.map((u) => u.split("/").pop()).join(", ")})`);
 } catch (e) {
   failures++;
   console.error("✗", e);

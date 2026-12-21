@@ -23,7 +23,8 @@ describe("WhatsApp's own send, else the screen", () => {
   it("WhatsApp's send function gone: on screen, in that group by its name", async () => {
     const screen = vi.fn(async () => true);
     await fallbackSender(reader(new Error("WhatsApp's send isn't available."), false), screen, () => "").call("sendText", "G@g.us", "hi");
-    expect(screen).toHaveBeenCalledWith("Edith", "hi");
+    // with the group's id: the page asks main to confirm the open chat is that one before pressing send
+    expect(screen).toHaveBeenCalledWith("Edith", "hi", "G@g.us");
   });
   it("a timeout or 'didn't show as sent' (it may have gone out): no second copy on screen", async () => {
     const screen = vi.fn(async () => true);

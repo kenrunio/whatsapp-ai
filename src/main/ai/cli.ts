@@ -79,6 +79,9 @@ export function runCli(exe: string, o: CliOpts, prompt: string, opts: CompleteOp
         else reject(e);
       }
     });
+    // a CLI that exits before reading a long prompt makes this write fail: without a listener that is an
+    // uncaught exception in the main process. "close" above reports what went wrong
+    p.stdin.on("error", () => undefined);
     p.stdin.end(prompt);
   });
 }

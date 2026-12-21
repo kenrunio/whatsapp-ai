@@ -366,6 +366,8 @@
       window.__openChat = (name) => {
         const c = chats[name];
         if (!c || window.__noOpen === name) return;
+        // like WhatsApp: the open chat's model is the active one
+        for (const x of window.__fakeWa?.Chat?.list ?? []) x.active = (x.name ?? x.formattedTitle) === name;
         if (window.__current !== name) {
           chats[window.__current].nodes = [...list.childNodes];
           list.replaceChildren();

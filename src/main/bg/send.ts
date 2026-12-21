@@ -10,7 +10,7 @@ export interface SendReader {
   health(): Promise<Health>;
 }
 
-export function fallbackSender(reader: SendReader, screen: (chatName: string, text: string) => Promise<boolean>, nameOf: (chatId: string) => string) {
+export function fallbackSender(reader: SendReader, screen: (chatName: string, text: string, chatId: string) => Promise<boolean>, nameOf: (chatId: string) => string) {
   return {
     call: async <T>(op: string, ...args: unknown[]): Promise<T> => {
       if (op !== "sendText") return reader.call<T>(op, ...args);
@@ -22,7 +22,7 @@ export function fallbackSender(reader: SendReader, screen: (chatName: string, te
         const [chatId, text] = args as [string, string];
         const chats = await reader.call<BgChat[]>("chats").catch(() => [] as BgChat[]);
         const name = chats.find((c) => c.id === chatId)?.name || nameOf(chatId);
-        if (name && (await screen(name, text))) return "" as T;
+        if (name && (await screen(name, text, chatId))) return "" as T;
         throw e;
       }
     },

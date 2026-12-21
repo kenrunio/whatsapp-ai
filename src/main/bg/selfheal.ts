@@ -27,7 +27,7 @@ export interface HealDeps {
   /** where the marker goes: the assistant's group, else the summaries group */
   target: () => Promise<{ id: string; name: string } | null>;
   /** sending on screen, when the internal send broke */
-  screenSend?: (chatName: string, text: string) => Promise<boolean>;
+  screenSend?: (chatName: string, text: string, chatId: string) => Promise<boolean>;
   notify: (msg: string) => void;
   saveMap: (m: ReadingMap) => void;
   code?: () => string;
@@ -93,7 +93,7 @@ export async function healReading(d: HealDeps): Promise<"healed" | "failed" | "s
     // it may have gone out all the same (finding it is what broke), or the send broke
   }
   discovery = await find();
-  if (!discovery && d.screenSend && (await d.screenSend(where.name, text).catch(() => false))) discovery = await find();
+  if (!discovery && d.screenSend && (await d.screenSend(where.name, text, where.id).catch(() => false))) discovery = await find();
   if (!discovery || !discovery.where) return fail();
 
   // 2. what the map must read: the marker, and messages the archive already knows

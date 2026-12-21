@@ -131,6 +131,8 @@ export class ArchiveSync {
   stop() {
     this.running = false;
     this.stopped = true;
+    // a phone pass waiting (10 minutes for the phone, or for WhatsApp's brake) ends now, not when the wait does
+    this.wake?.();
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
   }
@@ -206,12 +208,13 @@ export class ArchiveSync {
 
   private async phonePass(a: Archive): Promise<void> {
     this.stopped = false;
-    const quit = () => this.stopped || !this.phoneOn();
+    // also when the archive was replaced meanwhile (deleted, or turned off and on): this pass is the old one's
+    const quit = () => this.stopped || !this.phoneOn() || this.archive() !== a;
     const st = this.phoneState();
     const layers = phoneLayers(st.start);
     const dry = !!this.opts.dry;
     const log = (e: Record<string, unknown>) => this.opts.log?.({ at: new Date().toISOString(), ...e });
-    const save = () => !dry && this.archive()?.setKv(PHONE_STATE, JSON.stringify(st));
+    const save = () => !dry && this.archive() === a && a.setKv(PHONE_STATE, JSON.stringify(st));
     const counts = a.messageCounts();
     const all = (await this.chats()).sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
     log({ pass: "start", dry, chats: all.length, layer: st.layer, layers: layers.length, doneInLayer: st.done.length, finished: st.finished.length });
@@ -235,7 +238,7 @@ export class ArchiveSync {
       log({ layer: st.layer, back: new Date(back).toISOString().slice(0, 10), pool: pool.length, queue: queue.length });
       for (let c = queue.shift(); c; c = queue.shift()) {
         if (quit()) return;
-        const oldest = this.archive()?.oldestT(c.id) ?? 0;
+        const oldest = a.oldestT(c.id);
         if (oldest && oldest <= back) {
           tally.skipped = (tally.skipped ?? 0) + 1;
           mark(c);
@@ -249,7 +252,7 @@ export class ArchiveSync {
           continue;
         }
         const t0 = Date.now();
-        const res = await this.phoneChat(c, back);
+        const res = await this.phoneChat(a, c, back);
         const what = typeof res === "object" ? "paused" : res;
         tally[what] = (tally[what] ?? 0) + 1;
         log({ layer: st.layer, chat: all.indexOf(c) + 1, group: c.isGroup, kept: counts.get(c.id) ?? 0, oldest: oldest ? new Date(oldest).toISOString().slice(0, 10) : null, res: what, ms: Date.now() - t0, ...this.lastPhone });
@@ -287,23 +290,26 @@ export class ArchiveSync {
       if (silent.length && st.layer === layers.length - 1) return;
       if (dry) return;
     }
+    if (quit()) return;
     log({ pass: "finished" });
-    this.archive()?.setKv(PHONE_FLAG, String(Date.now()));
+    a.setKv(PHONE_FLAG, String(Date.now()));
   }
 
   /** One chat, back to `back`: "reached" it, "finished" (the phone has nothing older), "silent" (no answer, or
    *  it stopped answering), or "off" (WhatsApp has the feature off). */
-  private async phoneChat(c: BgChat, back: number): Promise<"reached" | "finished" | "silent" | "off" | { until: number }> {
+  private async phoneChat(a: Archive, c: BgChat, back: number): Promise<"reached" | "finished" | "silent" | "off" | { until: number }> {
     let state: "reached" | "finished" | "partial" | "silent" | "off" = "silent";
     let paused: { until: number } | null = null;
     this.lastPhone = { rounds: 0, got: 0 };
-    const quit = () => this.stopped || !this.phoneOn();
+    const quit = () => this.stopped || !this.phoneOn() || this.archive() !== a;
     for (let round = 0; round < 5000 && !quit(); round++) {
       while (this.opts.busy() && !quit()) await this.sleep(5000);
       if (quit()) break;
       let r: PhoneReply;
       try {
-        r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, this.opts.dry ? { dry: true } : {});
+        // "below": how far back this PC's copy goes. Everything WhatsApp holds that is older comes back, also
+        // what the phone sent too late for an earlier request (it would otherwise never be stored)
+        r = await this.reader.call<PhoneReply>("olderFromPhone", c.id, this.opts.dry ? { dry: true } : { below: a.oldestT(c.id) });
       } catch (e) {
         // not "nothing older": asked again later (after the pause, in the next layer or at the next start)
         this.lastPhone.error = String((e as Error)?.message ?? e).slice(0, 120);
@@ -320,6 +326,7 @@ export class ArchiveSync {
         paused = { until: r.until ?? Date.now() + 7_200_000 };
         break;
       }
+      if (quit()) break;
       this.store(r.msgs);
       if (!r.more) {
         state = "finished";
@@ -359,6 +366,9 @@ export class ArchiveSync {
     try {
       if (e.kind === "msg") {
         if (e.msg.chatId.endsWith("@newsletter") || e.msg.chatId.endsWith("@broadcast")) return;
+        // a disappearing-message chat, as the page saw it when the message came: a chat not listed here yet,
+        // or one whose timer was turned on since the list was read
+        if (e.ephemeral) return;
         if (!this.known.has(e.msg.chatId)) this.refreshChatsSoon();
         a.addMessage(e.msg);
       } else if (e.kind === "edit") a.edit(e.msg);
@@ -418,7 +428,15 @@ export class ArchiveSync {
   }
 
   /** Once: everything WhatsApp Web on this PC holds; chats that failed are retried at each start. */
-  async history(): Promise<void> {
+  history(): Promise<void> {
+    // asked again while it runs (WhatsApp Web reloaded): the same run, not a second one alongside
+    this.historyRun ??= this.doHistory().finally(() => (this.historyRun = null));
+    return this.historyRun;
+  }
+
+  private historyRun: Promise<void> | null = null;
+
+  private async doHistory(): Promise<void> {
     const a = this.archive();
     if (!a) return;
     const retry = this.retryList();

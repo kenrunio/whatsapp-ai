@@ -103,7 +103,8 @@ export interface BgChat {
   phone: string;
 }
 
-export type BgEvent = { kind: "msg"; msg: BgMsg } | { kind: "edit"; msg: BgMsg } | { kind: "revoke"; chatId: string; id: string };
+/** ephemeral: the message's chat has disappearing messages on (nothing of it is kept) */
+export type BgEvent = { kind: "msg"; msg: BgMsg; ephemeral?: boolean } | { kind: "edit"; msg: BgMsg } | { kind: "revoke"; chatId: string; id: string };
 
 export interface Health {
   ok: boolean;

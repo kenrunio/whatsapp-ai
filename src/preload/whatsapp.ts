@@ -497,6 +497,13 @@ async function act_(act: string) {
   const chat = chatName();
   const text = composerText(box).trim();
   const ctx: ChatContext = chatContext();
+  // the AI takes seconds: if he has moved to another chat meanwhile, its answer was written for the chat he
+  // left and must not land in this one's box (he'd be one Enter from sending it to the wrong person)
+  const moved = () => {
+    if (chatName() === chat && composer() === box) return false;
+    showStatus("You moved to another chat, so nothing was written. Go back and try again.", "info");
+    return true;
+  };
 
   if (act === "translate") {
     // nothing typed: translate the conversation on screen
@@ -507,12 +514,14 @@ async function act_(act: string) {
       if (hasInstructions(text)) {
         const r = await call<ReviewReply>(CH.review, text, ctx, true);
         if (!r.ok) return showStatus(r.error, "error", r.code);
+        if (moved()) return;
         await applyReview(box, r.value);
         before.set(chat, { original: text, translated: composerText(box) });
         return;
       }
       const r = await call<{ text: string }>(CH.translateOut, text, toMine ? "mine" : "their", ctx);
       if (!r.ok) return showStatus(r.error, "error", r.code);
+      if (moved()) return;
       await put(box, r.value.text);
       if (!toMine) before.set(chat, { original: text, translated: composerText(box) });
       showStatus(toMine ? "" : "Translated — check it, then press Enter to send.", "ok");
@@ -530,6 +539,7 @@ async function act_(act: string) {
     await busy(`Translating into ${status.myLanguage}…`, async () => {
       const r = await call<{ text: string }>(CH.translateOut, text, "mine", ctx);
       if (!r.ok) return showStatus(r.error, "error", r.code);
+      if (moved()) return;
       await put(box, r.value.text);
       before.delete(chat);
     });
@@ -538,6 +548,7 @@ async function act_(act: string) {
     await busy("Working on your {instructions}…", async () => {
       const r = await call<ReviewReply>(CH.review, text, ctx, false);
       if (!r.ok) return showStatus(r.error, "error", r.code);
+      if (moved()) return;
       await applyReview(box, r.value);
     });
   }
@@ -766,7 +777,10 @@ function start() {
   summary = setupSummary({ call, showStatus });
   ipcRenderer.on(CH.sumDone, (_e, o: SummaryOutcome) => summary?.done(o));
   ipcRenderer.on(CH.screenSend, (_e, id: number, chat: string, text: string) => {
-    void screenSend(String(chat), String(text))
+    void screenSend(String(chat), String(text), async () => {
+      const r = await call<boolean>(CH.screenConfirm, id);
+      return r.ok && r.value === true;
+    })
       .catch(() => false)
       .then((ok) => ipcRenderer.send(CH.screenSent, id, ok));
   });

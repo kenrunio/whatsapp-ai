@@ -177,6 +177,17 @@ describe("filling the archive", () => {
     expect(a.search({ words: ["s1"] }).length + a.search({ words: ["s2"] }).length).toBe(0);
     expect(a.stats().messages).toBe(3);
   });
+  it("a disappearing-message chat this PC hasn't listed yet (a new contact, or the timer just turned on): its live message isn't stored", () => {
+    s.start();
+    r.emit({ kind: "msg", msg: msg("972500000088@c.us", "gone1", 9600, "vanishing words"), ephemeral: true });
+    r.emit({ kind: "msg", msg: msg(DAN, "gone2", 9700, "timer just on"), ephemeral: true });
+    expect(a.search({ words: ["vanishing"] }).length + a.search({ words: ["timer"] }).length).toBe(0);
+  });
+  it("history asked for twice at once (WhatsApp Web reloaded meanwhile) reads each chat once", async () => {
+    await Promise.all([s.history(), s.history()]);
+    const reads = r.calls.filter((c) => c.op === "messages" && (c.args[1] as { loadEarlier?: boolean }).loadEarlier).map((c) => c.args[0]);
+    expect(reads.sort()).toEqual([BOARD, DAN].sort());
+  });
   it("history waits while WhatsApp AI is busy", async () => {
     let busy = true;
     let waited = 0;
@@ -363,6 +374,39 @@ describe("older messages from the phone, in layers of three months", () => {
     r.silent = 1;
     await s.phone();
     expect(asked().slice(0, 2)).toEqual([BOARD, DAN]);
+  });
+  it("each request says how far back this PC's copy goes, so nothing the phone sent late is left out", async () => {
+    await s.history();
+    await s.phone();
+    const first = r.calls.find((c) => c.op === "olderFromPhone" && c.args[0] === DAN)!;
+    expect((first.args[1] as { below: number }).below).toBe(r.msgs[DAN][0].t);
+  });
+  it("stopped (AI search turned off or deleted) while waiting for the phone: the pass ends there", async () => {
+    r.chats.push(chat("972500000003@c.us", "Third", 1000));
+    r.msgs["972500000003@c.us"] = [m("972500000003@c.us", "t1", Date.now() - 5 * 86_400_000)];
+    r.phone["972500000003@c.us"] = [m("972500000003@c.us", "third-0y", at(0, 3))];
+    await s.history();
+    r.silent = 3;
+    s = new ArchiveSync(r, () => a, { busy: () => false });
+    const run = s.phone();
+    for (let i = 0; i < 200 && s.progress().phone.waiting?.why !== "phone"; i++) await new Promise((res) => setTimeout(res, 5));
+    const before = r.calls.length;
+    s.stop();
+    await Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error("still waiting")), 500))]);
+    expect(r.calls.length).toBe(before);
+    expect(a.getKv("phone.v4.done")).toBeFalsy();
+  });
+  it("a pass for an archive that was replaced meanwhile ends, and writes nothing into the new one", async () => {
+    await s.history();
+    let cur = a;
+    const other = Archive.open(path.join(dir, "other.db"), Buffer.alloc(32, 2));
+    s = new ArchiveSync(r, () => cur, { busy: () => false, sleep: async () => {} });
+    r.onLetGo = () => (cur = other);
+    await s.phone();
+    expect(other.getKv("phone.v4.state")).toBeFalsy();
+    expect(other.getKv("phone.v4.done")).toBeFalsy();
+    expect(other.stats().messages).toBe(0);
+    other.close();
   });
   it("waiting 10 minutes for the phone: says so, and Continue tries again now", async () => {
     r.chats.push(chat("972500000003@c.us", "Third", 1000));

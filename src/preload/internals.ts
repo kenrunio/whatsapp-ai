@@ -133,7 +133,10 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
     const col = msgsCol();
     if (!col?.on || subscribed === col) return !!col?.on;
     subscribed = col;
-    col.on("add", (m) => { try { if (get(m, map.msg.isNew)) post({ kind: "msg", msg: toMsg(m) }); } catch {} });
+    // "ephemeral": the chat has disappearing messages on right now (main keeps nothing of such a chat, also
+    // when its chat list is older than the timer, or doesn't have the chat yet)
+    const vanishing = (chatId) => { try { const c = findChat(chatId); return !!c && num(get(c, map.chat.ephemeral)) > 0; } catch { return false; } };
+    col.on("add", (m) => { try { if (get(m, map.msg.isNew)) { const msg = toMsg(m); post({ kind: "msg", msg, ...(vanishing(msg.chatId) ? { ephemeral: true } : {}) }); } } catch {} });
     col.on("change:latestEditMsgKey", (m) => { try { post({ kind: "edit", msg: toMsg(m) }); } catch {} });
     col.on("change:type", (m) => {
       try { if (str(get(m, map.msg.type)) === "revoked") post({ kind: "revoke", chatId: wid(get(m, map.msg.chatId)), id: wid(get(m, map.msg.id)) }); } catch {}
@@ -427,7 +430,10 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
           answered = oldest() < before;
         }
       }
-      const msgs = chatMsgs(c).filter((m) => t(m) < before).map((m) => toMsg(m));
+      // everything older than what main keeps ("below", ms): also what the phone sent too late for an earlier
+      // call, which this call's loadAll brought in before "before" was taken
+      const floor = Math.max(before, num(o.below) > 0 ? num(o.below) / 1000 : 0);
+      const msgs = chatMsgs(c).filter((m) => t(m) < floor).map((m) => toMsg(m));
       trim();
       return { off: false, more: more(), answered, msgs };
     },
@@ -468,6 +474,13 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       return true;
     },
     // opens a chat on screen (the AI search button → the assistant's group); never discovered by the AI
+    // which chat is open on screen ("" for none): WhatsApp's own collection and the chat's own id, as for
+    // actions. Main checks it before the on-screen send presses Send
+    activeChat: async () => {
+      let open = null;
+      try { open = models(tryReq("WAWebCollections")?.Chat).find((x) => x.active === true) || null; } catch {}
+      return open ? wid(open.id) : "";
+    },
     openChat: async (chatId) => {
       const c = actionChat(chatId);
       const cmd = tryReq("WAWebCmd")?.Cmd;

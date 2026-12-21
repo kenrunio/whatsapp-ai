@@ -95,7 +95,7 @@ describe("self-healing", () => {
       return true;
     });
     expect(await healReading(deps({ screenSend: screen }))).toBe("healed");
-    expect(screen).toHaveBeenCalledWith("Edith", "🔧 Checking WhatsApp's format (automatic) · 7Q2K9");
+    expect(screen).toHaveBeenCalledWith("Edith", "🔧 Checking WhatsApp's format (automatic) · 7Q2K9", GROUP);
   });
 });
 

@@ -47,7 +47,12 @@ export class Reader {
     const limit = new Promise<never>((_, reject) => {
       // loading a chat's history page by page can take minutes
       const long = op === "messages" && !!(args[1] as { loadEarlier?: boolean } | undefined)?.loadEarlier;
-      timer = setTimeout(() => reject(new Error(`WhatsApp didn't answer (${op}).`)), long ? Math.max(this.timeoutMs, 600_000) : this.timeoutMs);
+      // asking the phone for older messages: the chat's whole local history is loaded first (a big chat: a
+      // while), then the phone gets about 15 seconds. Cut off at 30 s, the page would carry on, ask the phone
+      // all the same, and its answer would be thrown away
+      const phone = op === "olderFromPhone";
+      const ms = long ? Math.max(this.timeoutMs, 600_000) : phone ? Math.max(this.timeoutMs, 180_000) : this.timeoutMs;
+      timer = setTimeout(() => reject(new Error(`WhatsApp didn't answer (${op}).`)), ms);
     });
     const run = async (): Promise<T> => {
       try {

@@ -25,10 +25,41 @@ function page(rows: { name: string; group: boolean }[]) {
 }
 
 describe("sending on screen (WhatsApp's own send broken)", () => {
-  beforeEach(() => (document.body.innerHTML = ""));
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    // jsdom has no clipboard types either (the paste is tried first; nothing here listens for it)
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.DataTransfer ??= class { setData() {} };
+    g.ClipboardEvent ??= class extends Event {};
+    // jsdom has no execCommand: the three the message box is written with
+    (document as unknown as { execCommand: (c: string, ui: boolean, v?: string) => boolean }).execCommand = (c, _ui, v) => {
+      const box = document.querySelector<HTMLElement>("[contenteditable]");
+      if (box && c === "insertText") box.innerHTML = `<p>${v}</p>`;
+      if (box && c === "delete") box.innerHTML = "<p><br></p>";
+      return true;
+    };
+  });
+  it("confirmed by main: sent in that group", async () => {
+    const sent = page([{ name: "Edith", group: true }]);
+    expect(await screenSend("Edith", "hello", async () => true)).toBe(true);
+    expect(sent).toEqual(["hello"]);
+  });
   it("two chats with the group's name: nothing is sent", async () => {
     const sent = page([{ name: "Edith", group: false }, { name: "Edith", group: true }]);
     expect(await screenSend("Edith", "hello")).toBe(false);
+    expect(sent).toEqual([]);
+  });
+  it("main can't confirm the open chat is the group it meant (another group with that name): nothing is sent, the box is emptied", async () => {
+    const sent = page([{ name: "Edith", group: true }]);
+    let asked = 0;
+    expect(await screenSend("Edith", "hello", async () => (asked++, false))).toBe(false);
+    expect(asked).toBe(1);
+    expect(sent).toEqual([]);
+    expect(document.querySelector("[contenteditable]")!.textContent).toBe("");
+  });
+  it("nobody to confirm with: nothing is sent", async () => {
+    const sent = page([{ name: "Edith", group: true }]);
+    expect(await (screenSend as (c: string, t: string) => Promise<boolean>)("Edith", "hello")).toBe(false);
     expect(sent).toEqual([]);
   });
   it("a person, not a group, with that name: nothing is sent", async () => {

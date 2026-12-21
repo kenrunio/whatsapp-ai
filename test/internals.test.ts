@@ -130,6 +130,14 @@ describe("events", () => {
     expect(events[2]).toEqual({ kind: "revoke", chatId: PERSON, id: String(m.id) });
     await expect(api.call("revoke", PERSON, String(m.id))).rejects.toThrow(/his own/);
   });
+  it("a new message in a disappearing-message chat says so", async () => {
+    fake.makeChat("972500000055@c.us", { name: "Secret", ephemeral: true });
+    fake.incoming("972500000055@c.us", "gone soon");
+    fake.incoming(PERSON, "stays");
+    await flush();
+    expect(events[0]).toMatchObject({ kind: "msg", ephemeral: true });
+    expect(events[1].kind === "msg" && !!(events[1] as { ephemeral?: boolean }).ephemeral).toBe(false);
+  });
   it("messages loaded from history are not new messages", async () => {
     fake.addMsg(PERSON, { body: "loaded", isNewMsg: false });
     await flush();
@@ -254,9 +262,30 @@ describe("review fixes: checking a new map", () => {
   });
 });
 
+describe("which chat is open", () => {
+  it("the open chat's id, or nothing", async () => {
+    expect(await api.call("activeChat")).toBe("");
+    await api.call("openChat", GROUP);
+    expect(await api.call("activeChat")).toBe(GROUP);
+  });
+});
+
 describe("older messages from the phone", () => {
   const OPTS = { waitMs: 600, stepMs: 20 };
   const older = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ body: `old ${i}`, t: from + i }));
+  it("what the phone sent too late for the last call is given by the next one (everything older than what is kept)", async () => {
+    fake.onPhone(PERSON, older(120, 1_600_000_000));
+    const kept = Math.min(...(await api.call("messages", PERSON, { max: 9999 })).map((m: BgMsg) => m.t));
+    fake.state.phoneDelay = 200;
+    const r1 = await api.call("olderFromPhone", PERSON, { waitMs: 40, stepMs: 20, below: kept });
+    expect(r1).toMatchObject({ answered: false, msgs: [] });
+    await new Promise((res) => setTimeout(res, 300));
+    fake.state.phoneDelay = 30;
+    const r2 = await api.call("olderFromPhone", PERSON, { ...OPTS, below: kept });
+    // the late 50 (old 70 … 119) and the 50 this call fetched
+    expect(r2.msgs.map((m: BgMsg) => m.text)).toContain("old 119");
+    expect(r2.msgs).toHaveLength(100);
+  });
   it("asks the phone, waits for what it sends, and gives only those; then says the phone has nothing older", async () => {
     fake.onPhone(PERSON, older(120, 1_600_000_000));
     const r1 = await api.call("olderFromPhone", PERSON, OPTS);
