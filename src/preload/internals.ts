@@ -437,6 +437,16 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       trim();
       return { off: false, more: more(), answered, msgs };
     },
+    // Continue, pressed by him while WhatsApp's brake is on (Kenny, 21 December 2026): its count of unanswered
+    // requests starts again, as it does by itself after the two hours, so the phone can be asked now.
+    // Says whether the brake was on.
+    phoneUnpause: () => {
+      const rec = tryReq("WAWebNonMessageDataRequestHistorySyncOnDemandUtils")?.historySyncOnDemandRequestsFailureRecord;
+      if (!rec?.disableRequestSending) return false;
+      rec.disableRequestSending = false;
+      for (const k of Object.keys(rec)) if (typeof rec[k] === "number") rec[k] = 0;
+      return true;
+    },
     letGo: (chatId) => {
       const st = phoneState.get(chatId);
       const c = findChat(chatId);

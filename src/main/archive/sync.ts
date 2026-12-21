@@ -140,10 +140,19 @@ export class ArchiveSync {
     this.refreshTimer = null;
   }
 
-  /** Continue: ends the wait for the phone now, or starts the pass if it isn't running. */
-  continuePhone(): boolean {
+  /** Continue: ends the wait now (for the phone, or for WhatsApp's own pause, which is lifted first), or
+   *  starts the pass if it isn't running. */
+  async continuePhone(): Promise<boolean> {
     if (this.wake) {
-      this.wake();
+      if (this.phoneProg.waiting?.why === "whatsapp") {
+        try {
+          const lifted = await this.reader.call<boolean>("phoneUnpause");
+          this.opts.log?.({ continue: "whatsapp pause", lifted });
+        } catch {
+          // not lifted: the pass finds the pause still on and waits again
+        }
+      }
+      this.wake?.();
       return true;
     }
     if (this.phoneRunning || !this.phoneOn()) return false;

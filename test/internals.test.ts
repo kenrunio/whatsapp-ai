@@ -342,6 +342,18 @@ describe("older messages from the phone", () => {
     expect(fake.state.phoneRequests ?? 0).toBe(asked);
     rec.disableRequestSending = false;
   });
+  it("Continue during WhatsApp's brake: its count of unanswered requests starts again, and asking works", async () => {
+    fake.onPhone(PERSON, older(60, 1_600_000_000));
+    const rec = fake.onDemand.historySyncOnDemandRequestsFailureRecord;
+    Object.assign(rec, { disableRequestSending: true, failureCount: 10, firstFailureRequestTimeStampSec: 1_800_000_000 });
+    expect(await api.call("phoneUnpause")).toBe(true);
+    expect(rec).toMatchObject({ disableRequestSending: false, failureCount: 0, firstFailureRequestTimeStampSec: 0 });
+    const r = await api.call("olderFromPhone", PERSON, OPTS);
+    expect(r.paused).toBeFalsy();
+    expect(r.answered).toBe(true);
+    // not on: nothing to lift
+    expect(await api.call("phoneUnpause")).toBe(false);
+  });
   it("the phone doesn't answer (off, no signal): says so, after waiting", async () => {
     fake.onPhone(PERSON, older(60, 1_600_000_000));
     fake.state.phoneOffline = true;

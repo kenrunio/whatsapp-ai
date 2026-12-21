@@ -470,9 +470,9 @@ function registerIpc() {
     if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
     return changed();
   });
-  // Continue: the phone pass stops waiting for the phone and asks again now
-  handle(CH.sArchivePhoneContinue, fromSettings, () => {
-    if (currentArchive() && reader.healthy) sync.continuePhone();
+  // Continue: the phone pass stops waiting (for the phone, or for WhatsApp's own pause) and asks again now
+  handle(CH.sArchivePhoneContinue, fromSettings, async () => {
+    if (currentArchive() && reader.healthy) await sync.continuePhone();
     return changed();
   });
   handle(CH.sSetKey, fromSettings, async (provider: Provider, key: string) => {

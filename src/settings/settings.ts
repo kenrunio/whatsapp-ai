@@ -239,15 +239,15 @@ function renderArchive() {
             : "The history WhatsApp Web holds is read once WhatsApp has loaded.";
     if (p.failed.length) h += ` Couldn't read ${p.failed.slice(0, 5).join(", ")}${p.failed.length > 5 ? ` and ${num(p.failed.length - 5)} more` : ""}: tried again at the next start.`;
     $("historyState").textContent = h;
-    // waiting: for the phone (Continue asks again now), or for WhatsApp's own pause
+    // waiting: for the phone, or for WhatsApp's own pause; Continue asks again now either way
     const w = fetching ? ph.waiting : null;
     $("phoneWait").hidden = !w;
-    $("phoneContinue").hidden = w?.why !== "phone";
+    $("phoneContinue").hidden = !w;
     if (w)
       $("phoneWaitText").textContent =
         w.why === "phone"
           ? `Waiting: your phone didn't answer the last few chats (is it awake, with WhatsApp open?). Trying again at ${clockAt(w.until)}.`
-          : `Waiting: WhatsApp has paused asking your phone after 10 requests it didn't answer. It starts again around ${clockAt(w.until)}.`;
+          : `Waiting: WhatsApp has paused asking your phone after 10 requests it didn't answer. It starts again around ${clockAt(w.until)}, or press Continue to ask now (with WhatsApp open on your phone).`;
     $("historyState").className = `small${p.failed.length ? " warn" : ""}`;
   }
   if (!a && view.archiveProblem) state = view.archiveProblem;

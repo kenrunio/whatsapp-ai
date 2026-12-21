@@ -648,3 +648,7 @@ What this means in the code:
   default is Edith. A group name WhatsApp hasn't loaded yet reads as the group's number: it is never taken
   as a rename (1.5.9 showed "Answering in the group 1203…"), and with no group linked the app waits for the
   names before suggesting to create one. The quarters box is as wide as two digits.
+- **1.5.11** (Kenny, 21 December 2026): Continue is also there during WhatsApp's own pause (10 unanswered
+  requests): pressing it starts WhatsApp's count of unanswered requests again (`phoneUnpause`, the same reset
+  WhatsApp does itself after two hours) and asks the phone now. Only his press does this; the pass never
+  lifts the pause by itself.

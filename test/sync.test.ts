@@ -64,6 +64,10 @@ class FakeReader {
       const msgs = left.splice(-2);
       return { off: false, more: left.length > 0, answered: true, msgs } as T;
     }
+    if (op === "phoneUnpause") {
+      this.paused = 0;
+      return true as T;
+    }
     if (op === "letGo") {
       this.onLetGo(args[0] as string);
       return true as T;
@@ -457,10 +461,34 @@ describe("older messages from the phone, in layers of three months", () => {
     for (let i = 0; i < 200 && s.progress().phone.waiting?.why !== "phone"; i++) await new Promise((res) => setTimeout(res, 5));
     expect(s.progress().phone.waiting).toMatchObject({ why: "phone" });
     expect(s.progress().phone.waiting!.until - Date.now()).toBeGreaterThan(9 * 60_000);
-    woke = s.continuePhone();
+    woke = await s.continuePhone();
     await run;
     expect(woke).toBe(true);
     expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+  });
+  it("WhatsApp's pause: Continue lifts it and asks again now", async () => {
+    await s.history();
+    r.paused = 1000; // on until lifted
+    // the long wait (WhatsApp's pause) never ends by itself here; the short gaps between requests do
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: (ms) => (ms >= 60_000 ? new Promise(() => {}) : Promise.resolve()) });
+    const run = s.phone();
+    for (let i = 0; i < 200 && s.progress().phone.waiting?.why !== "whatsapp"; i++) await new Promise((res) => setTimeout(res, 5));
+    expect(s.progress().phone.waiting).toMatchObject({ why: "whatsapp" });
+    const woke = await s.continuePhone();
+    await run;
+    expect(woke).toBe(true);
+    expect(r.calls.filter((c) => c.op === "phoneUnpause").length).toBe(1);
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+  });
+  it("waiting for the phone (not WhatsApp's pause): Continue lifts nothing", async () => {
+    await s.history();
+    r.silent = 3;
+    s = new ArchiveSync(r, () => a, { busy: () => false });
+    const run = s.phone();
+    for (let i = 0; i < 200 && s.progress().phone.waiting?.why !== "phone"; i++) await new Promise((res) => setTimeout(res, 5));
+    await s.continuePhone();
+    await run;
+    expect(r.calls.filter((c) => c.op === "phoneUnpause")).toEqual([]);
   });
   it("turned off: stops where it is; turned on again: carries on from there", async () => {
     let on = true;
