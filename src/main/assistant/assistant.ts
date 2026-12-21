@@ -256,7 +256,7 @@ export class Assistant {
       for (const m of msgs) {
         if (!m.fromMe || /^💭 Thinking(\.{0,3}|…)$/u.test(m.text.slice(this.prefix().length).trim())) continue;
         if (this.isAnswer(m)) {
-          if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").slice(0, 2000) });
+          if (q !== null) out.push({ q, a: m.text.replace(/^\*[^*\n]{1,60}:\*\s*/, "").replace(/(^|\n)(\s*(?:[-•*]\s+|\d+[.)]\s+|>\s*)?)_(.*?)_(?=\n|$)/g, "$1$2$3").slice(0, 2000) });
           q = null;
         } else q = textOf(m).slice(0, 2000);
       }
@@ -428,7 +428,7 @@ export class Assistant {
       return;
     }
     this.why = "";
-    const parts = split(`${this.prefix()} ${body}`, MAX_MESSAGE);
+    const parts = split(`${this.prefix()} ${italics(body)}`, MAX_MESSAGE);
     try {
       await this.put(groupId, parts, thinkingId);
     } catch (e) {
@@ -442,6 +442,21 @@ export class Assistant {
 
 function textOf(m: BgMsg): string {
   return m.text.trim() || `(${m.kind})`;
+}
+
+/** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
+ *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */
+export function italics(text: string): string {
+  let code = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/.test(line)) code = !code;
+      const m = /^(\s*(?:[-•*]\s+|\d+[.)]\s+|>\s*)?)(.*?)\s*$/u.exec(line)!;
+      if (code || /^\s*```/.test(line) || !m[2] || line.includes("_")) return line;
+      return `${m[1]}_${m[2]}_`;
+    })
+    .join("\n");
 }
 
 /** Split at line breaks into parts of at most max characters. */

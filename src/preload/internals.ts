@@ -75,6 +75,7 @@ export function internalsScript(nonce: string, map: ReadingMap): string {
       mentions: (Array.isArray(g("mentions")) ? g("mentions") : []).map(wid).filter(Boolean),
       edited: !!g("edited"),
       viewOnce: !!g("viewOnce"),
+      ...(fromMe ? { ack: num(get(m, mp.msg.ack || ["ack"])) } : {}),
     };
   }
 

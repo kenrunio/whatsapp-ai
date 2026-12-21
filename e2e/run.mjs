@@ -754,7 +754,7 @@ try {
   check(thinking.text === "*Edith:* 💭 Thinking" && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
-  check(/^\*Edith:\* Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
+  check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
 
   // WhatsApp's own send broken: the summary goes out on screen, in the Summaries group only
   await page.evaluate(() => window.__addChat("Summaries"));

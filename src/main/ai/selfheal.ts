@@ -24,6 +24,7 @@ export const NEEDED = {
     edited: "set when it was edited",
     viewOnce: "true for a view-once message",
     isNew: "true for a message that just arrived (not loaded from history)",
+    ack: "a number: 0 waiting, 1 sent, 2 delivered, 3 read, 4 played (his own messages)",
   },
   chat: {
     id: "the chat's id object",

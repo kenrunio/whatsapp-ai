@@ -546,3 +546,8 @@ What this means in the code:
   `WA_AI_PROBE=1`: the page script only, no archive, answers or summaries. Create the group: WhatsApp loads
   its group-creation code only with the New group flow, so `WAWebNewGroupFlowLoadable.requireBundle()` is
   called first when `WAWebGroupCreateJob.createGroup` isn't there.
+- **1.3.9**: his own messages carry `ack` (0 waiting, 1 sent, 2 delivered, 3 read, 4 played; an optional
+  reading-map field, so maps saved before stay valid); the assistant's `sent_status` tool gives his last
+  messages in a chat with their status. Its answers are in italics line by line (WhatsApp's `_…_`, which his
+  phone shows too: a bubble colour would only show in WhatsApp AI), its name still bold; the thinking line
+  and the security line stay plain.

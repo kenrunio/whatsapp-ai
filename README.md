@@ -64,7 +64,9 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   (and your Google Calendar and Contacts) and answers in the group, under the group's name. 👀
   shows under your question, and a "💭 Thinking" line (its dots coming and going) shows at once and
   turns into the answer when it's ready. Ask it for a summary and it writes the AI summary of
-  everything unread right then (nothing is marked read); it also knows which chats are unread. If
+  everything unread right then (nothing is marked read); it also knows which chats are unread, and whether
+  your own messages were delivered or read ("has Dan read my message?"). Its answers come in italics
+  under its name in bold, so they stand out from yours on your phone too. If
   anyone else is added to the group, it asks the AI nothing and
   says once (at most every 10 minutes) that, for security reasons, it only responds to you. It has a memory: one page (Personal Settings › **Open its memory**)
   with what you write about yourself, what you asked it to remember ("remember that…") and what it

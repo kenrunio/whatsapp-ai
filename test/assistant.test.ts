@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { getPath: () => "." }, safeStorage: {} }));
 import { Archive } from "../src/main/archive/db";
-import { Assistant } from "../src/main/assistant/assistant";
+import { Assistant, italics } from "../src/main/assistant/assistant";
 import { Memory } from "../src/main/assistant/memory";
 import type { AskInput } from "../src/main/ai/assistant";
 import type { ToolRunner } from "../src/main/ai/client";
@@ -152,14 +152,20 @@ const ask = async (m: BgMsg) => {
   await a.idle();
 };
 
+describe("her answers in italics (her name stays bold)", () => {
+  it("each line in italics; lists and quotes keep their mark; a line with _ in it is left as it is", () => {
+    expect(italics("Two things:\n\n- the tickets\n1. at 8\n> quoted\nsnake_case stays")).toBe("_Two things:_\n\n- _the tickets_\n1. _at 8_\n> _quoted_\nsnake_case stays");
+  });
+});
+
 describe("the assistant", () => {
   it("finds its group, sets the description once, and answers a question once", async () => {
     expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp AI is running."]);
     const q = msg(GROUP, "when are the movie tickets?");
     await ask(q);
     // 👀 under his question; a thinking line straight away, then that same message becomes the answer
-    expect(r.edits).toEqual([{ id: r.sent[0].id, text: "*Edith:* Answer to: when are the movie tickets?" }]);
-    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Answer to: when are the movie tickets?"]);
+    expect(r.edits).toEqual([{ id: r.sent[0].id, text: "*Edith:* _Answer to: when are the movie tickets?_" }]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _Answer to: when are the movie tickets?_"]);
     expect(r.reactions).toEqual([
       { id: q.id, emoji: "👀" },
       { id: q.id, emoji: "" },
@@ -194,7 +200,7 @@ describe("the assistant", () => {
     }
     const texts = r.edits.map((e) => e.text);
     expect(texts.slice(0, 4)).toEqual(["*Edith:* 💭 Thinking.", "*Edith:* 💭 Thinking..", "*Edith:* 💭 Thinking...", "*Edith:* 💭 Thinking"]);
-    expect(texts.at(-1)).toBe("*Edith:* Answer to: q");
+    expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;
     await new Promise((res) => setTimeout(res, 60));
     expect(r.edits.length).toBe(n);
@@ -203,7 +209,7 @@ describe("the assistant", () => {
     r.editBroken = true;
     await ask(msg(GROUP, "q"));
     expect(r.revoked).toHaveLength(1);
-    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Answer to: q"]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _Answer to: q_"]);
   });
   it("a long answer: the first part replaces the thinking line, the rest follow", async () => {
     answerWith = async () => ("line of an answer\n".repeat(4000)).trim();
@@ -215,7 +221,7 @@ describe("the assistant", () => {
   it("answers without the AI (only text, the hourly limit) have no thinking line", async () => {
     await ask(msg(GROUP, "", { kind: "voice message" }));
     expect(r.edits).toEqual([]);
-    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* I can only read text."]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _I can only read text._"]);
   });
   it("asked for a summary: the AI summary of the unread chats is the answer, as it is; nothing is marked read and the schedule's bookmarks stay", async () => {
     r.chats = [chat(GROUP, "Edith"), { ...chat(DAN, "Dan Amir"), unread: 2 }];
@@ -227,7 +233,7 @@ describe("the assistant", () => {
     };
     await ask(msg(GROUP, "summarize my unread"));
     expect(summarized).toHaveLength(1);
-    expect(r.sent.at(-1)!.text).toBe("*Edith:* *WhatsApp summary*\nDan Amir: are we on for 8? / bring the tickets");
+    expect(r.sent.at(-1)!.text).toBe("*Edith:* _*WhatsApp summary*_\n_Dan Amir: are we on for 8? / bring the tickets_");
     expect(settings.summary.bookmarks).toEqual({ [DAN]: "old" });
     expect(r.unread).toEqual([GROUP]);
   });
@@ -240,6 +246,17 @@ describe("the assistant", () => {
     };
     await ask(msg(GROUP, "what's unread?"));
     expect(got.chats).toEqual([expect.objectContaining({ name: "Dan Amir", unread: 2, group: false })]);
+  });
+  it("has Dan read my message: his last messages there, with sent / delivered / read", async () => {
+    r.groupMsgs.push(msg(DAN, "see you at 8", { ack: 3, t: Date.now() - 5000 }), msg(DAN, "bring the tickets", { ack: 2, t: Date.now() - 1000 }));
+    let got: any;
+    answerWith = async (_i, run) => {
+      got = await run({ id: "1", name: "sent_status", args: { chat: "dan" } });
+      return "ok";
+    };
+    await ask(msg(GROUP, "has Dan read my message?"));
+    expect(got.chat).toBe("Dan Amir");
+    expect(got.messages.map((m: any) => [m.text, m.status])).toEqual([["see you at 8", "read"], ["bring the tickets", "delivered"]]);
   });
   it("its own answers are not questions, nor are other chats", async () => {
     await ask(msg(GROUP, "q1"));
@@ -273,7 +290,7 @@ describe("the assistant", () => {
   it("a photo or voice message: it can only read text", async () => {
     await ask(msg(GROUP, "", { kind: "voice message" }));
     expect(asked).toEqual([]);
-    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* I can only read text."]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _I can only read text._"]);
   });
   it("someone else in the group: checked before the AI, which isn't asked; one fixed line says why", async () => {
     settings = mergeSettings(settings, { ai: { myName: "Kenny" } } as any);
@@ -328,7 +345,7 @@ describe("the assistant", () => {
       return "Noted {ok}";
     };
     await ask(msg(GROUP, "remember that Sara is my wife"));
-    expect(r.sent[0].text).toBe("*Edith:* Noted ok\n\n📝 Remembered: Sara is his wife");
+    expect(r.sent[0].text).toBe("*Edith:* _Noted ok_\n\n_📝 Remembered: Sara is his wife_");
   });
   it("a message found in search can't make a note his instruction", async () => {
     answerWith = async (_i, run) => {
@@ -349,21 +366,21 @@ describe("the assistant", () => {
     slow.onEvent({ kind: "msg", msg: q });
     await slow.idle();
     slow.stop();
-    expect(r.sent.at(-1)!.text).toBe("*Edith:* That took too long, try asking it more narrowly.");
+    expect(r.sent.at(-1)!.text).toBe("*Edith:* _That took too long, try asking it more narrowly._");
   });
   it("an AI error: says what went wrong", async () => {
     answerWith = async () => {
       throw new Error("The API key isn't valid.");
     };
     await ask(msg(GROUP, "q"));
-    expect(r.sent[0].text).toBe("*Edith:* I couldn't answer that: The API key isn't valid.");
+    expect(r.sent[0].text).toBe("*Edith:* _I couldn't answer that: The API key isn't valid._");
   });
   it("catch-up: recent questions answered, old ones get one line", async () => {
     settings = mergeSettings(settings, { assistant: { lastT: Date.now() - 20 * HOUR } } as any);
     r.groupMsgs.push(msg(GROUP, "an old question", { t: Date.now() - 13 * HOUR }), msg(GROUP, "a recent question", { t: Date.now() - 2 * HOUR }));
     await a.catchUpQuestions();
     await a.idle();
-    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* Missed while this PC was off: “an old question”", "*Edith:* Answer to: a recent question"]);
+    expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _Missed while this PC was off: “an old question”_", "*Edith:* _Answer to: a recent question_"]);
     // and not again
     await a.catchUpQuestions();
     await a.idle();
@@ -378,7 +395,7 @@ describe("the assistant", () => {
     await off.idle();
     off.stop();
     expect(asked.map((x) => [x.question, x.search])).toEqual([["what's the capital of Peru?", false]]);
-    expect(r.sent.at(-1)?.text).toBe("*Edith:* Answer to: what's the capital of Peru?");
+    expect(r.sent.at(-1)?.text).toBe("*Edith:* _Answer to: what's the capital of Peru?_");
   });
   it("what he wrote under About me goes with every question", async () => {
     mem.setMarkdown("# What Edith remembers\n\n## About me\n\nMy wife is Dana.\n");

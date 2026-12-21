@@ -104,6 +104,13 @@ describe("reading WhatsApp's own data", () => {
     fake.state.loadBroken = true;
     await expect(api.call("messages", PERSON, { sinceMs: 0, loadEarlier: true, max: 100 })).rejects.toThrow(/older messages/);
   });
+  it("his own messages say whether they were sent, delivered or read", async () => {
+    fake.addMsg(PERSON, { body: "see you at 8", fromMe: true, ack: 3 });
+    fake.addMsg(PERSON, { body: "and bring the tickets", fromMe: true, ack: 2 });
+    const msgs: BgMsg[] = await api.call("messages", PERSON, { max: 10 });
+    expect(msgs.filter((m) => m.fromMe).map((m) => [m.text, m.ack])).toEqual([["see you at 8", 3], ["and bring the tickets", 2]]);
+    expect(msgs.find((m) => !m.fromMe)!.ack).toBeUndefined();
+  });
   it("participants of a group, and who he is", async () => {
     expect(await api.call("participants", GROUP)).toEqual([fake.ME, "972500000009@c.us"]);
     expect(await api.call("me")).toEqual({ pn: fake.ME, lid: fake.ME_LID });

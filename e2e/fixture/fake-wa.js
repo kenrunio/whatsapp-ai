@@ -59,6 +59,8 @@
       mentionedJidList: (o.mentions ?? []).map(wid),
       latestEditMsgKey: undefined,
       isNewMsg: o.isNewMsg,
+      // 0 waiting, 1 sent, 2 delivered, 3 read, 4 played (as on the real one)
+      ack: o.ack ?? (o.fromMe ? 1 : 0),
     };
     m[names.body] = o.body ?? "";
     m[names.t] = o.t ?? Math.floor(Date.now() / 1000);

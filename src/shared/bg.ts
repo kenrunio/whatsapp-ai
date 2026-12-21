@@ -9,7 +9,8 @@ export interface ReadingMap {
   madeFor: string;
   /** [module, export] of the message and chat collections */
   where: { msgs: [string, string]; chats: [string, string] };
-  msg: Record<MsgField, string[]>;
+  /** ack (sent / delivered / read) is optional: maps self-healing saved before 1.3.9 have none */
+  msg: Record<MsgField, string[]> & { ack?: string[] };
   chat: Record<ChatField, string[]>;
 }
 
@@ -45,6 +46,7 @@ export const DEFAULT_MAP: ReadingMap = {
     edited: ["latestEditMsgKey"],
     viewOnce: ["isViewOnce"],
     isNew: ["isNewMsg"],
+    ack: ["ack"],
   },
   chat: {
     id: ["id"],
@@ -78,6 +80,8 @@ export interface BgMsg {
   mentions: string[];
   edited: boolean;
   viewOnce: boolean;
+  /** his own messages only: 0 waiting, 1 sent, 2 delivered, 3 read (in a group: by everyone), 4 played */
+  ack?: number;
 }
 
 export interface BgChat {
