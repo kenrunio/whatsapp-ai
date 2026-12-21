@@ -375,6 +375,23 @@ describe("older messages from the phone, in layers of three months", () => {
     await s.phone();
     expect(asked().slice(0, 2)).toEqual([BOARD, DAN]);
   });
+  it("WhatsApp's chat list isn't all there yet (far fewer chats than are kept): waits for it, and never finishes on a short list", async () => {
+    await s.history();
+    const full = r.chats;
+    for (let i = 0; i < 8; i++) a.upsertChat(chat(`9725000001${i}@c.us`, `Old ${i}`, 1));
+    // one of ten chats listed, for good
+    r.chats = [];
+    await s.phone();
+    expect(asked()).toEqual([]);
+    expect(a.getKv("phone.v5.done")).toBeFalsy();
+    expect(a.getKv("phone.v5.state")).toBeFalsy();
+    // the list fills in while it waits: the pass runs on the whole of it
+    let n = 0;
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => void (++n === 2 && (r.chats = full)) });
+    for (let i = 0; i < 8; i++) full.push(chat(`9725000001${i}@c.us`, `Old ${i}`, 1));
+    await s.phone();
+    expect(asked()).toContain(BOARD);
+  });
   it("each request says how far back this PC's copy goes, so nothing the phone sent late is left out", async () => {
     await s.history();
     await s.phone();
@@ -394,7 +411,7 @@ describe("older messages from the phone, in layers of three months", () => {
     s.stop();
     await Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error("still waiting")), 500))]);
     expect(r.calls.length).toBe(before);
-    expect(a.getKv("phone.v4.done")).toBeFalsy();
+    expect(a.getKv("phone.v5.done")).toBeFalsy();
   });
   it("a pass for an archive that was replaced meanwhile ends, and writes nothing into the new one", async () => {
     await s.history();
@@ -403,8 +420,8 @@ describe("older messages from the phone, in layers of three months", () => {
     s = new ArchiveSync(r, () => cur, { busy: () => false, sleep: async () => {} });
     r.onLetGo = () => (cur = other);
     await s.phone();
-    expect(other.getKv("phone.v4.state")).toBeFalsy();
-    expect(other.getKv("phone.v4.done")).toBeFalsy();
+    expect(other.getKv("phone.v5.state")).toBeFalsy();
+    expect(other.getKv("phone.v5.done")).toBeFalsy();
     expect(other.stats().messages).toBe(0);
     other.close();
   });
@@ -468,7 +485,7 @@ describe("older messages from the phone, in layers of three months", () => {
     expect(diary.some((e) => e.chat === 1 && e.res === "silent")).toBe(true);
     expect(JSON.stringify(diary)).not.toMatch(/Dan|Board|9725/);
     expect(r.calls.filter((c) => c.op === "olderFromPhone").every((c) => (c.args[1] as { dry?: boolean }).dry)).toBe(true);
-    expect(a.getKv("phone.v4.state")).toBeFalsy();
+    expect(a.getKv("phone.v5.state")).toBeFalsy();
     expect(s.progress().phone.finishedAt).toBe(0);
   });
   it("a chat with nothing kept on this PC isn't asked (the phone ignores those requests): no waits because of it", async () => {

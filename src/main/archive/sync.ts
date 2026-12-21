@@ -26,8 +26,8 @@ const LOOK_EVERY_MS = 5000;
  *  where it is (its start, the layer, the chats done in it, the chats the phone has nothing older for).
  *  v3 (1.5.2) starts afresh: 1.5.0 and 1.5.1 took WhatsApp's "fetched, more remain" (4) and failed requests
  *  for "nothing older", so their lists of finished chats are wrong. */
-const PHONE_FLAG = "phone.v4.done";
-const PHONE_STATE = "phone.v4.state";
+const PHONE_FLAG = "phone.v5.done";
+const PHONE_STATE = "phone.v5.state";
 const LAYER_MONTHS = 3;
 /** no answer from three chats in a row: the phone is probably off or offline */
 const PHONE_SILENT_CHATS = 3;
@@ -216,7 +216,21 @@ export class ArchiveSync {
     const log = (e: Record<string, unknown>) => this.opts.log?.({ at: new Date().toISOString(), ...e });
     const save = () => !dry && this.archive() === a && a.setKv(PHONE_STATE, JSON.stringify(st));
     const counts = a.messageCounts();
-    const all = (await this.chats()).sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
+    // WhatsApp's chat list can still be filling in (10 of 960 chats, 21 Dec 2026: 1.5.7 went through every
+    // layer on those 10 and marked the whole pass finished). Not started on under half the chats kept: waits
+    // for the list, and gives up for this start, with nothing saved, if it never comes
+    const kept = a.chatCount();
+    let all: BgChat[] = [];
+    for (let i = 0; ; i++) {
+      all = await this.chats();
+      if (all.length >= kept * 0.5) break;
+      if (i >= 60 || quit()) {
+        log({ pass: "chat list short", chats: all.length, kept });
+        return;
+      }
+      await this.sleep(5000);
+    }
+    all.sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
     log({ pass: "start", dry, chats: all.length, layer: st.layer, layers: layers.length, doneInLayer: st.done.length, finished: st.finished.length });
     let unanswered = 0;
     for (; st.layer < layers.length; st.layer++, st.done = [], save()) {

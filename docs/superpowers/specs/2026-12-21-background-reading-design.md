@@ -628,3 +628,8 @@ What this means in the code:
     was replaced ends without writing into the new one.
   - A Claude CLI that exits before reading a long prompt is an error shown, not a crash.
   - Checked in WhatsApp's code: its 2-hour brake clears itself by a timer.
+- **1.5.8**: the cause of the pass "finishing" at once (1.5.3, and 1.5.7 on its first start): WhatsApp's chat
+  list was read while it held 10 of 960 chats, and the pass went through every layer on those. Start-up now
+  waits for the list to hold still and to be at least half as long as what is kept (`src/main/bg/settled.ts`);
+  the pass itself doesn't start on under half the kept chats and saves nothing if the list never comes. kv
+  `phone.v5.*` starts clean (1.5.7 had marked it finished).

@@ -165,6 +165,11 @@ export class Archive {
   }
 
   /** its oldest message's time (0 = none) */
+  /** chats kept (disappearing-message chats aside) */
+  chatCount(): number {
+    return (this.db.prepare("SELECT count(*) AS n FROM chats WHERE ephemeral = 0").get() as { n: number }).n;
+  }
+
   oldestT(chatId: string): number {
     const r = this.db.prepare("SELECT min(t) AS t FROM messages WHERE chat_id = ?").get(chatId) as { t: number | null };
     return r.t ?? 0;

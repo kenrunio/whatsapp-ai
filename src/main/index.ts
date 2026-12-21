@@ -35,6 +35,7 @@ import { loadMap, saveMap } from "./bg/map";
 import { healReading, healTarget, safeMap } from "./bg/selfheal";
 import { cliStatus } from "./ai/cli";
 import { fallbackSender } from "./bg/send";
+import { chatListSettled } from "./bg/settled";
 import { selfhealSystem } from "./ai/selfheal";
 import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
@@ -830,11 +831,9 @@ async function readingStarted() {
   if (PROBE) return;
   if (!h.ok && (h.problems.includes("require") || !(await heal()))) return;
   // the chat list fills in over the first seconds: catch up on it once it is there
-  for (let i = 0; i < 30; i++) {
-    if ((await reader.call<BgChat[]>("chats").catch(() => [])).length) break;
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  phoneLog({ at: new Date().toISOString(), startup: "chat list there" });
+  // (and not always in one go: it is waited for until it holds still and is about as long as what is kept)
+  const listed = await chatListSettled(async () => (await reader.call<BgChat[]>("chats")).length, { known: currentArchive()?.chatCount() ?? 0 });
+  phoneLog({ at: new Date().toISOString(), startup: "chat list there", chats: listed });
   if (currentArchive()) await sync.catchUp();
   phoneLog({ at: new Date().toISOString(), startup: "caught up" });
   // the assistant works with AI search off too: its group is found and missed questions answered either way

@@ -26,7 +26,7 @@ app.whenReady().then(() => {
     out.chatsCounted = firsts.length;
     out.earliestByMonth = q("SELECT strftime('%Y-%m', min(t)/1000, 'unixepoch') m, count(*) chats FROM messages GROUP BY chat_id HAVING count(*) >= 20").reduce((o, r) => ((o[r.m] = (o[r.m] || 0) + 1), o), {});
     try {
-      const st = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v4.state'")[0]?.v ?? "null");
+      const st = JSON.parse(q("SELECT v FROM kv WHERE k='phone.v5.state'")[0]?.v ?? "null");
       if (st) {
         // the chats it counted as finished: how many messages each has, and where each ranks by latest message
         const byLatest = q("SELECT chat_id, max(t) t, count(*) n FROM messages GROUP BY chat_id ORDER BY t DESC");
