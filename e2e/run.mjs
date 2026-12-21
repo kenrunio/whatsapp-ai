@@ -762,7 +762,8 @@ try {
     window.__fromPhone("what's on tomorrow?");
     window.__fromPhone("Edith: Found: the dinner is at Mashya on Thursday");
   });
-  await page.waitForFunction(() => [...document.querySelectorAll("#main [data-id]")].some((r) => r.dataset.waaiReceived === "1"), null, { timeout: 15000 }).catch(() => {});
+  const styled = () => page.waitForFunction(() => [...document.querySelectorAll("#main [data-id]")].slice(-1).some((r) => r.querySelector("[data-waai-received]")), null, { timeout: 15000 }).catch(() => {});
+  await styled();
   const sides = await page.evaluate(() => {
     const main = document.querySelector("#main").getBoundingClientRect();
     const mid = main.left + main.width / 2;
@@ -772,6 +773,22 @@ try {
     });
   });
   check(!sides[0].left && sides[1].left && sides[1].bg === "rgb(255, 255, 255)", `…and in its group its answers show on the left, white; his questions stay on the right (${JSON.stringify(sides)})`);
+  // an edited answer is drawn anew by WhatsApp: it goes on the left again
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll("#main [data-id]")].at(-1);
+    row.innerHTML = row.innerHTML.replace(/ data-waai-[a-z]+="[^"]*"/g, "").replace(/ style="[^"]*"/g, "");
+  });
+  await styled();
+  const redrawn = await page.evaluate(() => {
+    const main = document.querySelector("#main").getBoundingClientRect();
+    const b = [...document.querySelectorAll("#main [data-id]")].at(-1).querySelector(".bubble-out, .bubble-in").getBoundingClientRect();
+    return b.left + b.width / 2 < main.left + main.width / 2;
+  });
+  check(redrawn, "…and an answer WhatsApp draws anew (an edit) goes on the left again");
+  // in another chat nothing of it is left
+  await page.evaluate(() => window.__openChat("Dan Amir"));
+  await page.waitForTimeout(800);
+  check(await page.evaluate(() => !document.querySelector("#main [data-waai-set], #main [data-waai-received]")), "…and in other chats none of it is left");
 
   // WhatsApp's own send broken: the summary goes out on screen, in the Summaries group only
   await page.evaluate(() => window.__addChat("Summaries"));

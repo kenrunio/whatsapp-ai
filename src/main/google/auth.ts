@@ -11,7 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { getSecret, setSecret, setSettings } from "../settings";
+import { getSecret, getSettings, setSecret, setSettings } from "../settings";
 
 export const SCOPES = [
   "openid",
@@ -189,6 +189,11 @@ export async function accessToken(force = false): Promise<string> {
   if (!c || !refresh) throw new Error("Google isn't connected — sign in to Google in WhatsApp AI's Settings.");
   const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh, client_id: c.clientId, client_secret: c.clientSecret });
   cached = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
+  // what Google grants now (Gmail ticked or not, or taken away in his Google account)
+  if (tok.scope !== undefined) {
+    const gmail = tok.scope.split(" ").includes(GMAIL_SCOPE);
+    if (getSettings().google.gmail !== gmail) setSettings({ google: { gmail } });
+  }
   return tok.access_token;
 }
 

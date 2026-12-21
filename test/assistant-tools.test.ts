@@ -121,7 +121,7 @@ describe("his Gmail, read-only", () => {
     mail.q = "";
     const r: any = await run("when is my flight?")({ id: "1", name: "search_email", args: { query: "flight" } });
     expect(r.error).toMatch(/sign in to Google again/);
-    settings.google = { email: "" };
+    settings.google = { email: "", gmail: false };
     expect(mail.q).toBe("");
   });
   it("works with AI search off too", () => {

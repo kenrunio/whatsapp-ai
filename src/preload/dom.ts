@@ -711,13 +711,42 @@ export function chatPhone(): string {
 const CLEAR = /^(rgba\(0, 0, 0, 0\)|transparent)$/;
 const END = /^(flex-end|end|right)$/;
 
-/** One of his own rows drawn like a received message. Done once per row (WhatsApp redraws rows). */
+// What it sets is recorded on each element (data-waai-set: per property, its earlier inline value and
+// the value set), so it can check its work every pass, set again what WhatsApp reset or redrew, and undo it.
+type Was = Record<string, [was: string, ours: string]>;
+const marked = (row: HTMLElement) => [row, ...row.querySelectorAll<HTMLElement>("[data-waai-set]")].filter((e) => !!e.dataset.waaiSet);
+const wasOf = (e: HTMLElement): Was => JSON.parse(e.dataset.waaiSet || "{}");
+
+function intact(row: HTMLElement, block: HTMLElement): boolean {
+  if (block.dataset.waaiReceived !== (row.dataset.id ?? "")) return false;
+  return marked(row).every((e) => Object.entries(wasOf(e)).every(([p, [, ours]]) => e.style.getPropertyValue(p) === ours));
+}
+
+/** Takes away everything showAsReceived set on this row, back to WhatsApp's own inline styles. */
+export function undoReceived(row: HTMLElement): void {
+  for (const e of marked(row)) {
+    for (const [p, [v]] of Object.entries(wasOf(e))) {
+      e.style.removeProperty(p);
+      if (v) e.style.setProperty(p, v);
+    }
+    delete e.dataset.waaiSet;
+  }
+  for (const b of row.querySelectorAll<HTMLElement>("[data-waai-received]")) delete b.dataset.waaiReceived;
+}
+
+/** One of his own rows drawn like a received message. Cheap when already done; done again when WhatsApp
+ *  redrew the bubble (an edited message is drawn anew) or reset a style. */
 export function showAsReceived(row: HTMLElement, dark: boolean): void {
-  if (row.dataset.waaiReceived === "1") return;
   const block = pick(row, SEL.block);
-  if (!block) return;
-  row.dataset.waaiReceived = "1";
-  const set = (e: HTMLElement, prop: string, v: string) => e.style.setProperty(prop, v, "important");
+  if (!block || intact(row, block)) return;
+  undoReceived(row);
+  const set = (e: HTMLElement, prop: string, v: string) => {
+    const was = wasOf(e);
+    const before = was[prop]?.[0] ?? e.style.getPropertyValue(prop);
+    e.style.setProperty(prop, v, "important");
+    was[prop] = [before, e.style.getPropertyValue(prop)];
+    e.dataset.waaiSet = JSON.stringify(was);
+  };
   let bubble: HTMLElement | null = null;
   for (let e: HTMLElement | null = block; e && e !== row.parentElement; e = e.parentElement) {
     const cs = getComputedStyle(e);
@@ -737,4 +766,8 @@ export function showAsReceived(row: HTMLElement, dark: boolean): void {
   if (bubble) set(bubble, "background-color", `var(--incoming-background, ${dark ? "#202c33" : "#ffffff"})`);
   // the little tail on the bubble's right-hand corner points the wrong way now
   for (const t of row.querySelectorAll<HTMLElement>('[data-icon*="tail-out"]')) set(t, "display", "none");
+  block.dataset.waaiReceived = row.dataset.id ?? "";
 }
+
+/** Rows of the open chat that carry its styling. */
+export const receivedRows = () => rows().filter((r) => marked(r).length > 0);

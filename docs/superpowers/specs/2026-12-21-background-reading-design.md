@@ -559,3 +559,8 @@ What this means in the code:
   own search: headers and a snippet) and `read_email` (one email's text, attachments by name only), both
   marked as data; a sign-in from before 1.4.0 lacks the scope (`google.gmail`), and the tools say to sign in
   again. The project's Gmail API has to be enabled in Google Cloud.
+- **1.4.1**: the restyling of the assistant's answers checks itself every pass (what it set is recorded per
+  element with the earlier inline value), so an answer WhatsApp draws anew after an edit goes left again, and
+  it is undone in other chats. `google.gmail` is in the defaults (mergeSettings dropped it, so a sign-in that
+  granted Gmail still read "not allowed") and is taken from the scopes Google returns at every token renewal;
+  Settings asks for a renewal (at most once a minute) while it shows Gmail as not allowed.

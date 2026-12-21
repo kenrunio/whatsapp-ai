@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { showAsReceived, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
+import { showAsReceived, undoReceived, chatContext, chatName, chatRowAt, composer, composerText, dateOf, dayFirst, conversationContext, focusElsewhere, headerSlot, insertAtEnd, isGroupChat, newestRow, rowInfos, isMessageField, isPinnedChat, messageFields, messages, messageTimes, olderMessagesNotice, parsePrePlain, rowName, sendButton, sendButtonAt } from "../src/preload/dom";
 
 const PAGE = `
 <div id="main">
@@ -482,8 +482,36 @@ describe("the assistant's answers shown like received messages (on the left, the
     expect(bubble.style.marginLeft).toBe("0px");
     expect(bubble.style.backgroundColor).toMatch(/incoming-background|255, 255, 255|#fff/);
     expect(row.querySelector<HTMLElement>("[data-icon=tail-out]")!.style.display).toBe("none");
-    // done once: WhatsApp redraws rows, so it is asked again and again
+  });
+  const BUBBLE = `<div class="row" style="display:flex;justify-content:flex-end"><span data-icon="tail-out"></span>
+    <div class="bubble" style="background-color:rgb(217, 253, 211);margin-left:auto">
+      <div class="copyable-text" data-pre-plain-text="[10:01, 21/12/2026] Kenny: "><span class="selectable-text">Edith: the answer</span></div></div></div>`;
+  const page = () => {
+    document.body.innerHTML = `<div id="main"><div role="application"><div data-id="A9">${BUBBLE}</div></div></div>`;
+    return document.querySelector<HTMLElement>("[data-id=A9]")!;
+  };
+  it("WhatsApp redraws the bubble (an edit: the dots become the answer): it is styled again", () => {
+    const row = page();
     showAsReceived(row, false);
-    expect(row.dataset.waaiReceived).toBe("1");
+    row.innerHTML = BUBBLE; // the edited message, drawn anew
+    showAsReceived(row, false);
+    expect(row.querySelector<HTMLElement>(".row")!.style.justifyContent).toBe("flex-start");
+    expect(row.querySelector<HTMLElement>(".bubble")!.style.backgroundColor).toMatch(/incoming-background/);
+  });
+  it("WhatsApp resets a style it owns: it is set again", () => {
+    const row = page();
+    showAsReceived(row, false);
+    row.querySelector<HTMLElement>(".bubble")!.style.backgroundColor = "rgb(217, 253, 211)";
+    showAsReceived(row, false);
+    expect(row.querySelector<HTMLElement>(".bubble")!.style.backgroundColor).toMatch(/incoming-background/);
+  });
+  it("undone: everything it set is taken away (a row reused for another message, another chat)", () => {
+    const row = page();
+    showAsReceived(row, false);
+    undoReceived(row);
+    expect(row.querySelector<HTMLElement>(".row")!.style.justifyContent).toBe("flex-end");
+    expect(row.querySelector<HTMLElement>(".bubble")!.style.backgroundColor).toBe("rgb(217, 253, 211)");
+    expect(row.querySelector<HTMLElement>("[data-icon=tail-out]")!.style.display).toBe("");
+    expect(row.querySelector("[data-waai-set], [data-waai-received]")).toBeNull();
   });
 });

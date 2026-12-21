@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, showAsReceived, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, showAsReceived, undoReceived, receivedRows, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -316,11 +316,21 @@ async function alwaysNotify(chat: string, on: boolean) {
   showStatus(on ? `${chat} will always notify (Personal Settings › Windows notifications).` : `${chat} no longer always notifies.`, "ok");
 }
 
-/** In the assistant's group: its answers (his own messages, "<name>: …") on the left, like received ones. */
+/** In the assistant's group: its answers (his own messages, "<name>: …") on the left, like received ones,
+ *  checked every pass (WhatsApp redraws an edited answer); anywhere else, nothing of it is left. */
 function restyleAssistant(dark: boolean) {
   const name = status.assistantName;
-  if (!name || chatName() !== name) return;
-  for (const m of messages()) if (m.me && m.text.startsWith(`${name}:`)) showAsReceived(m.row, dark);
+  const keep = new Set<HTMLElement>();
+  if (name && chatName() === name) {
+    for (const m of messages()) {
+      // a row already styled sits on the left, so "his" can't be told from its side any more
+      if (m.text.startsWith(`${name}:`) && (m.me || receivedRows().includes(m.row))) {
+        showAsReceived(m.row, dark);
+        keep.add(m.row);
+      }
+    }
+  }
+  for (const r of receivedRows()) if (!keep.has(r)) undoReceived(r);
 }
 
 function placeBar() {

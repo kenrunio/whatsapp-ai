@@ -53,8 +53,9 @@ export interface Settings {
   google: {
     /** the signed-in account, "" = none */
     email: string;
-    /** Google granted Gmail (read-only) at the last sign-in: sign-ins before 1.4.0 didn't ask for it */
-    gmail?: boolean;
+    /** Google grants Gmail (read-only): sign-ins before 1.4.0 didn't ask for it; checked each time
+     *  the access is renewed */
+    gmail: boolean;
   };
   /** AI conversation: the form last started in each chat (to fill the form in again) */
   conversations: {
@@ -97,7 +98,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     },
     app: { closeToTray: true, startAtLogin: false },
     notifications: { blockGroups: false, allowPinnedGroups: true, allowMentions: true, blockPersonal: false, allowPinnedPersonal: true, always: [] },
-    google: { email: "" },
+    google: { email: "", gmail: false },
     conversations: { forms: {}, standing: "" },
     summary: structuredClone(SUMMARY_DEFAULTS),
     archive: { enabled: false, excluded: [] },

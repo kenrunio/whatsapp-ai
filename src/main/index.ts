@@ -369,6 +369,7 @@ function registerIpc() {
     }, 0);
     return { ...a.stats(), size, progress: sync.progress(), healedAt: Number(a.getKv("healedAt")) || null };
   };
+  let grantsReadAt = 0;
   const view = () => ({
     settings: getSettings(),
     archive: archiveView(),
@@ -394,6 +395,11 @@ function registerIpc() {
     if (Date.now() - sleepReadAt > 60_000) {
       sleepReadAt = Date.now();
       void readSleep().then((s) => (sleepNote = sleepWarning(s)));
+    }
+    // "Gmail isn't allowed yet": ask Google what it grants now (at most once a minute; the next ask shows it)
+    if (google.isSignedIn() && !getSettings().google.gmail && Date.now() - grantsReadAt > 60_000) {
+      grantsReadAt = Date.now();
+      void google.accessToken(true).catch(() => undefined);
     }
     return view();
   });
