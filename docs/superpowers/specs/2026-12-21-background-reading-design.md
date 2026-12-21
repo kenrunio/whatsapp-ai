@@ -610,3 +610,6 @@ What this means in the code:
   (`e2e/probe-phone-dry.mjs`). The tick box is left-aligned.
 - **1.5.5**: 1.5.4's diary on his PC: the phone answers in about 2 s with up to 50 messages; requests for chats
   with nothing kept on this PC (value 0 all the same) go unanswered, so those chats are no longer asked.
+- **1.5.6** (Kenny, 21 December 2026): "Get older messages from your phone" is off by default; ticked, a note
+  says it takes a few hours, to keep the phone on with WhatsApp open, and to consider turning off WhatsApp's
+  notifications on the phone meanwhile (the phone shows one for each batch). A setting already saved stays.

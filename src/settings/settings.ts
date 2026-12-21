@@ -202,6 +202,8 @@ function renderArchive() {
   phoneBox.checked = s.archive.phone;
   phoneBox.disabled = !s.archive.enabled;
   phoneBox.closest("label")!.classList.toggle("off", !s.archive.enabled);
+  // while it is on and not yet done: what it needs from him
+  $("phoneNote").hidden = !(s.archive.enabled && s.archive.phone) || !!a?.progress.phone?.finishedAt;
   let state = "Off.";
   if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.typical ?? a.since ? `, going back to around ${month(a.typical ?? a.since!)}` : ""}.` : "On. Nothing kept yet.";
   // its size on disk

@@ -70,7 +70,8 @@ export interface Settings {
     enabled: boolean;
     /** chat ids left out of search */
     excluded: string[];
-    /** get older messages from his phone (off when the history goes back far enough; on again carries on) */
+    /** get older messages from his phone: his to turn on (off by default: it takes hours and the phone shows
+     *  a notification for each batch); off again when the history goes back far enough; on again carries on */
     phone: boolean;
   };
   /** the AI assistant in a WhatsApp group of his own (src/main/assistant) */
@@ -103,7 +104,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     google: { email: "", gmail: false },
     conversations: { forms: {}, standing: "" },
     summary: structuredClone(SUMMARY_DEFAULTS),
-    archive: { enabled: false, excluded: [], phone: true },
+    archive: { enabled: false, excluded: [], phone: false },
     assistant: { enabled: false, name: "", groupId: "", answerHere: true, answered: [], descSet: "", lastT: 0 },
   };
 }
