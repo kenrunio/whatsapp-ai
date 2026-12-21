@@ -138,7 +138,7 @@ async function toggleOne(m: MessageEl, box: HTMLElement) {
 /** Translate (or hide again) every message on screen that isn't in my language. */
 async function translateScreen() {
   const all = messages();
-  if (!all.length) return showStatus("No messages with text found on screen. If there are some, WhatsApp may have changed its page and WhatsApp AI needs an update.", "info");
+  if (!all.length) return showStatus("No messages with text found on screen. If there are some, WhatsApp may have changed its page and WhatsApp Edith needs an update.", "info");
   const he = all.filter((m) => foreign(m.text));
   if (!he.length) return showStatus(`Every message on screen is already in ${status.myLanguage}.`, "info");
   const allOpen = he.every((m) => shown.get(m.id)?.open);
@@ -323,10 +323,12 @@ async function alwaysNotify(chat: string, on: boolean) {
 function restyleAssistant(dark: boolean) {
   const name = status.assistantName;
   const keep = new Set<HTMLElement>();
+  // the group is "Edith AI"; she answers as "Edith" (its first name: botName in src/main/assistant/assistant.ts)
+  const who = (name ?? "").trim().split(/\s+/)[0];
   if (name && chatName() === name) {
     for (const m of messages()) {
       // a row already styled sits on the left, so "his" can't be told from its side any more
-      if (m.text.startsWith(`${name}:`) && (m.me || receivedRows().includes(m.row))) {
+      if (m.text.startsWith(`${who}:`) && (m.me || receivedRows().includes(m.row))) {
         showAsReceived(m.row, dark);
         keep.add(m.row);
       }
@@ -669,7 +671,7 @@ function instead(fields: HTMLElement[]) {
   if (box && fields.includes(box) && hasInstructions(composerText(box))) void act_("ai");
   // the message box wasn't found (WhatsApp changed its page)
   else if (!box && fields.some((f) => hasInstructions(composerText(f))))
-    showStatus("Not sent: WhatsApp AI can't find WhatsApp's message box (WhatsApp may have changed its page), so it can't carry out the {instructions}. Take out the { } to send the message as it is.", "error");
+    showStatus("Not sent: WhatsApp Edith can't find WhatsApp's message box (WhatsApp may have changed its page), so it can't carry out the {instructions}. Take out the { } to send the message as it is.", "error");
   else showStatus("Not sent: a message with { } in it is never sent. Write your instruction inside the { } in the message box, or take them out to send the message as it is.", "error");
 }
 

@@ -1,4 +1,4 @@
-// The other end of WhatsApp AI's MCP server (src/mcp/server.ts): a named pipe open only on this PC,
+// The other end of WhatsApp Edith's MCP server (src/mcp/server.ts): a named pipe open only on this PC,
 // where each tool call from the Claude CLI arrives with its request's token and runs with that
 // request's tools. A token is made per request and forgotten when the request ends.
 
@@ -71,7 +71,7 @@ export function startToolHost(): Promise<ToolHost> {
   });
 }
 
-/** The CLI's --mcp-config for one request: WhatsApp AI's MCP server with just these tools. A temp file. */
+/** The CLI's --mcp-config for one request: WhatsApp Edith's MCP server with just these tools. A temp file. */
 export function mcpConfigFor(o: { pipe: string; token: string; feature: string; specs: ToolSpec[]; script: string; dir?: string }): string {
   const file = path.join(o.dir ?? os.tmpdir(), `waai-mcp-${randomBytes(6).toString("hex")}.json`);
   const config = {

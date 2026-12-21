@@ -20,7 +20,7 @@ afterEach(() => host.close());
 
 const env = (o: Partial<McpEnv> = {}): McpEnv => ({ pipe: host.pipe, token, feature: "assistant", tools: SPECS, ...o });
 
-describe("WhatsApp AI's MCP server", () => {
+describe("WhatsApp Edith's MCP server", () => {
   it("answers initialize and lists its tools", async () => {
     const init: any = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }, env());
     expect(init.result.capabilities).toEqual({ tools: {} });
@@ -28,7 +28,7 @@ describe("WhatsApp AI's MCP server", () => {
     const list: any = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" }, env());
     expect(list.result.tools).toEqual([{ name: "search_messages", description: "Search", inputSchema: SPECS[0].parameters }]);
   });
-  it("a call goes to WhatsApp AI over the pipe and back", async () => {
+  it("a call goes to WhatsApp Edith over the pipe and back", async () => {
     const r: any = await handle({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search_messages", arguments: { words: ["x"] } } }, env());
     expect(r.result.isError).toBeUndefined();
     expect(JSON.parse(r.result.content[0].text)).toEqual({ messages: [{ text: 'found {"words":["x"]}' }] });

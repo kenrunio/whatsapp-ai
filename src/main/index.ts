@@ -1,4 +1,4 @@
-// WhatsApp AI: WhatsApp Web in a desktop window (calls, notifications, files, tray — like
+// WhatsApp Edith: WhatsApp Web in a desktop window (calls, notifications, files, tray — like
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
 import { BrowserWindow, Menu, clipboard, safeStorage, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
@@ -41,11 +41,15 @@ import type { BgChat } from "../shared/bg";
 import { ArchiveSync } from "./archive/sync";
 import { applyArchive, archiveFile, currentArchive, eraseArchive } from "./archive/service";
 import { readSleep, sleepWarning } from "./sleep";
-import { Assistant } from "./assistant/assistant";
+import { Assistant, botName } from "./assistant/assistant";
 import { assistantSpecs } from "./assistant/tools";
 import { answerQuestion } from "./ai/assistant";
 
+// The app was called "WhatsApp AI" until 1.5.9: its data folder keeps that name, so the rename to WhatsApp
+// Edith loses nothing (settings, AI search's database, the WhatsApp sign-in). Set before anything reads it.
+const DATA_FOLDER = ["WhatsApp", "AI"].join(" ");
 if (process.env.WA_AI_USER_DATA) app.setPath("userData", process.env.WA_AI_USER_DATA);
+else app.setPath("userData", path.join(app.getPath("appData"), DATA_FOLDER));
 /** e2e/probe-*.mjs on his real profile: the page script only; nothing read into AI search, no answers,
  *  no summaries (a probe once marked his history read after a few chats) */
 const PROBE = process.env.WA_AI_PROBE === "1";
@@ -66,7 +70,7 @@ let settingsWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
-// started from "Quit WhatsApp AI" (taskbar right-click) with nothing running: nothing to do
+// started from "Quit WhatsApp Edith" (taskbar right-click) with nothing running: nothing to do
 if (!app.requestSingleInstanceLock() || wantsQuit(process.argv)) app.quit();
 app.on("second-instance", (_e, argv) => (wantsQuit(argv) ? quit() : showMain()));
 
@@ -236,7 +240,7 @@ const CLI_MODELS = [
 let sleepNote: string | null = null;
 let sleepReadAt = 0;
 
-/** The Claude CLI gets WhatsApp AI's tools through its MCP server, one token per request. */
+/** The Claude CLI gets WhatsApp Edith's tools through its MCP server, one token per request. */
 let toolHost: Promise<ToolHost> | null = null;
 function withCliTools(cfg: AiConfig): AiConfig {
   if (cfg.provider !== "cli") return cfg;
@@ -462,7 +466,7 @@ function registerIpc() {
       // just turned on: read what WhatsApp holds now
       if (!wasOn && currentArchive() && reader.healthy) void sync.catchUp().then(() => sync.history()).then(() => sync.phone()).catch(() => undefined);
     }
-    if (patch.archive && "phone" in patch.archive && currentArchive() && reader.healthy) sync.phoneSettingChanged();
+    if (patch.archive && ("phone" in patch.archive || "phoneQuarters" in patch.archive) && currentArchive() && reader.healthy) sync.phoneSettingChanged();
     if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
     return changed();
   });
@@ -546,7 +550,7 @@ function openSettings(section = "") {
     width: 720,
     height: 820,
     parent: win ?? undefined,
-    title: "WhatsApp AI — Personal Settings",
+    title: "WhatsApp Edith — Personal Settings",
     icon: asset("icon.png"),
     autoHideMenuBar: true,
     backgroundColor: "#f0f2f5",
@@ -744,7 +748,7 @@ function heal(): Promise<boolean> {
     ask: (prompt) => withModel((cfg) => completeJson(cfg, selfhealSystem(), prompt, { timeoutMs: 120_000 })),
     target: () => healTarget(reader, getSettings()),
     screenSend,
-    notify: (m) => toast("WhatsApp AI", m),
+    notify: (m) => toast("WhatsApp Edith", m),
     saveMap,
   })
     .then((r) => {
@@ -774,7 +778,7 @@ function phoneLog(entry: Record<string, unknown>) {
     // the diary is a help, never a reason to stop
   }
 }
-export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy, phoneOn: () => getSettings().archive.phone, log: phoneLog, dry: !!process.env.WA_AI_PHONE_DRY });
+export const sync = new ArchiveSync(reader, currentArchive, { busy: () => summaryBusy, phoneOn: () => getSettings().archive.phone, quarters: () => getSettings().archive.phoneQuarters, log: phoneLog, dry: !!process.env.WA_AI_PHONE_DRY });
 /** The assistant's memory: a markdown document, encrypted on disk with Windows' protection for this
  *  app (like the API keys); shown and edited in Personal Settings. */
 const memoryFile = () => path.join(app.getPath("userData"), "assistant-memory.md.enc");
@@ -786,7 +790,7 @@ export const memory = new Memory(
       renameSync(`${memoryFile()}.tmp`, memoryFile());
     },
   },
-  () => getSettings().assistant.name,
+  () => botName(getSettings().assistant.name),
   () => currentArchive()?.notes() ?? null,
 );
 
@@ -891,7 +895,7 @@ function createMain() {
     y: b.y,
     minWidth: 760,
     minHeight: 500,
-    title: "WhatsApp AI",
+    title: "WhatsApp Edith",
     icon: asset("icon.png"),
     autoHideMenuBar: true,
     backgroundColor: "#f0f2f5",
@@ -929,10 +933,10 @@ function createMain() {
   win.on("page-title-updated", (e, title) => {
     e.preventDefault();
     const n = Number(/^\((\d+)\)/.exec(title)?.[1] ?? 0);
-    win?.setTitle(n ? `(${n}) WhatsApp AI` : "WhatsApp AI");
+    win?.setTitle(n ? `(${n}) WhatsApp Edith` : "WhatsApp Edith");
     if (n > unread && win && !win.isFocused() && !filtering()) win.flashFrame(true);
     unread = n;
-    tray?.setToolTip(n ? `WhatsApp AI — ${n} unread` : "WhatsApp AI");
+    tray?.setToolTip(n ? `WhatsApp Edith — ${n} unread` : "WhatsApp Edith");
     win?.setOverlayIcon(n ? nativeImage.createFromPath(asset("badge.png")) : null, n ? `${n} unread` : "");
   });
   win.on("focus", () => win?.flashFrame(false));
@@ -1010,10 +1014,10 @@ function watchConnection(wc: WebContents) {
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(asset("tray.png")));
-  tray.setToolTip("WhatsApp AI");
+  tray.setToolTip("WhatsApp Edith");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Open WhatsApp AI", click: showMain },
+      { label: "Open WhatsApp Edith", click: showMain },
       { label: "Personal Settings…", click: () => openSettings() },
       { type: "separator" },
       { label: "Quit", click: quit },
@@ -1031,7 +1035,7 @@ function createMenu() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
-        label: "&WhatsApp AI",
+        label: "&WhatsApp Edith",
         submenu: [
           { label: "Personal Settings…", accelerator: "CmdOrCtrl+,", click: () => openSettings() },
           { type: "separator" },
@@ -1054,12 +1058,12 @@ function createMenu() {
         label: "&Help",
         submenu: [
           {
-            label: "About WhatsApp AI",
+            label: "About WhatsApp Edith",
             click: () =>
               void dialog.showMessageBox(win!, {
                 type: "info",
-                title: "WhatsApp AI",
-                message: `WhatsApp AI ${app.getVersion()}`,
+                title: "WhatsApp Edith",
+                message: `WhatsApp Edith ${app.getVersion()}`,
                 detail:
                   "WhatsApp Web with translation and {} AI instructions.\n\n" +
                   "Alt+T  translate (the chat when the box is empty, else your message)\nAlt+E  back to what you typed\nAlt+A  carry out {instructions}\nAlt+Shift+T  translate the chat",
@@ -1071,12 +1075,12 @@ function createMenu() {
   );
 }
 
-/** The taskbar button's right-click menu: "Quit WhatsApp AI" (closing the window only hides it to the tray). */
+/** The taskbar button's right-click menu: "Quit WhatsApp Edith" (closing the window only hides it to the tray). */
 function applyTaskbarMenu() {
   // only the installed app: a development run shares its taskbar identity and would point it at electron.exe
   if (process.platform !== "win32" || !app.isPackaged) return;
   app.setUserTasks([
-    { program: process.execPath, arguments: QUIT_ARG, iconPath: process.execPath, iconIndex: 0, title: "Quit WhatsApp AI", description: "Close WhatsApp AI completely (closing the window keeps it in the tray)" },
+    { program: process.execPath, arguments: QUIT_ARG, iconPath: process.execPath, iconIndex: 0, title: "Quit WhatsApp Edith", description: "Close WhatsApp Edith completely (closing the window keeps it in the tray)" },
   ]);
 }
 

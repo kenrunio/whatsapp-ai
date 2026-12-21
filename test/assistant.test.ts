@@ -160,7 +160,7 @@ describe("her answers in italics (her name stays bold)", () => {
 
 describe("the assistant", () => {
   it("finds its group, sets the description once, and answers a question once", async () => {
-    expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp AI is running."]);
+    expect(r.descriptions).toEqual(["Ask me anything about your WhatsApp. I only answer while LAPTOP is on and WhatsApp Edith is running."]);
     const q = msg(GROUP, "when are the movie tickets?");
     await ask(q);
     // 👀 under his question; a thinking line straight away, then that same message becomes the answer
@@ -183,7 +183,7 @@ describe("the assistant", () => {
     };
     await ask(msg(GROUP, "q"));
     // no word: a short dash (two braille cells of middle dots, ⠒⠒) at the left of five equal-width spots
-    expect(seen).toEqual(["*Edith:* 💭 ⠒⠒⠀⠀⠀"]);
+    expect(seen).toEqual(["*Edith:* 💭 OOOoooo"]);
   });
   it("the dots move one place a second, then start again; the answer is the last edit", async () => {
     a.stop();
@@ -200,8 +200,8 @@ describe("the assistant", () => {
       dotsMs = 60_000;
     }
     const texts = r.edits.map((e) => e.text);
-    // like Knight Rider: the dash sweeps right, then back left, and so on; the line keeps its width
-    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 ⠀⠒⠒⠀⠀', '*Edith:* 💭 ⠀⠀⠒⠒⠀', '*Edith:* 💭 ⠀⠀⠀⠒⠒', '*Edith:* 💭 ⠀⠀⠒⠒⠀', '*Edith:* 💭 ⠀⠒⠒⠀⠀', '*Edith:* 💭 ⠒⠒⠀⠀⠀']);
+    // like Knight Rider: three large O's sweep right through small ones, then back left; the line keeps its width
+    expect(texts.slice(0, 6)).toEqual(['*Edith:* 💭 oOOOooo', '*Edith:* 💭 ooOOOoo', '*Edith:* 💭 oooOOOo', '*Edith:* 💭 ooooOOO', '*Edith:* 💭 oooOOOo', '*Edith:* 💭 ooOOOoo']);
     expect(new Set(texts.slice(0, 6).map((t) => [...t].length)).size).toBe(1);
     expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;
@@ -324,10 +324,24 @@ describe("the assistant", () => {
       "*Edith:* For security reasons, I can only respond to this phone's owner. Other people have been added to this group, so I can't use it to respond.",
     ]);
   });
-  it("no such group: says so", async () => {
+  it("no group made yet: no complaint about a missing group, only what to do", async () => {
     r.chats = [chat(DAN, "Dan Amir")];
     settings = mergeSettings(settings, { assistant: { groupId: "" } } as any);
+    const out = await make().findGroup();
+    expect(out).toMatchObject({ ok: false, why: expect.stringMatching(/Create the group/) });
+    expect(out.why).not.toMatch(/no group called/i);
+  });
+  it("its group has gone since: says so", async () => {
+    r.chats = [chat(DAN, "Dan Amir")];
     expect(await make().findGroup()).toMatchObject({ ok: false, why: expect.stringMatching(/no group called Edith/i) });
+  });
+  it("a group called Edith AI: she is Edith (the first name only)", async () => {
+    r.chats.find((c) => c.id === GROUP)!.name = "Edith AI";
+    settings = mergeSettings(settings, { assistant: { name: "Edith AI" } });
+    a = make();
+    await ask(msg(GROUP, "q"));
+    expect(asked.at(-1)).toMatchObject({ name: "Edith" });
+    expect(r.edits.at(-1)!.text).toBe("*Edith:* _Answer to: q_");
   });
   it("renaming the group: the name follows", async () => {
     r.chats[0] = chat(GROUP, "Jarvis");
@@ -412,11 +426,13 @@ describe("the assistant", () => {
     const before = r.descriptions.length;
     const out = await a.createGroup();
     expect(out.ok).toBe(true);
-    expect(r.chats.at(-1)?.name).toBe("Friday");
+    // "AI" after the name, so the group isn't taken for a person
+    expect(r.chats.at(-1)?.name).toBe("Friday AI");
+    expect(settings.assistant.name).toBe("Friday AI");
     expect(settings.assistant.groupId).toBe(out.chatId);
     expect(r.descriptions.length).toBe(before + 1);
     expect(r.descriptions.at(-1)).toMatch(/only answer while .* is on/i);
-    expect(a.status()).toBe("Answering in the group Friday.");
+    expect(a.status()).toBe("Answering in the group Friday AI.");
   });
   it("Create the group: not without a name, nor with braces in it", async () => {
     settings = mergeSettings(settings, { assistant: { name: "" } });

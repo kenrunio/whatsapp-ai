@@ -718,7 +718,7 @@ export function chatPhone(): string {
 
 // ---- the assistant's answers, shown like received messages -------------------------------------------
 // Its answers are his own messages, so WhatsApp draws them on the right in green. In its group they are
-// shown on the left in the received colour instead (in WhatsApp AI only: his phone draws them as usual).
+// shown on the left in the received colour instead (in WhatsApp Edith only: his phone draws them as usual).
 
 const CLEAR = /^(rgba\(0, 0, 0, 0\)|transparent)$/;
 const END = /^(flex-end|end|right)$/;

@@ -99,3 +99,6 @@ section.flash { outline: 2px solid var(--accent); outline-offset: 4px; transitio
 fieldset.choices label.check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 fieldset.choices label.check .row { margin: 0; }
 #historyBar { width: 100%; height: 8px; accent-color: var(--accent); }
+
+/* a number of quarters inside a sentence: as wide as two digits and its arrow, no more */
+#archiveQuarters { display: inline-block; width: 4.2em; min-width: 0; padding: 2px 4px; margin: 0 2px; }

@@ -36,7 +36,7 @@ export interface HealDeps {
 }
 
 export const MARKER = (code: string) => `🔧 Checking WhatsApp's format (automatic) · ${code}`;
-export const NEEDS_UPDATE = "Background reading needs an update: WhatsApp changed and WhatsApp AI couldn't work out the new format. Reading is paused until WhatsApp AI is updated.";
+export const NEEDS_UPDATE = "Background reading needs an update: WhatsApp changed and WhatsApp Edith couldn't work out the new format. Reading is paused until WhatsApp Edith is updated.";
 
 const NAME = /^[A-Za-z0-9_$]{1,80}$/;
 const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);

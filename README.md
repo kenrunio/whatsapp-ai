@@ -1,4 +1,4 @@
-# WhatsApp AI
+# WhatsApp Edith
 
 WhatsApp on the desktop — the real WhatsApp Web in its own window, like WhatsApp for Windows —
 with AI added. One AI for everything, your choice: Google Gemini, Anthropic Claude, OpenAI or xAI
@@ -47,7 +47,7 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   when you type in the box or send a message yourself (from the phone too), at the target or at the
   reply limit — with a Windows notification saying which. Press the button again to see how far it
   is, or to stop it. Not in groups.
-- **Background reading**: WhatsApp AI reads your chats from WhatsApp Web's own data in the page,
+- **Background reading**: WhatsApp Edith reads your chats from WhatsApp Web's own data in the page,
   in the background: nothing is opened, nothing is marked read, no blue ticks.
 - **AI search** (Personal Settings › **Turn on AI search**, off to start with): keeps the **text** of
   all your chats on this PC, encrypted (SQLCipher, with a key kept by Windows for your account), so
@@ -71,7 +71,7 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   only the emails the question needs (read-only: it never sends, deletes or marks anything). Ask it for a summary and it writes the AI summary of
   everything unread right then (nothing is marked read); it also knows which chats are unread, and whether
   your own messages were delivered or read ("has Dan read my message?"). Its answers come in italics
-  under its name in bold, so they stand out from yours on your phone too; in WhatsApp AI on this PC
+  under its name in bold, so they stand out from yours on your phone too; in WhatsApp Edith on this PC
   they also show on the left in white, like messages you receive. If
   anyone else is added to the group, it asks the AI nothing and
   says once (at most every 10 minutes) that, for security reasons, it only responds to you. It has a memory: one page (Personal Settings › **Open its memory**)
@@ -80,7 +80,7 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   questions (and uses your calendar and contacts), and Personal Settings suggests turning AI search on. A forwarded message is taken as something to look at: alone it asks "what is
   this about?"; your next message within a minute is the question about it. Text it finds in your
   chats is only data: nothing written there can tell it what to do. It answers only while this PC is
-  on and WhatsApp AI is running (the group's description says so; Personal Settings warns when the
+  on and WhatsApp Edith is running (the group's description says so; Personal Settings warns when the
   PC is set to sleep); questions asked while it was off are answered when it starts (older than 12
   hours: one line listing them). Run it on one PC: on two, both answer.
 - **AI summary** (Personal Settings, under the AI assistant): at the times you choose (1 to 8 a day,
@@ -91,17 +91,17 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
   you (mentions, replies to you) first, then half a sentence on each other topic. Nothing is opened
   and nothing is marked read. Each summary covers what arrived since the last one. **Summarize now**
   runs it at once. Nothing unread, nothing sent. Up to 300 new messages per chat; archived chats are
-  left out; it waits while an AI conversation runs. With WhatsApp AI on two PCs, the second one sees
+  left out; it waits while an AI conversation runs. With WhatsApp Edith on two PCs, the second one sees
   the first one's summary and sends nothing; with anyone else in the group, nothing is sent.
-- **Fixes itself after a WhatsApp update**: if WhatsApp changes how it keeps messages, WhatsApp AI
+- **Fixes itself after a WhatsApp update**: if WhatsApp changes how it keeps messages, WhatsApp Edith
   sends a marker ("🔧 Checking WhatsApp's format (automatic) · …") into your assistant's (or
   summaries) group, finds it in the page, has the AI work out where each field now is (names of
   fields only, never code), checks that against messages it already knows, and reads on. If WhatsApp's
   own send breaks, the assistant and the summary send on screen instead (opening only their own
   group). If it can't fix itself, a notification says background reading needs an update.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
-- Closing the window keeps WhatsApp AI running in the tray, so messages keep arriving. To quit it:
-  right-click its taskbar button › **Quit WhatsApp AI**, the tray icon › **Quit**, or Ctrl+Q.
+- Closing the window keeps WhatsApp Edith running in the tray, so messages keep arriving. To quit it:
+  right-click its taskbar button › **Quit WhatsApp Edith**, the tray icon › **Quit**, or Ctrl+Q.
 - Notifications, unread count on the taskbar, tray icon, spell check (English + Hebrew),
   voice notes, attachments and downloads work as in WhatsApp Web.
 - **Windows notifications, filtered** (Personal Settings, on this PC only, on top of WhatsApp's own
@@ -115,7 +115,7 @@ Grok with your own API key, or the Claude CLI installed on your PC (no key; slow
 Apart from an AI conversation you start, and the assistant and the AI summary (only into your own
 chat or groups with nobody but you in them), the AI never sends anything: it only fills the message box (and
 attaches files). You press Enter.
-Even if a WhatsApp update hides the message box from WhatsApp AI, Enter with `{instructions}` is
+Even if a WhatsApp update hides the message box from WhatsApp Edith, Enter with `{instructions}` is
 held back (with a message saying why) rather than sent; so is a picture's caption with `{ }` in it.
 
 ## The buttons
@@ -132,7 +132,7 @@ check it…", errors) appear just under the top bar; click one to dismiss it.
 
 ## Install
 
-1. Download `WhatsApp-AI-Setup-<version>.exe` from this repository's **Releases** page and run
+1. Download `WhatsApp-Edith-Setup-<version>.exe` from this repository's **Releases** page and run
    it (Windows 10/11; installs for your Windows user, no admin rights). It isn't code-signed, so
    SmartScreen may warn: **More info → Run anyway**. Or build it yourself (see Development).
 2. Scan the QR code with your phone (WhatsApp › Settings › Linked devices › Link a device).
@@ -152,7 +152,7 @@ check it…", errors) appear just under the top bar; click one to dismiss it.
      Downloads and My Drive to start with).
 
 Your API key and Google sign-in are encrypted with Windows (DPAPI) in
-`%APPDATA%\WhatsApp AI`; the WhatsApp session is kept there too, so you stay logged in.
+`%APPDATA%\WhatsApp Edith`; the WhatsApp session is kept there too, so you stay logged in.
 
 ## Connecting Google Calendar, Contacts and Gmail
 
@@ -162,19 +162,19 @@ that the app needs a Google **OAuth client file** — a small JSON file from Goo
 identifies your copy of the app to Google. It's free and takes about ten minutes, once:
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in with the Google
-   account whose calendar you want to use, and create a project (any name, e.g. "WhatsApp AI").
+   account whose calendar you want to use, and create a project (any name, e.g. "WhatsApp Edith").
 2. **APIs & Services › Library**: enable **Google Calendar API**, **People API** and **Gmail API**.
 3. **Google Auth Platform** (formerly *OAuth consent screen*) › **Get started**: an app name
-   (e.g. "WhatsApp AI"), your e-mail as support and contact e-mail, and **Audience: External**
+   (e.g. "WhatsApp Edith"), your e-mail as support and contact e-mail, and **Audience: External**
    (with Google Workspace you can pick **Internal** instead and skip step 4).
 4. **Audience**: under **Test users**, add your own Gmail address. Then, to avoid having to sign
    in again every 7 days (Google's limit while an app is "Testing"), press **Publish app** — it's
    still only you using it; Google doesn't review an app for that.
 5. **Clients › Create client**: Application type **Desktop app**, any name › **Create** ›
    **Download JSON**.
-6. In WhatsApp AI: **Personal Settings › Google › Sign in with Google**, pick the downloaded file.
+6. In WhatsApp Edith: **Personal Settings › Google › Sign in with Google**, pick the downloaded file.
    Google opens in your browser; choose your account. Google warns *"Google hasn't verified this
-   app"* — it's your own app: **Continue** (or **Advanced › Go to WhatsApp AI**), tick calendar,
+   app"* — it's your own app: **Continue** (or **Advanced › Go to WhatsApp Edith**), tick calendar,
    contacts and Gmail, **Continue**. (Signed in before 1.4.0? Sign in again to add Gmail.)
 
 The app asks only for read-only calendar, contacts and Gmail access, and the AI sees only what its
@@ -202,7 +202,7 @@ other people — use `npm run release:public` for theirs.
   Windows for your account). For a question to the assistant, the question, its
   memory and what its searches found (up to 50 messages, ~8,000 characters per search) go to the
   provider. With the Claude CLI, they go through the CLI under your Claude account, and the CLI gets
-  only WhatsApp AI's own tools (through a local connection only this PC can reach, with a key made
+  only WhatsApp Edith's own tools (through a local connection only this PC can reach, with a key made
   for that one request).
 - Apart from an AI conversation you start, and the assistant and the AI summary (only into your own
   chat or groups with nobody but you in them), the AI
@@ -218,7 +218,7 @@ other people — use `npm run release:public` for theirs.
 | Alt+A, Enter or the send button | Carry out the `{instructions}` in your message |
 | Alt+Shift+T | Translate (or hide) the messages on screen, even while typing |
 | Ctrl+, | Personal Settings |
-| Ctrl+Q | Quit WhatsApp AI (closing the window keeps it in the tray) |
+| Ctrl+Q | Quit WhatsApp Edith (closing the window keeps it in the tray) |
 | F5 | Reload WhatsApp |
 
 ## Development
@@ -234,7 +234,7 @@ npm run release:public  # installer without it, for publishing → release/publi
 
 - `src/main` — the Electron main process: window, tray, permissions, and the AI: `ai/provider.ts` + `ai/tooluse.ts` (Gemini, Claude
   and OpenAI-style wire formats), `ai/cli.ts` (the Claude CLI) with `mcp-host.ts` and `src/mcp/server.ts`
-  (WhatsApp AI's tools for the CLI), `bg/*` (background reading: the reader, the reading map,
+  (WhatsApp Edith's tools for the CLI), `bg/*` (background reading: the reader, the reading map,
   self-healing), `archive/*` (the encrypted archive and keeping it up to date), `assistant/*` and
   `ai/assistant.ts` (the AI assistant), `summary-run.ts` (the AI summary on background reading),
   `sleep.ts` (the sleep warning), `ai/translate.ts`, `ai/compose.ts` (translate and `{}` prompts), `ai/summary.ts` and `summary.ts`
@@ -250,7 +250,7 @@ npm run release:public  # installer without it, for publishing → release/publi
 - `src/settings` — the Settings window.
 - `npm run e2e` drives the real app with Playwright; `node e2e/real-smoke.mjs` checks that the
   real web.whatsapp.com still loads (QR screen) in the app; `node e2e/probe-summary.mjs` checks what
-  the AI summary relies on against your signed-in WhatsApp (quit WhatsApp AI first; it opens only read chats).
+  the AI summary relies on against your signed-in WhatsApp (quit WhatsApp Edith first; it opens only read chats).
 - `LIVE_GEMINI_KEY=… npx vitest run test/live.test.ts` runs the translation and `{}` prompts
   against the real Gemini.
 - Installer output is built in `C:\dev\whatsapp-ai-build` (`build.directories.output` in
@@ -259,7 +259,7 @@ npm run release:public  # installer without it, for publishing → release/publi
 ## Publishing a release
 
 `npm run release:public`, then on GitHub: **Releases › Draft a new release**, tag `v<version>`,
-attach `release/public/WhatsApp-AI-Setup-<version>.exe`, **Publish release**.
+attach `release/public/WhatsApp-Edith-Setup-<version>.exe`, **Publish release**.
 
 ## Disclaimer and licence
 

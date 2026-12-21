@@ -12,7 +12,7 @@ interface View {
     app: { closeToTray: boolean; startAtLogin: boolean };
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
     google: { email: string; gmail?: boolean };
-    archive: { enabled: boolean; phone: boolean };
+    archive: { enabled: boolean; phone: boolean; phoneQuarters: number };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
   archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; finishedAt: number; waiting?: { why: "phone" | "whatsapp"; until: number } | null } }; healedAt: number | null } | null;
@@ -110,7 +110,7 @@ function render() {
       : `Signed in as ${s.google.email}. Calendar and contacts; Gmail isn't allowed yet: sign in again and allow it.`;
   $<HTMLButtonElement>("googleSignOut").hidden = !view.googleSignedIn;
   $("googleNote").textContent = view.googleClient
-    ? "Google opens in your browser; WhatsApp AI gets read-only access to your calendar, contacts and Gmail."
+    ? "Google opens in your browser; WhatsApp Edith gets read-only access to your calendar, contacts and Gmail."
     : "This copy has no Google client built in: the first time, you're asked for the Google client file (the OAuth client JSON from Google Cloud — see the README). Then Google opens in your browser.";
   $<HTMLButtonElement>("googleSignIn").textContent = view.googleSignedIn ? "Sign in again" : "Sign in with Google";
 
@@ -201,6 +201,9 @@ function renderArchive() {
   const phoneBox = $<HTMLInputElement>("archivePhone");
   phoneBox.checked = s.archive.phone;
   phoneBox.disabled = !s.archive.enabled;
+  const quarters = $<HTMLSelectElement>("archiveQuarters");
+  if (document.activeElement !== quarters) quarters.value = String(s.archive.phoneQuarters);
+  quarters.disabled = !s.archive.enabled;
   phoneBox.closest("label")!.classList.toggle("off", !s.archive.enabled);
   // while it is on and not yet done: what it needs from him
   $("phoneNote").hidden = !(s.archive.enabled && s.archive.phone) || !!a?.progress.phone?.finishedAt;
@@ -226,9 +229,9 @@ function renderArchive() {
     let h = reading
       ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${pct(p.done, p.total)}%)…`
       : fetching
-        ? `Getting older messages from your phone, three months at a time: going back to ${ph.layer === ph.layers - 1 ? `${month(ph.back)} (3 years)` : month(ph.back)}, chat ${num(Math.min(ph.done + 1, ph.total))} of ${num(ph.total)} · ${Math.floor(100 * overall)}% overall… Your phone needs to be on and online.`
+        ? `Getting older messages from your phone, three months at a time: going back to ${month(ph.back)}, chat ${num(Math.min(ph.done + 1, ph.total))} of ${num(ph.total)} · ${Math.floor(100 * overall)}% overall… Your phone needs to be awake and WhatsApp online.`
         : ph.finishedAt
-          ? `All chats are in, with older messages from your phone (up to 3 years), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
+          ? `All chats are in, with older messages from your phone (${s.archive.phoneQuarters} quarters back), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
           : p.finishedAt && !s.archive.phone
             ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Getting older messages from your phone is off${ph.layers ? `: it had gone back to ${month(ph.back)}` : ""}; tick the box to carry on from there. New messages are added as they come.`
           : p.finishedAt
@@ -243,7 +246,7 @@ function renderArchive() {
     if (w)
       $("phoneWaitText").textContent =
         w.why === "phone"
-          ? `Waiting: your phone didn't answer the last few chats (is it on and online?). Trying again at ${clockAt(w.until)}.`
+          ? `Waiting: your phone didn't answer the last few chats (is it awake, with WhatsApp open?). Trying again at ${clockAt(w.until)}.`
           : `Waiting: WhatsApp has paused asking your phone after 10 requests it didn't answer. It starts again around ${clockAt(w.until)}.`;
     $("historyState").className = `small${p.failed.length ? " warn" : ""}`;
   }
@@ -256,7 +259,7 @@ function renderArchive() {
     view.reading === "ok"
       ? `Background reading works.${a?.healedAt ? ` Fixed itself after a WhatsApp update on ${day(a.healedAt)}.` : ""}`
       : view.reading === "update"
-        ? "Background reading needs an update: WhatsApp changed and WhatsApp AI couldn't work out the new format. Reading is paused."
+        ? "Background reading needs an update: WhatsApp changed and WhatsApp Edith couldn't work out the new format. Reading is paused."
         : "Background reading starts once WhatsApp has loaded.";
   $<HTMLButtonElement>("deleteArchive").disabled = !a && !view.archiveProblem;
   $("deleteArchive").title = a ? "" : "Not now: AI search is off";
@@ -566,6 +569,7 @@ async function init() {
   api.onGoto(goto);
   onChange("archiveOn", (_v, el) => ({ archive: { enabled: el.checked } }));
   onChange("archivePhone", (_v, el) => ({ archive: { phone: el.checked } }));
+  $<HTMLSelectElement>("archiveQuarters").addEventListener("change", (e) => void run(api.set({ archive: { phoneQuarters: Number((e.target as HTMLSelectElement).value) } }), "Saved"));
   $("phoneContinue").addEventListener("click", () => void run(api.phoneContinue(), "Asking your phone again"));
   onChange("assistantOn", (_v, el) => ({ assistant: { enabled: el.checked } }));
   $("turnOnSearch").addEventListener("click", () => void run(api.set({ archive: { enabled: true } }), "AI search is on"));
@@ -651,7 +655,7 @@ async function init() {
     if (name !== view.settings.assistant.name) await run(api.set({ assistant: { name, groupId: "", descSet: "" } }));
     b.disabled = true;
     b.textContent = "Creating…";
-    await run(api.createAssistant(), `The group ${name} is ready in WhatsApp`);
+    await run(api.createAssistant(), `The group ${/\bAI$/i.test(name) ? name : `${name} AI`} is ready in WhatsApp`);
     void loadSummary();
     b.disabled = false;
     b.textContent = "Create the group";

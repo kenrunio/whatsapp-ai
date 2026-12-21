@@ -80,8 +80,8 @@ export function readRedirect(url: string, state: string): string {
 }
 
 const PAGE = (msg: string) =>
-  `<!doctype html><meta charset="utf-8"><title>WhatsApp AI</title><body style="font:16px Segoe UI,sans-serif;padding:40px;color:#111b21">` +
-  `<h2 style="color:#008069">WhatsApp AI</h2><p>${msg}</p><p>You can close this tab.</p></body>`;
+  `<!doctype html><meta charset="utf-8"><title>WhatsApp Edith</title><body style="font:16px Segoe UI,sans-serif;padding:40px;color:#111b21">` +
+  `<h2 style="color:#008069">WhatsApp Edith</h2><p>${msg}</p><p>You can close this tab.</p></body>`;
 
 /** Opens Google's sign-in in the browser and waits (up to 5 minutes) for the answer. */
 export async function signIn(): Promise<string> {
@@ -99,7 +99,7 @@ export async function signIn(): Promise<string> {
       }
       try {
         const code = readRedirect(req.url, state);
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE("Signed in. WhatsApp AI can now read your calendar, contacts and Gmail (it never sends or changes anything)."));
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE("Signed in. WhatsApp Edith can now read your calendar, contacts and Gmail (it never sends or changes anything)."));
         resolve({ code, redirectUri });
       } catch (e) {
         res.writeHead(400, { "content-type": "text/html; charset=utf-8" }).end(PAGE((e as Error).message));
@@ -186,7 +186,7 @@ export async function accessToken(force = false): Promise<string> {
   if (!force && cached && cached.until > Date.now()) return cached.token;
   const c = client();
   const refresh = getSecret("googleRefreshToken");
-  if (!c || !refresh) throw new Error("Google isn't connected — sign in to Google in WhatsApp AI's Settings.");
+  if (!c || !refresh) throw new Error("Google isn't connected — sign in to Google in WhatsApp Edith's Settings.");
   const tok = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh, client_id: c.clientId, client_secret: c.clientSecret });
   cached = { token: tok.access_token, until: Date.now() + (tok.expires_in - 60) * 1000 };
   // what Google grants now (Gmail ticked or not, or taken away in his Google account)
@@ -205,7 +205,7 @@ export async function googleGet<T>(url: string): Promise<T> {
     const body = (await r.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string } };
     if (!r.ok) {
       const msg = body.error?.message ?? `HTTP ${r.status}`;
-      if (r.status === 403) throw new Error(`Google refused (${msg}) — sign in to Google again in WhatsApp AI's Settings and allow calendar, contacts and Gmail.`);
+      if (r.status === 403) throw new Error(`Google refused (${msg}) — sign in to Google again in WhatsApp Edith's Settings and allow calendar, contacts and Gmail.`);
       throw new Error(`Google: ${msg}`);
     }
     return body as T;

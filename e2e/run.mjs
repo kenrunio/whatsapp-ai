@@ -24,7 +24,7 @@ const check = (ok, what) => {
   if (!ok) failures++;
 };
 
-// WA_AI_EXE=C:\dev\whatsapp-ai-build\win-unpacked\WhatsApp AI.exe tests the packaged app instead
+// WA_AI_EXE=C:\dev\whatsapp-ai-build\win-unpacked\WhatsApp Edith.exe tests the packaged app instead
 const exe = process.env.WA_AI_EXE;
 const app = await electron.launch({
   executablePath: exe ?? electronPath,
@@ -733,6 +733,10 @@ try {
   check(!(await settings.locator("#archivePhone").isChecked()) && (await settings.locator("#archivePhone").isEnabled()) && (await settings.locator("#phoneNote").isHidden()), "\"Get older messages from your phone\" is off by default, with no note");
   await settings.waitForTimeout(1500);
   check(((await fakeState()).phoneRequests ?? 0) === 0, "…so the phone isn't asked");
+  check((await settings.locator("#archiveQuarters").inputValue()) === "4" && (await settings.locator("#archiveQuarters option").allTextContents()).join(",") === "2,4,6,8,10,12", "…going back 4 quarters unless he picks another even number up to 12");
+  await settings.locator("#archiveQuarters").selectOption("6");
+  await settings.waitForTimeout(400);
+  check(savedSettings().archive.phoneQuarters === 6 && !(await settings.locator("#archivePhone").isChecked()), "…picking 6 is saved (and doesn't tick the box)");
   await settings.locator("#archivePhone").check();
   await settings.locator("#phoneNote").waitFor({ state: "visible", timeout: 3000 });
   check(/notifications/.test(await settings.locator("#phoneNote").textContent()) && savedSettings().archive.phone === true, `ticked: a note suggests turning off WhatsApp's phone notifications and keeping the phone on (${await settings.locator("#phoneNote").textContent()})`);
@@ -747,10 +751,10 @@ try {
   check(savedSettings().archive.phone === true, "…and on again");
   await settings.locator("#assistantName").fill("Edith");
   await settings.locator("#createAssistant").click();
-  await settings.locator("#assistantState", { hasText: "Answering in the group Edith." }).waitFor({ timeout: 15000 });
+  await settings.locator("#assistantState", { hasText: "Answering in the group Edith AI." }).waitFor({ timeout: 15000 });
   const made = await fakeState();
   const EDITH = savedSettings().assistant.groupId;
-  check(made.created.some((c) => c.name === "Edith" && c.id === EDITH) && made.descriptions.some((d) => d.chatId === EDITH && /only answer while .* is on/.test(d.text)), `Create the group: the group Edith, only him in it, with its description (${JSON.stringify(made.descriptions.at(-1))})`);
+  check(made.created.some((c) => c.name === "Edith AI" && c.id === EDITH) && made.descriptions.some((d) => d.chatId === EDITH && /only answer while .* is on/.test(d.text)), `Create the group: the group Edith, only him in it, with its description (${JSON.stringify(made.descriptions.at(-1))})`);
   n = (await fakeState()).sent.length;
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "remember the gate code is 4321", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
@@ -772,9 +776,9 @@ try {
 
   // the AI search button with the assistant set up: opens its group
   await page.bringToFront();
-  await page.evaluate(() => window.__addChat("Edith"));
+  await page.evaluate(() => window.__addChat("Edith AI"));
   await page.locator('#waai-bar [data-act="aisearch"]').click();
-  await page.waitForFunction(() => window.__current === "Edith", null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__current === "Edith AI", null, { timeout: 5000 });
   check((await fakeState()).opened.includes(EDITH), "the AI search button opens the assistant's group");
   await settings.bringToFront();
 
@@ -786,14 +790,14 @@ try {
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
   const thinking = (await fakeState()).sent.at(-1);
-  check(/^\*Edith:\* 💭 [\u2800\u2812]{5}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  check(/^\*Edith:\* 💭 [oO]{7}$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
-  check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
+  check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith AI,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);
 
   // in its group, its answers are drawn like received ones: on the left, white; his own stay on the right
   await page.evaluate(() => {
-    window.__openChat("Edith");
+    window.__openChat("Edith AI");
     window.__fromPhone("what's on tomorrow?");
     window.__fromPhone("Edith: Found: the dinner is at Mashya on Thursday");
   });

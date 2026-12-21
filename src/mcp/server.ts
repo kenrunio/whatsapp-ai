@@ -1,6 +1,6 @@
-// WhatsApp AI's tools for the Claude CLI: a tiny MCP server (stdio, newline-delimited JSON-RPC) that the
+// WhatsApp Edith's tools for the Claude CLI: a tiny MCP server (stdio, newline-delimited JSON-RPC) that the
 // CLI starts for one request. It lists the tools it was given (WAAI_TOOLS) and passes each call to the
-// running WhatsApp AI over a local named pipe, with that request's token. It has no tools of its own.
+// running WhatsApp Edith over a local named pipe, with that request's token. It has no tools of its own.
 // Built to dist/mcp.js and run with Electron's Node (ELECTRON_RUN_AS_NODE=1).
 
 import { connect } from "node:net";
@@ -15,14 +15,14 @@ export interface McpEnv {
 
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: any };
 
-/** One tool call to WhatsApp AI over its pipe. */
+/** One tool call to WhatsApp Edith over its pipe. */
 export function callHost(pipe: string, token: string, feature: string, name: string, args: unknown, timeoutMs = 120_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const sock = connect(pipe);
     let buf = "";
     const timer = setTimeout(() => {
       sock.destroy();
-      reject(new Error("WhatsApp AI didn't answer."));
+      reject(new Error("WhatsApp Edith didn't answer."));
     }, timeoutMs);
     sock.on("connect", () => sock.write(`${JSON.stringify({ token, feature, name, args })}\n`));
     sock.on("data", (d) => {
@@ -36,7 +36,7 @@ export function callHost(pipe: string, token: string, feature: string, name: str
         if (r.error) reject(new Error(String(r.error)));
         else resolve(r.result);
       } catch {
-        reject(new Error("WhatsApp AI sent an unreadable answer."));
+        reject(new Error("WhatsApp Edith sent an unreadable answer."));
       }
     });
     sock.on("error", (e) => {

@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-ai",
-  "productName": "WhatsApp AI",
-  "version": "1.5.8",
+  "productName": "WhatsApp Edith",
+  "version": "1.5.9",
   "private": true,
   "description": "WhatsApp Web on the desktop, with English/Hebrew translation and {} AI instructions",
   "author": "Kenny Green",
@@ -35,7 +35,7 @@
   },
   "build": {
     "appId": "com.ekgir.whatsappai",
-    "productName": "WhatsApp AI",
+    "productName": "WhatsApp Edith",
     "copyright": "Kenny Green",
     "directories": {
       "output": "C:/dev/whatsapp-ai-build"
@@ -53,8 +53,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "WhatsApp AI",
-      "artifactName": "WhatsApp-AI-Setup-${version}.exe"
+      "shortcutName": "WhatsApp Edith",
+      "artifactName": "WhatsApp-Edith-Setup-${version}.exe"
     }
   },
   "dependencies": {

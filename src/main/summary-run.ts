@@ -18,7 +18,7 @@ export const CAP = 300;
 /** a summary he sent this recently (from another PC) means this run isn't needed */
 const ANOTHER_PC_MS = 2 * 60_000;
 
-export const summaryDescription = (pc: string) => `Your WhatsApp summaries. They only come while ${pc} is on and WhatsApp AI is running.`;
+export const summaryDescription = (pc: string) => `Your WhatsApp summaries. They only come while ${pc} is on and WhatsApp Edith is running.`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const when = (ms: number) => {

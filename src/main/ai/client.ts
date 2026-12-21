@@ -16,7 +16,7 @@ export interface AiConfig {
   key: string;
   /** the built-in fake model (tests / demo) */
   demo: boolean;
-  /** Claude CLI only: makes the MCP config that gives a request WhatsApp AI's tools (src/main/mcp-host.ts) */
+  /** Claude CLI only: makes the MCP config that gives a request WhatsApp Edith's tools (src/main/mcp-host.ts) */
   cliTools?: (tools: ToolSpec[], run: ToolRunner) => Promise<{ config: string; allowed: string[]; done: () => void }>;
 }
 

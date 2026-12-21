@@ -262,7 +262,7 @@
       }
       names[Object.keys(names).find((k) => names[k] === from)] = to;
     },
-    // a WhatsApp update that takes the send function away (WhatsApp AI then sends on screen)
+    // a WhatsApp update that takes the send function away (WhatsApp Edith then sends on screen)
     breakSend: () => {
       state.sendBroken = true;
       modules.WAWebSendTextMsgChatAction.saved ??= modules.WAWebSendTextMsgChatAction.sendTextMsgToChat;

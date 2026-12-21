@@ -220,7 +220,7 @@ export function summaryMessages(input: SumInput, ai: SumAi): string[] {
 }
 
 /** A chat-list preview of a summary ("WhatsApp summary · 13:00, Sun 20 Dec"). */
-/** Was this message a summary he sent in the last `minutes` (from WhatsApp AI on another PC)? */
+/** Was this message a summary he sent in the last `minutes` (from WhatsApp Edith on another PC)? */
 export function sentWithin(m: { me: boolean; text: string; time: string; date?: string }, now: Date, minutes: number): boolean {
   if (!m.me || !isSummaryPreview(m.text)) return false;
   const t = /^(\d{1,2}):(\d{2})/.exec(m.time.trim());

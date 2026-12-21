@@ -633,3 +633,13 @@ What this means in the code:
   waits for the list to hold still and to be at least half as long as what is kept (`src/main/bg/settled.ts`);
   the pass itself doesn't start on under half the kept chats and saves nothing if the list never comes. kv
   `phone.v5.*` starts clean (1.5.7 had marked it finished).
+- **1.5.9** (Kenny, 21 December 2026):
+  - The app is called **WhatsApp Edith**. Its data folder stays `%APPDATA%\\WhatsApp AI` (pinned in
+    `src/main/index.ts`), so nothing is lost; the appId and install folder are unchanged.
+  - The phone pass goes back as many quarters as he picks: 2 to 12, even, default 4 ("beyond that is not
+    really relevant for searching and creates too broad a search space"). kv `phone.v5.done` holds when it
+    finished and how many quarters; picking more later carries on from there.
+  - The assistant's group gets "AI" after its name when created (so it isn't taken for a person); she
+    answers under the group's first name only (Edith AI → Edith). The default name is Edith. No "there is no
+    group called…" before a group was ever made.
+  - The thinking line: three large O's sweeping through small ones (ooOOOoo), a step every 667 ms.

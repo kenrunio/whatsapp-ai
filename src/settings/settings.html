@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
-    <title>WhatsApp AI — Personal Settings</title>
+    <title>WhatsApp Edith — Personal Settings</title>
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
@@ -36,7 +36,7 @@
             <li>When it has finished, open a <b>new</b> PowerShell window, type <code>claude</code> and press Enter. Sign in with your Claude account (Pro or Max) when it asks, then close the window.</li>
             <li>Press <b>Test</b> below.</li>
           </ol>
-          <p class="muted small">No API key: it uses your Claude subscription. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp AI's own tools. <a href="#" id="cliGuide">Claude Code's setup guide ↗</a></p>
+          <p class="muted small">No API key: it uses your Claude subscription. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp Edith's own tools. <a href="#" id="cliGuide">Claude Code's setup guide ↗</a></p>
         </div>
         <label id="keyRow">API key
           <span class="row">
@@ -61,8 +61,12 @@
         <label class="check"><input id="archiveOn" type="checkbox" /> Turn on AI search</label>
         <p class="small" id="archiveState"></p>
         <p class="small" id="archiveSize" hidden></p>
-        <label class="check"><input id="archivePhone" type="checkbox" /> Get older messages from your phone</label>
-        <p class="small muted" id="phoneNote" hidden>This takes a few hours. Keep your phone on and online, with WhatsApp open on it. Your phone shows a notification for each batch, so consider turning off WhatsApp's notifications on the phone until it is done.</p>
+        <label class="check"><input id="archivePhone" type="checkbox" /> Get older messages from your phone, up to
+          <select id="archiveQuarters" aria-label="How many quarters back">
+            <option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="8">8</option><option value="10">10</option><option value="12">12</option>
+          </select>
+          quarters back</label>
+        <p class="small muted" id="phoneNote" hidden>This takes a few hours. Keep your phone awake, with WhatsApp open on it. Your phone shows a notification for each batch, so consider turning off WhatsApp's notifications on the phone until it is done.</p>
         <div id="historyBox" hidden>
           <p class="small" id="historyState"></p>
           <progress id="historyBar" max="1" value="0" aria-labelledby="historyState"></progress>
@@ -161,8 +165,8 @@
 
       <section>
         <h2>App</h2>
-        <label class="check"><input id="closeToTray" type="checkbox" /> Closing the window keeps WhatsApp AI running in the tray (notifications keep coming)</label>
-        <label class="check"><input id="startAtLogin" type="checkbox" /> Start WhatsApp AI when Windows starts</label>
+        <label class="check"><input id="closeToTray" type="checkbox" /> Closing the window keeps WhatsApp Edith running in the tray (notifications keep coming)</label>
+        <label class="check"><input id="startAtLogin" type="checkbox" /> Start WhatsApp Edith when Windows starts</label>
         <p class="muted small">Data folder: <code id="dataFolder"></code></p>
       </section>
 

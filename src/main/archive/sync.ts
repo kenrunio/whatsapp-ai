@@ -1,5 +1,5 @@
 // Filling the archive from background reading: live messages, edits and deletions as they come; a
-// catch-up of what came while WhatsApp AI was off (on start, each page load and after self-healing);
+// catch-up of what came while WhatsApp Edith was off (on start, each page load and after self-healing);
 // and once, the history WhatsApp Web on this PC holds — two chats at a time, pausing while WhatsApp
 // AI is busy with something else. Channels and Status are not kept.
 
@@ -35,7 +35,6 @@ const PHONE_PAUSE_MS = 10 * 60_000;
 /** between requests, so the phone isn't rushed */
 const PHONE_GAP_MS = 1500;
 /** WhatsApp's own limit for desktops (Dec 2026: 1,095 days) */
-const PHONE_LIMIT_MS = 3 * 365 * 86_400_000;
 
 interface PhoneState {
   start: number;
@@ -45,21 +44,23 @@ interface PhoneState {
 }
 
 /** How far back each layer goes: the start of each quarter, going back from `start`, then WhatsApp's limit. */
-export function phoneLayers(start: number): number[] {
-  const limit = start - PHONE_LIMIT_MS;
+/** How many quarters back he may choose: even numbers from 2 to 12 (3 years, WhatsApp's own limit). */
+export const clampQuarters = (n: unknown) => Math.max(2, Math.min(12, Math.round(Number(n)) || 4));
+
+/** The start of each quarter going back from `start`, as many as he chose. */
+export function phoneLayers(start: number, quarters: number): number[] {
   const d = new Date(start);
   let y = d.getFullYear();
   let m = Math.floor(d.getMonth() / LAYER_MONTHS) * LAYER_MONTHS;
   const out: number[] = [];
-  for (let t = new Date(y, m, 1).getTime(); t > limit; t = new Date(y, m, 1).getTime()) {
-    out.push(t);
+  for (let i = clampQuarters(quarters); i > 0; i--) {
+    out.push(new Date(y, m, 1).getTime());
     m -= LAYER_MONTHS;
     if (m < 0) {
       m += 12;
       y--;
     }
   }
-  out.push(limit);
   return out;
 }
 
@@ -109,6 +110,8 @@ export class ArchiveSync {
       busy: () => boolean;
       sleep?: (ms: number) => Promise<void>;
       phoneOn?: () => boolean;
+      /** how many quarters back the phone pass goes (his setting; 12 when not given) */
+      quarters?: () => number;
       /** the phone pass's diary: what it did with each chat (counts and kinds only: no names, numbers or text) */
       log?: (entry: Record<string, unknown>) => void;
       /** diagnosis: every step but asking the phone; nothing about the pass is saved */
@@ -154,6 +157,20 @@ export class ArchiveSync {
     if (this.phoneOn() && !this.phoneRunning) void this.phone().catch(() => {});
   }
 
+  private quarters() {
+    return clampQuarters(this.opts.quarters?.() ?? 12);
+  }
+
+  /** when the phone pass finished, and how many quarters back it had gone */
+  private phoneDone(): { at: number; quarters: number } | null {
+    try {
+      const v = JSON.parse(this.archive()?.getKv(PHONE_FLAG) ?? "null");
+      return v && Number(v.at) > 0 ? { at: Number(v.at), quarters: Number(v.quarters) || 0 } : null;
+    } catch {
+      return null;
+    }
+  }
+
   private phoneOn() {
     return this.opts.phoneOn?.() ?? true;
   }
@@ -172,7 +189,8 @@ export class ArchiveSync {
     const failed = this.prog.total ? this.prog.failed : this.retryList().map((c) => c.name);
     // when the whole history was read (0 = not yet)
     const finishedAt = Number(this.archive()?.getKv(HISTORY_FLAG)) || 0;
-    const phoneAt = Number(this.archive()?.getKv(PHONE_FLAG)) || 0;
+    const was = this.phoneDone();
+    const phoneAt = was && was.quarters >= this.quarters() ? was.at : 0;
     return { done: this.prog.done, total: this.prog.total, failed: [...failed], finishedAt, phone: { ...this.phoneProg, finishedAt: phoneAt } };
   }
 
@@ -196,7 +214,8 @@ export class ArchiveSync {
    *  restart carries on; a chat the phone didn't answer is asked again in the next layer (or the next start). */
   async phone(): Promise<void> {
     const a = this.archive();
-    if (!a || !a.getKv(HISTORY_FLAG) || (a.getKv(PHONE_FLAG) && !this.opts.dry) || !this.phoneOn() || this.phoneRunning) return;
+    const was = this.phoneDone();
+    if (!a || !a.getKv(HISTORY_FLAG) || (was && was.quarters >= this.quarters() && !this.opts.dry) || !this.phoneOn() || this.phoneRunning) return;
     this.phoneRunning = true;
     try {
       await this.phonePass(a);
@@ -211,7 +230,9 @@ export class ArchiveSync {
     // also when the archive was replaced meanwhile (deleted, or turned off and on): this pass is the old one's
     const quit = () => this.stopped || !this.phoneOn() || this.archive() !== a;
     const st = this.phoneState();
-    const layers = phoneLayers(st.start);
+    // read afresh at each layer: he may choose more or fewer quarters while it runs
+    const layersNow = () => phoneLayers(st.start, this.quarters());
+    let layers = layersNow();
     const dry = !!this.opts.dry;
     const log = (e: Record<string, unknown>) => this.opts.log?.({ at: new Date().toISOString(), ...e });
     const save = () => !dry && this.archive() === a && a.setKv(PHONE_STATE, JSON.stringify(st));
@@ -233,7 +254,7 @@ export class ArchiveSync {
     all.sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
     log({ pass: "start", dry, chats: all.length, layer: st.layer, layers: layers.length, doneInLayer: st.done.length, finished: st.finished.length });
     let unanswered = 0;
-    for (; st.layer < layers.length; st.layer++, st.done = [], save()) {
+    for (; st.layer < (layers = layersNow()).length; st.layer++, st.done = [], save()) {
       const back = layers[st.layer];
       const finished = new Set(st.finished);
       const pool = all.filter((c) => !finished.has(c.id));
@@ -306,7 +327,7 @@ export class ArchiveSync {
     }
     if (quit()) return;
     log({ pass: "finished" });
-    a.setKv(PHONE_FLAG, String(Date.now()));
+    a.setKv(PHONE_FLAG, JSON.stringify({ at: Date.now(), quarters: st.layer }));
   }
 
   /** One chat, back to `back`: "reached" it, "finished" (the phone has nothing older), "silent" (no answer, or
@@ -419,7 +440,7 @@ export class ArchiveSync {
     for (const m of list) a.addMessage(m);
   }
 
-  /** What came while WhatsApp AI was off or the reader was broken. */
+  /** What came while WhatsApp Edith was off or the reader was broken. */
   catchUp(): Promise<void> {
     this.catching ??= this.doCatchUp().finally(() => (this.catching = null));
     return this.catching;

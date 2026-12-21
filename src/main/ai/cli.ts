@@ -1,7 +1,7 @@
 // The Claude CLI on this computer as the AI (Personal Settings › AI › Claude CLI): one `claude -p` run
 // per request, as KidSafe's server/checker.js does. Its own tools (files, shell, web) are off, and
 // none of the user's settings, hooks or other MCP servers are loaded; a request that needs tools gets
-// only WhatsApp AI's own, through an MCP config made for that request (src/main/mcp-host.ts). The
+// only WhatsApp Edith's own, through an MCP config made for that request (src/main/mcp-host.ts). The
 // prompt goes in on stdin, the answer comes back as the CLI's JSON result.
 
 import { execFile, spawn } from "node:child_process";
@@ -16,7 +16,7 @@ export interface CliOpts {
   model: string;
   /** JSON schema for a structured answer */
   schema?: object;
-  /** an MCP config file with WhatsApp AI's tools for this request */
+  /** an MCP config file with WhatsApp Edith's tools for this request */
   mcpConfig?: string;
   /** the tools it may call (mcp__waai__<name>) */
   allowed?: string[];

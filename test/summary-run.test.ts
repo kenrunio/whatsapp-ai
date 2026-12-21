@@ -167,7 +167,7 @@ describe("runSummary", () => {
     settings = mergeSettings(settings, { summary: { groupId: "" } });
     await run();
     expect(settings.summary.groupId).toBe(SUMS);
-    expect(r.descriptions).toEqual([{ chatId: SUMS, text: "Your WhatsApp summaries. They only come while LAPTOP is on and WhatsApp AI is running." }]);
+    expect(r.descriptions).toEqual([{ chatId: SUMS, text: "Your WhatsApp summaries. They only come while LAPTOP is on and WhatsApp Edith is running." }]);
     await run();
     expect(r.descriptions.length).toBe(1);
   });

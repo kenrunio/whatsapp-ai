@@ -1,4 +1,4 @@
-# WhatsApp AI — notes for Claude
+# WhatsApp Edith — notes for Claude
 
 Electron wrapper of web.whatsapp.com with AI translation and `{}` instructions. README.md has the
 layout; the design record is `docs/superpowers/specs/2026-10-23-whatsapp-ai-design.md`.

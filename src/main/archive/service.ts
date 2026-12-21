@@ -1,4 +1,4 @@
-// The archive while WhatsApp AI runs: open while the setting is on, closed (and optionally deleted)
+// The archive while WhatsApp Edith runs: open while the setting is on, closed (and optionally deleted)
 // when he turns it off. The file is archive.db in the user data folder.
 
 import { app } from "electron";

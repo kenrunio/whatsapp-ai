@@ -50,7 +50,7 @@ const TEXT_KINDS = new Set(["text"]);
 const LIKE_FORWARD = new Set(["contact", "location", "poll"]);
 
 
-export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp AI is running.`;
+export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp Edith is running.`;
 
 interface Job {
   q: BgMsg;
@@ -82,7 +82,12 @@ export class Assistant {
   private get name() {
     return this.s.name.trim();
   }
-  private prefix(name = this.name) {
+  /** who she is: the group's first name ("Edith AI" → Edith; the "AI" is there so the group isn't taken
+   *  for a person) */
+  private get botName() {
+    return botName(this.name);
+  }
+  private prefix(name = this.botName) {
     return `*${name}:*`;
   }
 
@@ -132,6 +137,8 @@ export class Assistant {
       const named = chats.filter((c) => c.isGroup && c.name.trim() === this.name);
       const mine: BgChat[] = [];
       for (const c of named) if (await this.onlyMe(c.id)) mine.push(c);
+      // no group made yet: what to do next, not a complaint that it is missing
+      if (!mine.length && !named.length && !s.groupId) return fail(`Press Create the group to make ${groupName(this.name)}.`);
       if (!mine.length) return fail(named.length ? `The group ${this.name} has other people in it: make one with only you.` : `There is no group called ${this.name} with only you in it.`);
       if (mine.length > 1) return fail(`There are ${mine.length} groups called ${this.name}: rename or leave the others.`);
       found = mine[0];
@@ -153,10 +160,10 @@ export class Assistant {
 
   /** Personal Settings › Create the group: a new group with only him in it, named for the assistant. */
   async createGroup(): Promise<{ ok: boolean; why?: string; chatId?: string }> {
-    const name = this.name;
-    if (!name || /[{}]/.test(name) || name.length > 100) throw new Error("Give the assistant a name first (without { or }).");
+    if (!this.name || /[{}]/.test(this.name) || this.name.length > 96) throw new Error("Give the assistant a name first (without { or }).");
+    const name = groupName(this.name);
     const id = await this.d.reader.call<string>("createGroup", name);
-    this.d.save({ assistant: { groupId: id, descSet: "", lastT: this.now } });
+    this.d.save({ assistant: { name, groupId: id, descSet: "", lastT: this.now } });
     return this.findGroup();
   }
 
@@ -378,14 +385,14 @@ export class Assistant {
               if (dots) clearInterval(dots); // an edit failed: the dots stop, the answer still replaces the line
             })
             .finally(() => (busy = false));
-        }, this.d.dotsEveryMs ?? 1000);
+        }, this.d.dotsEveryMs ?? 667);
       }
       await quiet("typing", groupId, true);
       typing = setInterval(() => void quiet("typing", groupId, true), this.d.typingEveryMs ?? 8000);
       try {
         const memory = this.d.memory();
         const input: AskInput = {
-          name: this.name,
+          name: this.botName,
           myName: this.d.settings().ai.myName,
           clock: clock(this.d.settings().calendar.timeZone, this.now),
           search: !!this.d.archive(),
@@ -445,21 +452,24 @@ function textOf(m: BgMsg): string {
   return m.text.trim() || `(${m.kind})`;
 }
 
-/** The thinking line: "💭" and a short dash sweeping across DOT_FIELD equal-width spots, like Knight Rider:
- *  right, then back left, and so on (each step a WhatsApp edit). Braille cells keep every spot the same width
- *  in any font: ⠀ is the blank, ⠒ (two middle dots) half the dash, so its dots sit close together. */
-export const DOT_FIELD = 5;
-const DASH = 2;
-const BLANK = "\u2800";
-const DOT = "\u2812";
-export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${BLANK.repeat(at)}${DOT.repeat(DASH)}${BLANK.repeat(DOT_FIELD - DASH - at)}`;
+/** The group's name for an assistant called `name`: "AI" after it, so the group isn't taken for a person. */
+export const groupName = (name: string) => (/\bAI$/i.test(name.trim()) ? name.trim() : `${name.trim()} AI`);
+/** Who answers in a group called `group`: its first name only ("Edith AI" → "Edith"). */
+export const botName = (group: string) => group.trim().split(/\s+/)[0] ?? "";
+
+/** The thinking line: "💭" and three large O's sweeping through small ones, like Knight Rider: right, then
+ *  back left, and so on (each step a WhatsApp edit). Always four o's and three O's, so the line keeps its
+ *  width in any font (Kenny, 21 December 2026: the braille dots before it left gaps that read as two eyes). */
+export const DOT_FIELD = 7;
+const DASH = 3;
+export const thinkingLine = (prefix: string, at: number) => `${prefix} 💭 ${"o".repeat(at)}${"O".repeat(DASH)}${"o".repeat(DOT_FIELD - DASH - at)}`;
 /** the dash's place at step n: 0, 1, 2, 3, 2, 1, 0, 1, … */
 export const sweep = (n: number) => {
   const end = DOT_FIELD - DASH;
   const k = n % (2 * end);
   return k <= end ? k : 2 * end - k;
 };
-const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+)$/u.test(rest);
+const isThinkingLine = (rest: string) => /^💭(?: Thinking(?:\.{0,3}|…)|\s*[\u2800\u2804\u2812]+|\s*[oO]{7})$/u.test(rest);
 
 /** Her answers in italics, line by line (WhatsApp's _…_ shows on his phone too, unlike a colour): a
  *  list's or quote's mark stays outside; a line with an _ of its own, or a code block, is left as it is. */

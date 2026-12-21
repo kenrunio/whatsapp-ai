@@ -168,8 +168,8 @@ export function assistantRunner(o: {
     return o.live;
   };
   const gmailAllowed = () => {
-    if (!o.settings.google.email) throw new Error("Google isn't connected: he can sign in to Google in WhatsApp AI's Settings to let you read his Gmail.");
-    if (!o.settings.google.gmail) throw new Error("Gmail isn't allowed yet: he should sign in to Google again in WhatsApp AI's Settings and allow Gmail.");
+    if (!o.settings.google.email) throw new Error("Google isn't connected: he can sign in to Google in WhatsApp Edith's Settings to let you read his Gmail.");
+    if (!o.settings.google.gmail) throw new Error("Gmail isn't allowed yet: he should sign in to Google again in WhatsApp Edith's Settings and allow Gmail.");
   };
   const shortTime = (ms: number) => DateTime.fromMillis(ms, { zone: tz }).toFormat("yyyy-MM-dd HH:mm");
 

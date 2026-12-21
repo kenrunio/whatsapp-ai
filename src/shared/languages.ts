@@ -1,4 +1,4 @@
-// The languages WhatsApp AI can translate between (Settings offers these). `code` is ISO 639-1,
+// The languages WhatsApp Edith can translate between (Settings offers these). `code` is ISO 639-1,
 // used by the detector to tell apart two languages written in the same script; `glyph` is how
 // the language appears on the Translate button.
 

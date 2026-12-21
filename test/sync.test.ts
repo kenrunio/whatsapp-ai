@@ -188,7 +188,7 @@ describe("filling the archive", () => {
     const reads = r.calls.filter((c) => c.op === "messages" && (c.args[1] as { loadEarlier?: boolean }).loadEarlier).map((c) => c.args[0]);
     expect(reads.sort()).toEqual([BOARD, DAN].sort());
   });
-  it("history waits while WhatsApp AI is busy", async () => {
+  it("history waits while WhatsApp Edith is busy", async () => {
     let busy = true;
     let waited = 0;
     const s2 = new ArchiveSync(r, () => a, {
@@ -277,11 +277,14 @@ describe("older messages from the phone, in layers of three months", () => {
   const asked = () => r.calls.filter((c) => c.op === "olderFromPhone").map((c) => c.args[0]);
   it("the layers: the start of each quarter going back, then WhatsApp's 3-year limit", () => {
     const start = new Date(2026, 11, 21, 14).getTime();
-    const l = phoneLayers(start);
+    // 4 quarters unless told otherwise; at most 12
+    expect(phoneLayers(start, 4)).toEqual([new Date(2026, 9, 1), new Date(2026, 6, 1), new Date(2026, 3, 1), new Date(2026, 0, 1)].map((d) => d.getTime()));
+    expect(phoneLayers(start, 99)).toHaveLength(12);
+    expect(phoneLayers(start, 1)).toHaveLength(2);
+    const l = phoneLayers(start, 12);
     expect(l.slice(0, 5)).toEqual([new Date(2026, 9, 1), new Date(2026, 6, 1), new Date(2026, 3, 1), new Date(2026, 0, 1), new Date(2025, 9, 1)].map((d) => d.getTime()));
-    expect(l.at(-2)).toBe(new Date(2024, 0, 1).getTime());
-    expect(l.at(-1)).toBe(start - 3 * 365 * 86_400_000);
-    expect(l).toHaveLength(13);
+    expect(l.at(-1)).toBe(new Date(2024, 0, 1).getTime());
+    expect(l).toHaveLength(12);
   });
   it("only once the history WhatsApp Web holds is read", async () => {
     await s.phone();
@@ -391,6 +394,22 @@ describe("older messages from the phone, in layers of three months", () => {
     for (let i = 0; i < 8; i++) full.push(chat(`9725000001${i}@c.us`, `Old ${i}`, 1));
     await s.phone();
     expect(asked()).toContain(BOARD);
+  });
+  it("goes back only as many quarters as he chose; choosing more later carries on from there", async () => {
+    let quarters = 2;
+    s = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {}, quarters: () => quarters });
+    await s.history();
+    await s.phone();
+    expect(a.search({ words: ["board-0y-a"] }).length).toBe(1);
+    expect(a.search({ words: ["board-2y"] }).length).toBe(0);
+    expect(s.progress().phone).toMatchObject({ layers: 2 });
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+    const n = asked().length;
+    await s.phone();
+    expect(asked().length).toBe(n);
+    quarters = 12;
+    await s.phone();
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
   });
   it("each request says how far back this PC's copy goes, so nothing the phone sent late is left out", async () => {
     await s.history();

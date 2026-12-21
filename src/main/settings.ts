@@ -1,5 +1,5 @@
 // Settings (settings.json) and secrets (secrets.json, each value encrypted with Windows DPAPI via
-// safeStorage) in the app's data folder, %APPDATA%\WhatsApp AI.
+// safeStorage) in the app's data folder, %APPDATA%\WhatsApp Edith.
 
 import type { ConvForm } from "../shared/conversation";
 import { app, safeStorage } from "electron";
@@ -73,6 +73,9 @@ export interface Settings {
     /** get older messages from his phone: his to turn on (off by default: it takes hours and the phone shows
      *  a notification for each batch); off again when the history goes back far enough; on again carries on */
     phone: boolean;
+    /** how many quarters back that goes: 2, 4 (default), 6, 8, 10 or 12 (Kenny, 21 December 2026: beyond a
+     *  year or so it isn't relevant for searching and makes the search space too broad) */
+    phoneQuarters: number;
   };
   /** the AI assistant in a WhatsApp group of his own (src/main/assistant) */
   assistant: {
@@ -104,8 +107,8 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     google: { email: "", gmail: false },
     conversations: { forms: {}, standing: "" },
     summary: structuredClone(SUMMARY_DEFAULTS),
-    archive: { enabled: false, excluded: [], phone: false },
-    assistant: { enabled: false, name: "", groupId: "", answerHere: true, answered: [], descSet: "", lastT: 0 },
+    archive: { enabled: false, excluded: [], phone: false, phoneQuarters: 4 },
+    assistant: { enabled: false, name: "Edith", groupId: "", answerHere: true, answered: [], descSet: "", lastT: 0 },
   };
 }
 
