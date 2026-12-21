@@ -39,6 +39,8 @@ const CATCH_UP_MS = 12 * HOUR;
 const TEXT_KINDS = new Set(["text"]);
 const LIKE_FORWARD = new Set(["contact", "location", "poll"]);
 
+export const ARCHIVE_OFF = "The archive is off: turn it on in Personal Settings to ask me about your WhatsApp.";
+
 export const description = (pc: string) => `Ask me anything about your WhatsApp. I only answer while ${pc} is on and WhatsApp AI is running.`;
 
 interface Job {
@@ -102,7 +104,7 @@ export class Assistant {
 
   private active() {
     const s = this.s;
-    return !this.stopped && s.enabled && s.answerHere && !!this.name && !!s.groupId && !!this.d.archive();
+    return !this.stopped && s.enabled && s.answerHere && !!this.name && !!s.groupId;
   }
 
   private async onlyMe(chatId: string): Promise<boolean> {
@@ -187,7 +189,8 @@ export class Assistant {
       this.pendingForward = null;
     }
     const forwarded = fwd ? fwd.msgs.map(textOf).join("\n\n") : undefined;
-    if (!TEXT_KINDS.has(m.kind) && !m.text.trim()) this.enqueue({ q: m, question: "", reply: "I can only read text." });
+    if (!this.d.archive()) this.enqueue({ q: m, question: "", reply: ARCHIVE_OFF });
+    else if (!TEXT_KINDS.has(m.kind) && !m.text.trim()) this.enqueue({ q: m, question: "", reply: "I can only read text." });
     else this.enqueue({ q: m, question: m.text, forwarded });
   }
 

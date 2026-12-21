@@ -231,6 +231,16 @@ describe("the assistant", () => {
     await a.idle();
     expect(r.sent.length).toBe(2);
   });
+  it("archive off: says so instead of staying silent", async () => {
+    const off = new Assistant({ ...(a as any).d, archive: () => null });
+    const q = msg(GROUP, "when are the tickets?");
+    r.groupMsgs.push(q);
+    off.onEvent({ kind: "msg", msg: q });
+    await off.idle();
+    off.stop();
+    expect(asked).toEqual([]);
+    expect(r.sent.map((x) => x.text)).toEqual(["*Edith:* The archive is off: turn it on in Personal Settings to ask me about your WhatsApp."]);
+  });
   it("not answering from this PC: nothing", async () => {
     settings = mergeSettings(settings, { assistant: { answerHere: false } } as any);
     await ask(msg(GROUP, "q"));

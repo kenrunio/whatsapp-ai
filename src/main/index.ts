@@ -528,7 +528,7 @@ reader.on((e) => assistant.onEvent(e));
 
 /** The assistant: find its group, then answer what was asked while this PC was off. */
 async function assistantStarted() {
-  if (!getSettings().assistant.enabled || !currentArchive() || !reader.healthy) return;
+  if (!getSettings().assistant.enabled || !reader.healthy) return;
   const g = await assistant.findGroup();
   if (g.ok) await assistant.catchUpQuestions();
 }
