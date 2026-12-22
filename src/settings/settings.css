@@ -106,6 +106,7 @@ fieldset.choices label.check .row { margin: 0; }
 /* the About window: terms and what they mean, a readable measure */
 .about main { max-width: 640px; }
 .about p { margin: 0; }
+.about p + p { margin-top: 8px; }
 .about dl { margin: 0; }
 .about dt { font-weight: 600; margin-top: 10px; }
 .about dt:first-child { margin-top: 0; }

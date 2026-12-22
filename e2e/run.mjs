@@ -286,7 +286,7 @@ try {
   check((await page.locator("#menus li").count()) === 0, "choosing About closes the menu");
   const aboutText = await about.locator("body").innerText();
   check((await about.locator("h1").textContent()) === "WhatsApp Edith" && /^Version \d+\.\d+\.\d+$/.test((await about.locator("#version").textContent()) ?? ""), `About names the app and its version (${await about.locator("#version").textContent()})`);
-  check(/Alt\+T/.test(aboutText) && /\{say I'll be ten minutes late\}/.test(aboutText) && /Personal Settings/.test(aboutText) && /not made by WhatsApp or Meta/.test(aboutText), "About says how to translate, give an instruction and reach Personal Settings, and whose app it isn't");
+  check(/Alt\+T/.test(aboutText) && /\{say I'll be ten minutes late\}/.test(aboutText) && /Personal Settings/.test(aboutText) && /no connection to WhatsApp or Meta/.test(aboutText) && /MIT licence/.test(aboutText) && /Safeguards/.test(aboutText), "About says how to translate, give an instruction and reach Personal Settings, whose app it is and isn't, and its safeguards");
   check((await about.locator("a, button, input").count()) === 0 && (await about.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)), "About has nothing to press and no sideways scroll");
   await about.screenshot({ path: path.join(out, "5-about.png") });
   await about.emulateMedia({ colorScheme: "dark" });
