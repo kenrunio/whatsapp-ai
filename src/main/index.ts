@@ -25,6 +25,7 @@ import { AiError, PROVIDERS, Provider, isLocalCli } from "./ai/provider";
 import { TranslationCache, translateTexts } from "./ai/translate";
 import { MIME, ext } from "./files";
 import * as google from "./google/auth";
+import { GOOGLE_SETUP_LINKS } from "./google/clientfile";
 import { ConnectionWatch } from "./connection";
 import { aiConfig, aiReady, defaultModel, getSecret, getSettings, keyName, setSecret, setSettings, type Patch } from "./settings";
 import { CONVERSE_SPECS, SPECS, clock, toolRunner } from "./tools";
@@ -402,6 +403,7 @@ function registerIpc() {
     sleep: sleepNote,
     keys: { gemini: !!getSecret("geminiKey"), claude: !!getSecret("claudeKey"), openai: !!getSecret("openaiKey"), xai: !!getSecret("xaiKey"), cli: true },
     googleClient: !!google.client(),
+    googleOwnClient: google.ownClient(),
     googleSignedIn: google.isSignedIn(),
     providers: PROVIDERS,
     version: app.getVersion(),
@@ -529,6 +531,18 @@ function registerIpc() {
   handle(CH.sImportGoogle, fromSettings, async () => {
     await pickGoogleClient();
     return view();
+  });
+  // a client file dropped on the Set up Google guide
+  handle(CH.sImportGoogleText, fromSettings, (text: unknown) => {
+    google.importClient(String(text ?? "").slice(0, 70_000));
+    return view();
+  });
+  // the guide's pages: only these, by number
+  handle(CH.sOpenGoogleStep, fromSettings, (n: unknown) => {
+    const url = GOOGLE_SETUP_LINKS[Number(n)];
+    if (!url) throw new Error("No such step.");
+    void shell.openExternal(url);
+    return true;
   });
   // no client file yet: ask for it first, then straight on to Google
   handle(CH.sGoogleSignIn, fromSettings, async () => {

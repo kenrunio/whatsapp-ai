@@ -675,3 +675,10 @@ What this means in the code:
   attributes (`railSpot` in dom.ts; the rail's shape was read with `e2e/probe-left-rail.mjs`). **About**
   is the last item of WhatsApp's main menu, under Log out: a window saying what the app is, how to use
   it and what it does not do (`src/settings/about.html`; nothing to press, Escape closes it).
+- **1.5.16, Set up Google** (Kenny, 22 December 2026): with no Google client file (the installer for other
+  people, `npm run release:public`), Personal Settings shows a five-step guide in place of Sign in: each
+  step's button opens its page of Google's console (`GOOGLE_SETUP_LINKS`, opened by number only), and the
+  last takes the downloaded file by button or by drop. A file that isn't a "Desktop app" client is refused
+  when it is added (`checkClientFile`), not later at sign-in. `WA_AI_NO_GOOGLE_CLIENT` runs a build as the
+  public installer does (the end-to-end run). The links are the ones Google's Workspace guides use; the
+  combined enable link was not seen working in a signed-in console.

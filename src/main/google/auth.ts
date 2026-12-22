@@ -7,6 +7,7 @@
 // imported in Settings ("Use another client file…") takes precedence.
 
 import { shell } from "electron";
+import { checkClientFile } from "./clientfile";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -52,8 +53,12 @@ declare const __GOOGLE_CLIENT_JSON__: string | undefined;
 /** Built in at build time ("" when there was no google-client.json; undefined in tests). */
 const EMBEDDED = typeof __GOOGLE_CLIENT_JSON__ === "string" ? __GOOGLE_CLIENT_JSON__ : "";
 
+/** his own client file is in use (not one built into the installer) */
+export const ownClient = () => !!getSecret("googleClient");
+
 export function client(): ClientConfig | null {
-  const s = getSecret("googleClient") || EMBEDDED;
+  // WA_AI_NO_GOOGLE_CLIENT: run as the public installer does (the end-to-end run)
+  const s = getSecret("googleClient") || (process.env.WA_AI_NO_GOOGLE_CLIENT ? "" : EMBEDDED);
   if (!s) return null;
   try {
     return parseClientJson(s);
@@ -63,6 +68,7 @@ export function client(): ClientConfig | null {
 }
 
 export function importClient(text: string) {
+  checkClientFile(text);
   const c = parseClientJson(text);
   setSecret("googleClient", JSON.stringify(c));
 }

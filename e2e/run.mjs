@@ -30,7 +30,8 @@ const app = await electron.launch({
   executablePath: exe ?? electronPath,
   args: exe ? [] : ["."],
   cwd: root,
-  env: { ...process.env, WA_AI_FAKE: "1", WA_AI_USER_DATA: userData, WA_AI_URL: pathToFileURL(path.join(root, "e2e", "fixture", "whatsapp.html")).href },
+  // no built-in Google client, as in the public installer: Personal Settings shows the Set up Google guide
+  env: { ...process.env, WA_AI_FAKE: "1", WA_AI_NO_GOOGLE_CLIENT: "1", WA_AI_USER_DATA: userData, WA_AI_URL: pathToFileURL(path.join(root, "e2e", "fixture", "whatsapp.html")).href },
 });
 try {
   const page = await app.firstWindow();
@@ -311,6 +312,22 @@ try {
   check((await page.locator("#menus li").count()) === 0, "choosing it closes the menu");
   await settings.waitForSelector("#provider");
   check((await settings.locator("#theirLanguage").inputValue()) === "Hebrew", "Settings opens with the languages");
+  // Set up Google: with no client file, the guide shows its five steps; a wrong file is refused, the right one ends the guide
+  const guide = settings.locator("#googleGuide");
+  check((await guide.isVisible()) && (await guide.locator("ol > li").count()) === 5 && (await guide.locator("button[data-step]").count()) === 4 && (await settings.locator("#googleSignIn").isHidden()), "no Google client file: the Set up Google guide shows five steps, four of them opening a Google page, and no Sign in yet");
+  const guideNumbers = await guide.locator("ol > li").evaluateAll((lis) => lis.map((li) => getComputedStyle(li, "::before").content));
+  check(guideNumbers.length === 5 && guideNumbers.every((c) => /counter\(guide\)/.test(c)), `…and each step is numbered (${JSON.stringify(guideNumbers[0])})`);
+  await guide.screenshot({ path: path.join(out, "5-google-guide.png") });
+  const refused = await settings.evaluate(() => window.settingsApi.importGoogleClientText(JSON.stringify({ web: { client_id: "1", client_secret: "s" } })));
+  check(!refused.ok && /Desktop app/.test(refused.error) && (await guide.isVisible()), `a "Web application" client file is refused (${JSON.stringify(refused.error)})`);
+  await settings.locator("#googleDrop").evaluate((el) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([JSON.stringify({ installed: { client_id: "1-abc.apps.googleusercontent.com", client_secret: "s" } })], "client_secret.json", { type: "application/json" }));
+    el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await settings.locator("#googleSignIn").waitFor({ state: "visible", timeout: 3000 });
+  check((await guide.isHidden()) && /hasn't verified this app/.test((await settings.locator("#googleNote").textContent()) ?? ""), "dropping a Desktop app client file ends the guide: Sign in with Google shows, with what Google's warning means");
+  await settings.screenshot({ path: path.join(out, "5-google-ready.png") });
   await settings.locator("#test").click();
   await settings.waitForSelector("#testResult.ok", { timeout: 15000 });
   check((await settings.locator("#testResult").textContent()).startsWith("✓ Google Gemini"), "Settings › Test reaches the model");

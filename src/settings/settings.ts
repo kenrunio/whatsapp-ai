@@ -22,6 +22,7 @@ interface View {
   sleep: string | null;
   keys: Record<Provider, boolean>;
   googleClient: boolean;
+  googleOwnClient: boolean;
   googleSignedIn: boolean;
   providers: Record<Provider, { label: string; defaultModel: string }>;
   version: string;
@@ -35,6 +36,8 @@ interface Api {
   testAi(p: Provider, model: string, key: string): Promise<R<string>>;
   listModels(p: Provider, key: string): Promise<R<{ models: { id: string; label: string }[]; recommended: string | null }>>;
   importGoogleClient(): Promise<R<View>>;
+  importGoogleClientText(text: string): Promise<R<View>>;
+  openGoogleStep(n: number): Promise<R<boolean>>;
   googleSignIn(): Promise<R<View>>;
   googleSignOut(): Promise<R<View>>;
   addFolder(): Promise<R<View>>;
@@ -114,9 +117,16 @@ function render() {
       ? `Signed in as ${s.google.email}. Calendar, contacts and Gmail.`
       : `Signed in as ${s.google.email}. Calendar and contacts; Gmail isn't allowed yet: sign in again and allow it.`;
   $<HTMLButtonElement>("googleSignOut").hidden = !view.googleSignedIn;
-  $("googleNote").textContent = view.googleClient
-    ? "Google opens in your browser; WhatsApp Edith gets read-only access to your calendar, contacts and Gmail."
-    : "This copy has no Google client built in: the first time, you're asked for the Google client file (the OAuth client JSON from Google Cloud — see the README). Then Google opens in your browser.";
+  // no client file (the installer for other people): the guide, and nothing to sign in with yet
+  $("googleGuide").hidden = view.googleClient;
+  $<HTMLButtonElement>("googleSignIn").hidden = !view.googleClient;
+  $<HTMLButtonElement>("importGoogle").hidden = !view.googleClient;
+  if (!view.googleClient) $("googleState").textContent = "";
+  $("googleNote").textContent = !view.googleClient
+    ? ""
+    : view.googleOwnClient && !view.googleSignedIn
+      ? "Google opens in your browser and says it hasn't verified this app: it is your own project, so choose Continue, then tick calendar, contacts and Gmail. WhatsApp Edith gets read-only access."
+      : "Google opens in your browser; WhatsApp Edith gets read-only access to your calendar, contacts and Gmail.";
   $<HTMLButtonElement>("googleSignIn").textContent = view.googleSignedIn ? "Sign in again" : "Sign in with Google";
 
   $("timeZone").value = s.calendar.timeZone;
@@ -568,6 +578,31 @@ async function init() {
     if (r.ok) await loadModels();
   });
   $("importGoogle").addEventListener("click", () => void run(api.importGoogleClient()));
+  // the Set up Google guide: each step's page, a tick once it was opened, and the file by button or by drop
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#googleGuide button[data-step]")) {
+    b.addEventListener("click", async () => {
+      const r = await api.openGoogleStep(Number(b.dataset.step));
+      if (!r.ok) return toast(r.error, true);
+      b.closest("li")?.classList.add("done");
+    });
+  }
+  $("googleChoose").addEventListener("click", () => void run(api.importGoogleClient()));
+  const drop = $("googleDrop");
+  for (const type of ["dragenter", "dragover"]) {
+    drop.addEventListener(type, (e) => {
+      e.preventDefault();
+      drop.classList.add("over");
+    });
+  }
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    drop.classList.remove("over");
+    const file = (e as DragEvent).dataTransfer?.files[0];
+    if (!file) return;
+    if (file.size > 65_536) return toast("That isn't a Google client file. Use the JSON downloaded when you created the Desktop app client.", true);
+    await run(api.importGoogleClientText(await file.text()), "Client file added. Now sign in with Google.");
+  });
   $("googleSignIn").addEventListener("click", async () => {
     const btn = $<HTMLButtonElement>("googleSignIn");
     btn.disabled = true;

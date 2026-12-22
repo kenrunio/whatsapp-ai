@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("settingsApi", {
   testAi: call(CH.sTestAi),
   listModels: call(CH.sListModels),
   importGoogleClient: call(CH.sImportGoogle),
+  importGoogleClientText: call(CH.sImportGoogleText),
+  openGoogleStep: call(CH.sOpenGoogleStep),
   googleSignIn: call(CH.sGoogleSignIn),
   googleSignOut: call(CH.sGoogleSignOut),
   addFolder: call(CH.sAddFolder),

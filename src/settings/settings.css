@@ -112,3 +112,14 @@ fieldset.choices label.check .row { margin: 0; }
 .about dt:first-child { margin-top: 0; }
 .about dd { margin: 2px 0 0; color: var(--text); }
 .about code { word-break: normal; }
+
+/* Set up Google: each step's number (a tick once its page was opened), its text, and its button beside it */
+ol.guide { list-style: none; padding-left: 0; counter-reset: guide; }
+ol.guide li { display: grid; grid-template-columns: 20px 1fr auto; gap: 6px 10px; align-items: center; counter-increment: guide; }
+ol.guide li::before { content: counter(guide) "."; align-self: start; font-weight: 600; color: var(--muted); }
+ol.guide li.done::before { content: "✓"; color: var(--accent); }
+ol.guide li > div { min-width: 0; }
+ol.guide button { margin: 0; white-space: nowrap; }
+.drop { grid-column: 2 / -1; border: 1px dashed var(--muted); border-radius: 8px; padding: 12px; display: flex; gap: 10px; align-items: center; }
+.drop.over { border-color: var(--accent); border-style: solid; }
+@media (max-width: 560px) { ol.guide li { grid-template-columns: 20px 1fr; } ol.guide li > button { grid-column: 2; justify-self: start; } }

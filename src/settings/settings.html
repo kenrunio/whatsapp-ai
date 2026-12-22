@@ -143,6 +143,31 @@
       <section>
         <h2>Google Calendar, Contacts and Gmail</h2>
         <p class="muted">For {instructions} like {two free slots next week} or {Dan's mobile number}, and for your AI assistant (it can also search and read your Gmail). Read-only: nothing is ever sent or changed.</p>
+        <div id="googleGuide" hidden>
+          <p><b>Set up Google</b> (once, about five minutes, free). Google asks each person to register their own copy of the app. Each button opens the page for its step in your browser.</p>
+          <ol class="steps guide">
+            <li>
+              <div><b>Turn on the three APIs.</b> Sign in with the Google account whose calendar you want, create a project (any name), and press <b>Enable</b>. It turns on Calendar, People and Gmail.</div>
+              <button type="button" data-step="0">Open Google Cloud ↗</button>
+            </li>
+            <li>
+              <div><b>Name the app.</b> Press <b>Get started</b>. App name: WhatsApp Edith. Support and contact email: your own. Audience: <b>External</b>. Agree, then <b>Create</b>.</div>
+              <button type="button" data-step="1">Open Branding ↗</button>
+            </li>
+            <li>
+              <div><b>Add yourself.</b> Under <b>Test users</b>, add your own Gmail address. Then press <b>Publish app</b>, so Google doesn't ask you to sign in again every 7 days.</div>
+              <button type="button" data-step="2">Open Audience ↗</button>
+            </li>
+            <li>
+              <div><b>Create the client.</b> <b>Create client</b> › Application type: <b>Desktop app</b> › <b>Create</b> › <b>Download JSON</b>.</div>
+              <button type="button" data-step="3">Open Clients ↗</button>
+            </li>
+            <li>
+              <div><b>Add the file here.</b> Drop the downloaded file on this box, or choose it.</div>
+              <div id="googleDrop" class="drop"><button id="googleChoose" type="button" class="primary">Choose the file…</button> <span class="muted small">or drop it here</span></div>
+            </li>
+          </ol>
+        </div>
         <p id="googleState"></p>
         <div class="row">
           <button id="googleSignIn" type="button" class="primary">Sign in with Google</button>

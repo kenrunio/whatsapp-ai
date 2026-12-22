@@ -95,6 +95,8 @@ export const CH = {
   sTestAi: "settings:testAi",
   sListModels: "settings:listModels",
   sImportGoogle: "settings:importGoogleClient",
+  sImportGoogleText: "settings:importGoogleClientText",
+  sOpenGoogleStep: "settings:openGoogleStep",
   sGoogleSignIn: "settings:googleSignIn",
   sGoogleSignOut: "settings:googleSignOut",
   sAddFolder: "settings:addFolder",

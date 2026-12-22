@@ -162,7 +162,9 @@ Your API key and Google sign-in are encrypted with Windows (DPAPI) in
 The `{…}` instructions can look things up in your Google Calendar and Contacts, and the AI assistant
 can also search and read your Gmail (all read-only). For
 that the app needs a Google **OAuth client file** — a small JSON file from Google Cloud that
-identifies your copy of the app to Google. It's free and takes about ten minutes, once:
+identifies your copy of the app to Google. It's free and takes a few minutes, once. **Personal Settings ›
+Google** walks you through it (**Set up Google**: a button per step opens the right page, and the last step
+takes the file); the same steps in full:
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in with the Google
    account whose calendar you want to use, and create a project (any name, e.g. "WhatsApp Edith").
