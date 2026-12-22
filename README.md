@@ -100,6 +100,8 @@ PC (no key: your own subscription; slower):
   fields only, never code), checks that against messages it already knows, and reads on. If WhatsApp's
   own send breaks, the assistant and the summary send on screen instead (opening only their own
   group). If it can't fix itself, a notification says background reading needs an update.
+- **Personal Settings** opens from the sliders icon in WhatsApp's left bar (just above Meta AI) or from the
+  menu above the chat list, which also has **About** under Log out: what the app is and how to use it.
 - Calls use WhatsApp's own video and call icons in the chat's top bar.
 - Closing the window keeps WhatsApp Edith running in the tray, so messages keep arriving. To quit it:
   right-click its taskbar button › **Quit WhatsApp Edith**, the tray icon › **Quit**, or Ctrl+Q.

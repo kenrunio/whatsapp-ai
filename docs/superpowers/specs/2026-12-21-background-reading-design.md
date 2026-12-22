@@ -670,3 +670,8 @@ What this means in the code:
 - **1.5.15** (Kenny, 22 December 2026): the thinking line is the typing-bubble wave, `● • •` → `• ● •` →
   `• • ●` and back, with no 💭 (the cloud with small dots looked faint). It goes out as `• • •` and is
   edited at once, as before.
+- **1.5.16** (Kenny, 22 December 2026): Personal Settings is also an icon in WhatsApp's left rail, just
+  above Meta AI (no Meta AI: at the rail's end), a copy of one of the rail's own buttons without its tab
+  attributes (`railSpot` in dom.ts; the rail's shape was read with `e2e/probe-left-rail.mjs`). **About**
+  is the last item of WhatsApp's main menu, under Log out: a window saying what the app is, how to use
+  it and what it does not do (`src/settings/about.html`; nothing to press, Escape closes it).

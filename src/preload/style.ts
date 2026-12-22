@@ -150,5 +150,6 @@ export const ICONS: Record<string, string> = {
     '<path d="M 12 5.2 C 13.01 3.6 15.81 3.3 17.04 4.9 19.17 4.8 20.62 6.5 20.06 8.1 21.97 8.9 22.3 11.2 20.96 12.4 22.19 13.7 21.74 15.9 19.84 16.6 19.95 18.5 17.82 19.8 15.81 19.2 14.8 20.6 12.78 20.6 12 19.4"/>' +
     '</g>' +
     '<g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="16.4" cy="16" r="3.6" stroke-width="2"/><path d="M19.1 18.7 22 21.6" stroke-width="2.5"/></g></svg>',
+  about: svg("M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"),
   settings: svg("M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"),
 };

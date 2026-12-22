@@ -537,3 +537,32 @@ describe("WhatsApp's main menu", () => {
     expect(logOutItem(menu(["Contact info", "Select messages", "Close chat"]))).toBeNull();
   });
 });
+
+describe("WhatsApp's left rail", () => {
+  const item = (label: string, inner: string, badge = "", pressed = false) =>
+    `<div><span><div><button aria-label="${label}" aria-pressed="${pressed}" type="button" data-navbar-item="true" data-navbar-item-selected="${pressed}">${inner}</button>${badge}</div></span></div>`;
+  const svg = '<div><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M0 0"></path></svg></span></div>';
+  const rail = (extra: string) =>
+    `<div id="rail">${item("Chats", svg, '<div><span role="status">3</span></div>', true)}${item("Status", svg, '<div><span role="status"></span></div>')}${item("Communities", svg)}<hr>${extra}</div>`;
+  it("where our button goes: before Meta AI's item, shaped like the last ordinary button that isn't the open tab", async () => {
+    const { railSpot } = await import("../src/preload/dom");
+    document.body.innerHTML = rail(item("Meta AI", "<img>") + item("Muse", "<div><img></div>"));
+    const spot = railSpot()!;
+    expect(spot.before?.querySelector("button")?.getAttribute("aria-label")).toBe("Meta AI");
+    expect(spot.before?.parentElement?.id).toBe("rail");
+    expect(spot.template.querySelector("button")?.getAttribute("aria-label")).toBe("Communities");
+    expect(spot.rail.id).toBe("rail");
+  });
+  it("no Meta AI in the rail: at the end of it", async () => {
+    const { railSpot } = await import("../src/preload/dom");
+    document.body.innerHTML = rail("");
+    const spot = railSpot()!;
+    expect(spot.before).toBeNull();
+    expect(spot.template.querySelector("button")?.getAttribute("aria-label")).toBe("Communities");
+  });
+  it("no rail (signing in, or WhatsApp changed it): nothing", async () => {
+    const { railSpot } = await import("../src/preload/dom");
+    document.body.innerHTML = `<div><button aria-label="Chats" data-navbar-item="true"></button></div>`;
+    expect(railSpot()).toBeNull();
+  });
+});

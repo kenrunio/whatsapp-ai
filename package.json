@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-ai",
   "productName": "WhatsApp Edith",
-  "version": "1.5.15",
+  "version": "1.5.16",
   "private": true,
   "description": "WhatsApp Web on the desktop, with English/Hebrew translation and {} AI instructions",
   "author": "Kenny Green",

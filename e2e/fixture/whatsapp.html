@@ -36,6 +36,10 @@
     <style>
       body { margin: 0; font: 14px "Segoe UI", sans-serif; background: #efeae2; }
       #app { display: flex; height: 100vh; }
+      #rail { width: 64px; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 10px; }
+      #rail button { width: 40px; height: 40px; border: 0; border-radius: 9999px; background: none; display: flex; align-items: center; justify-content: center; }
+      #rail button[aria-pressed="true"] { background: #d9dbdf; }
+      #rail hr { width: 32px; border: 0; border-top: 1px solid #d1d7db; }
       #side { width: 300px; background: #fff; border-right: 1px solid #ddd; }
       #main { flex: 1; display: flex; flex-direction: column; }
       header { height: 64px; background: #fff; display: flex; align-items: center; padding: 0 16px; font-weight: 600; }
@@ -62,6 +66,18 @@
   </head>
   <body>
     <div id="app">
+      <!-- WhatsApp's left rail, as on the real one (22 Dec 2026): each button in div > span > div, the ones
+           with unread counts followed by a role="status" badge; a rule, then Meta AI and Muse (pictures, no svg) -->
+      <div id="rail">
+        <div><span><div><button aria-label="Chats" aria-pressed="true" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="true" data-navbar-item-index="0"><div><div><div><span aria-hidden="true"><svg viewBox="0 0 24 24" height="24" width="24"><title>ic</title><path d="M0 0h24v24H0z"></path></svg></span></div><div></div></div></div></button><div><span role="status">3</span></div></div></span></div>
+        <div><span><div><button aria-label="Calls" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false"><div><div><div><span aria-hidden="true"><svg viewBox="0 0 24 24" height="24" width="24"><title>ic</title><path d="M0 0h24v24H0z"></path></svg></span></div><div></div></div></div></button></div></span></div>
+        <div><span><div><button aria-label="Status" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false" data-navbar-item-index="1"><div><div><div><span aria-hidden="true"><svg viewBox="0 0 24 24" height="24" width="24"><title>ic</title><path d="M0 0h24v24H0z"></path></svg></span></div><div></div></div></div></button><div><span role="status"></span></div></div></span></div>
+        <div><span><div><button aria-label="Channels" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false" data-navbar-item-index="2"><div><div><div><span aria-hidden="true"><svg viewBox="0 0 24 24" height="24" width="24"><title>ic</title><path d="M0 0h24v24H0z"></path></svg></span></div><div></div></div></div></button><div><span role="status"></span></div></div></span></div>
+        <div><span><div><button aria-label="Communities" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false" data-navbar-item-index="3"><div><div><div><span aria-hidden="true"><svg viewBox="0 0 24 24" height="24" width="24"><title>ic</title><path d="M0 0h24v24H0z"></path></svg></span></div><div></div></div></div></button></div></span></div>
+        <hr>
+        <div><span><div><button aria-label="Meta AI" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false" data-navbar-item-index="4"><img alt="" draggable="false" tabindex="-1"></button></div></span></div>
+        <div><span><div><button aria-label="Muse" aria-pressed="false" tabindex="-1" type="button" data-navbar-item="true" data-navbar-item-selected="false"><div aria-hidden="true"><img alt="" draggable="false"></div></button></div></span></div>
+      </div>
       <div id="side">
         <div role="button" aria-label="New chat" id="new-chat" style="cursor: pointer">✎</div>
         <div role="button" aria-label="Menu" id="side-menu" style="cursor: pointer">⋮</div>

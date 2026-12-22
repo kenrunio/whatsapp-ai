@@ -57,6 +57,7 @@ export const CH = {
   translateOut: "wa:translateOut",
   review: "wa:review",
   openSettings: "wa:openSettings",
+  openAbout: "wa:openAbout",
   /** the AI search button at the top of the chat list: open the assistant's group, or Personal Settings where it is set up */
   aiSearch: "wa:aiSearch",
   /** main → Personal Settings: show this section ("ai", "assistant") */

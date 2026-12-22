@@ -623,6 +623,31 @@ export function openRow(row: HTMLElement): void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** WhatsApp's left rail (Chats, Calls, Status, …, a rule, Meta AI): each button carries data-navbar-item and
+ *  sits in its own item (div > span > div > button; a role="status" badge may follow the button), the items
+ *  side by side in the rail (read from the real one, 22 December 2026). Where a button of ours goes: before
+ *  Meta AI's item (null: at the rail's end), shaped like `template`, the last ordinary (svg) button before
+ *  that which isn't the open tab. Null when there is no rail. */
+export function railSpot(): { rail: HTMLElement; before: HTMLElement | null; template: HTMLElement } | null {
+  const buttons = [...document.querySelectorAll<HTMLElement>("button[data-navbar-item]")];
+  if (buttons.length < 2) return null;
+  // a button's item: its ancestor that sits beside the other buttons' items
+  const itemOf = (b: HTMLElement) => {
+    let el: HTMLElement = b;
+    while (el.parentElement && el.parentElement.querySelectorAll("button[data-navbar-item]").length < 2) el = el.parentElement;
+    return el.parentElement ? el : null;
+  };
+  const first = itemOf(buttons[0]);
+  const rail = first?.parentElement;
+  if (!first || !rail) return null;
+  const items = buttons.map(itemOf).filter((i): i is HTMLElement => !!i && i.parentElement === rail && !i.dataset.waai);
+  const metaAi = items.find((i) => /^meta ai$/i.test(i.querySelector("button[data-navbar-item]")?.getAttribute("aria-label") ?? "")) ?? null;
+  const ordinary = (metaAi ? items.slice(0, items.indexOf(metaAi)) : items).filter((i) => i.querySelector("button[data-navbar-item] svg"));
+  const template = [...ordinary].reverse().find((i) => i.querySelector("button[data-navbar-item]")?.getAttribute("aria-pressed") !== "true") ?? ordinary.at(-1);
+  if (!template) return null;
+  return { rail, before: metaAi, template };
+}
+
 /** A menu item's label, without its icon's hidden title ("mark as unread" in an svg <title>). */
 export const menuItemLabel = (li: Element) => textOf(li).replace(DIR_MARKS, "").trim();
 

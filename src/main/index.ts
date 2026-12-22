@@ -68,6 +68,7 @@ app.setAppUserModelId(app.isPackaged ? "com.ekgir.whatsappai" : "com.ekgir.whats
 const asset = (f: string) => path.join(__dirname, "assets", f);
 let win: BrowserWindow | null = null;
 let settingsWin: BrowserWindow | null = null;
+let aboutWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
@@ -349,6 +350,9 @@ function registerIpc() {
   ipcMain.on(CH.openSettings, (e) => {
     if (e.sender === win?.webContents) openSettings();
   });
+  ipcMain.on(CH.openAbout, (e) => {
+    if (e.sender === win?.webContents) openAbout();
+  });
   // the AI search button: the assistant's group, or Personal Settings at what still needs setting up
   handle(CH.aiSearch, fromWhatsApp, async () => {
     const st = getSettings();
@@ -547,6 +551,32 @@ function registerIpc() {
 }
 
 // ---- windows -------------------------------------------------------------------------------------
+
+/** About: what the app is and how to use it (a page with nothing to press; Escape closes it). */
+function openAbout() {
+  if (aboutWin) {
+    aboutWin.show();
+    aboutWin.focus();
+    return;
+  }
+  aboutWin = new BrowserWindow({
+    width: 600,
+    height: 760,
+    parent: win ?? undefined,
+    title: "About WhatsApp Edith",
+    icon: asset("icon.png"),
+    autoHideMenuBar: true,
+    minimizable: false,
+    maximizable: false,
+    backgroundColor: "#f0f2f5",
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  aboutWin.setMenu(null);
+  aboutWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  aboutWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  void aboutWin.loadFile(path.join(__dirname, "about.html"), { hash: app.getVersion() });
+  aboutWin.on("closed", () => (aboutWin = null));
+}
 
 /** Personal Settings, at a section ("ai", "assistant") when one is given. */
 function openSettings(section = "") {
@@ -1030,6 +1060,7 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: "Open WhatsApp Edith", click: showMain },
       { label: "Personal Settings…", click: () => openSettings() },
+      { label: "About", click: openAbout },
       { type: "separator" },
       { label: "Quit", click: quit },
     ]),
@@ -1070,15 +1101,7 @@ function createMenu() {
         submenu: [
           {
             label: "About WhatsApp Edith",
-            click: () =>
-              void dialog.showMessageBox(win!, {
-                type: "info",
-                title: "WhatsApp Edith",
-                message: `WhatsApp Edith ${app.getVersion()}`,
-                detail:
-                  "WhatsApp Web with translation and {} AI instructions.\n\n" +
-                  "Alt+T  translate (the chat when the box is empty, else your message)\nAlt+E  back to what you typed\nAlt+A  carry out {instructions}\nAlt+Shift+T  translate the chat",
-              }),
+            click: openAbout,
           },
         ],
       },

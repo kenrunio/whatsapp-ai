@@ -14,7 +14,7 @@ import { isIn } from "../shared/lang";
 import { language } from "../shared/languages";
 import { hasInstructions } from "../shared/text";
 import { Note, sameChat, shouldShow } from "../shared/notify";
-import { attachFiles, logOutItem, showAsReceived, undoReceived, receivedRows, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
+import { attachFiles, railSpot, logOutItem, showAsReceived, undoReceived, receivedRows, isGroupChat, chatContext, chatName, chatRowAt, openRow, rowNamed, composer, composerText, dateOf, dayFirst, headerSlot, isHeaderMenuButton, isMessageField, isPinnedChat, mainPanel, messageFields, messages, messageScroller, messageTimes, olderMessagesNotice, openMenuItems, rowName, rows, sendButton, sendButtonAt, setComposerText, type MessageEl } from "./dom";
 import { CSS, ICONS, swap } from "./style";
 import { setupConversation } from "./conversation";
 import { setupSummary } from "./summary";
@@ -247,7 +247,7 @@ function updateBarLabels() {
 }
 
 // ---- our items in WhatsApp's menus --------------------------------------------------------------------------
-// "Personal Settings" goes just above Log out in WhatsApp's main menu (the ⋮ above the chat list); "Always notify" follows "Mute notifications" in a chat
+// "Personal Settings" goes just above Log out in WhatsApp's main menu (the ⋮ above the chat list) and "About" under it; "Always notify" follows "Mute notifications" in a chat
 // list row's menu (right-click, or the row's arrow). Each is a copy of one of WhatsApp's own items.
 
 let headerMenuAt = 0;
@@ -291,6 +291,38 @@ function menuItem(template: HTMLElement, kind: string, icon: string, label: stri
   return item;
 }
 
+/** Personal Settings in WhatsApp's left rail, just above Meta AI: a copy of one of the rail's own buttons
+ *  with our icon. Put back when WhatsApp redraws the rail. */
+function placeRailButton() {
+  if (document.querySelector('[data-waai="rail-settings"]')) return;
+  const spot = railSpot();
+  if (!spot) return;
+  const item = spot.template.cloneNode(true) as HTMLElement;
+  const button = item.querySelector<HTMLElement>("button[data-navbar-item]");
+  const svg = button?.querySelector("svg");
+  if (!button || !svg) return;
+  item.dataset.waai = "rail-settings";
+  item.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+  // not one of WhatsApp's own tabs (it counts and selects those), and no unread badge
+  for (const a of ["data-navbar-item", "data-navbar-item-index", "data-navbar-item-selected"]) button.removeAttribute(a);
+  item.querySelectorAll('[role="status"]').forEach((b) => (b.parentElement && b.parentElement !== button.parentElement && !b.parentElement.contains(button) ? b.parentElement : b).remove());
+  button.setAttribute("aria-label", SETTINGS_ITEM);
+  button.setAttribute("aria-pressed", "false");
+  button.title = SETTINGS_ITEM;
+  svg.outerHTML = ICONS.settings.replace("<svg ", `<svg width="${svg.getAttribute("width") ?? 24}" height="${svg.getAttribute("height") ?? 24}" `);
+  button.addEventListener(
+    "click",
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ipcRenderer.send(CH.openSettings);
+    },
+    true,
+  );
+  if (spot.before) spot.before.before(item);
+  else spot.rail.append(item);
+}
+
 /** A WhatsApp menu is opening: add our item to it. */
 function addMenuItems() {
   const items = openMenuItems();
@@ -302,6 +334,9 @@ function addMenuItems() {
     const template = items[items.indexOf(logOut) - 1] ?? logOut;
     const item = menuItem(template, "settings", ICONS.settings, SETTINGS_ITEM, () => ipcRenderer.send(CH.openSettings));
     if (item) logOut.before(item);
+    // About goes last, under Log out
+    const about = menuItem(template, "about", ICONS.about, "About", () => ipcRenderer.send(CH.openAbout));
+    if (about) logOut.after(about);
   } else if (rowMenu && now - rowMenu.at < 2000 && rowMenu.at > headerMenuAt) {
     const chat = rowMenu.chat;
     const on = status.notifications.always.some((c) => sameChat(c, chat));
@@ -806,6 +841,7 @@ function start() {
       pending = false;
       decorate();
       addMenuItems();
+      placeRailButton();
     });
   }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener(

@@ -27,7 +27,9 @@ await Promise.all([
   build({ ...common, sourcemap: false, entryPoints: ["src/preload/whatsapp.ts"], outfile: "dist/preload-whatsapp.js", platform: "node", format: "cjs", external: ["electron"] }),
   build({ ...common, entryPoints: ["src/settings/preload.ts"], outfile: "dist/preload-settings.js", platform: "node", format: "cjs", external: ["electron"] }),
   build({ ...common, entryPoints: ["src/settings/settings.ts"], outfile: "dist/settings.js", platform: "browser", format: "iife" }),
+  build({ ...common, entryPoints: ["src/settings/about.ts"], outfile: "dist/about.js", platform: "browser", format: "iife" }),
 ]);
 cpSync("src/settings/settings.html", "dist/settings.html");
+cpSync("src/settings/about.html", "dist/about.html");
 cpSync("src/settings/settings.css", "dist/settings.css");
 cpSync("assets", "dist/assets", { recursive: true });

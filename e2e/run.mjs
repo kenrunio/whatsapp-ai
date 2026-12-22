@@ -265,7 +265,37 @@ try {
   await page.keyboard.press("Backspace");
   await page.evaluate(() => document.querySelector("#main").append(window.__footer));
 
-  // Settings: in WhatsApp's main menu (the ⋮ above the chat list), just above Log out; not in a chat's ⋮ menu
+  // Settings: an icon in WhatsApp's left rail, just above Meta AI, looking like the rail's own buttons
+  const railBtn = page.locator('#rail [data-waai="rail-settings"] button');
+  await railBtn.waitFor({ timeout: 5000 });
+  const railNow = await page.locator("#rail button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+  check(railNow.indexOf("Personal Settings") === railNow.indexOf("Meta AI") - 1 && railNow.filter((l) => l === "Personal Settings").length === 1, `the left rail has Personal Settings just above Meta AI, once (${JSON.stringify(railNow)})`);
+  const railLook = await railBtn.evaluate((b) => ({ title: b.title, pressed: b.getAttribute("aria-pressed"), nav: b.hasAttribute("data-navbar-item"), svgs: b.querySelectorAll("svg").length, badge: !!b.closest("[data-waai]").querySelector('[role="status"]'), w: Math.round(b.getBoundingClientRect().width) }));
+  check(railLook.title === "Personal Settings" && railLook.pressed === "false" && !railLook.nav && railLook.svgs === 1 && !railLook.badge && railLook.w === 40, `…with its own icon, the rail's size, no unread badge, and not one of WhatsApp's own tabs (${JSON.stringify(railLook)})`);
+  await page.screenshot({ path: path.join(out, "5-rail.png"), clip: { x: 0, y: 0, width: 420, height: 420 } });
+  const [fromRail] = await Promise.all([app.waitForEvent("window"), railBtn.click()]);
+  await fromRail.waitForSelector("#provider");
+  check(true, "clicking it opens Personal Settings");
+  await fromRail.close();
+  // About: the last item of WhatsApp's main menu, under Log out; it says what the app is and how to use it
+  await page.locator('#side [aria-label="Menu"]').click();
+  const aboutItem = page.locator('#menus li[data-waai="about"]');
+  await aboutItem.waitFor({ timeout: 3000 });
+  const [about] = await Promise.all([app.waitForEvent("window"), aboutItem.click()]);
+  await about.waitForSelector("#version");
+  check((await page.locator("#menus li").count()) === 0, "choosing About closes the menu");
+  const aboutText = await about.locator("body").innerText();
+  check((await about.locator("h1").textContent()) === "WhatsApp Edith" && /^Version \d+\.\d+\.\d+$/.test((await about.locator("#version").textContent()) ?? ""), `About names the app and its version (${await about.locator("#version").textContent()})`);
+  check(/Alt\+T/.test(aboutText) && /\{say I'll be ten minutes late\}/.test(aboutText) && /Personal Settings/.test(aboutText) && /not made by WhatsApp or Meta/.test(aboutText), "About says how to translate, give an instruction and reach Personal Settings, and whose app it isn't");
+  check((await about.locator("a, button, input").count()) === 0 && (await about.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)), "About has nothing to press and no sideways scroll");
+  await about.screenshot({ path: path.join(out, "5-about.png") });
+  await about.emulateMedia({ colorScheme: "dark" });
+  await about.screenshot({ path: path.join(out, "5-about-dark.png"), fullPage: true });
+  await about.emulateMedia({ colorScheme: null });
+  // the window closes under the key press
+  await Promise.all([about.waitForEvent("close", { timeout: 3000 }).catch(() => {}), about.keyboard.press("Escape").catch(() => {})]);
+  check(about.isClosed(), "Escape closes About");
+  // also in WhatsApp's main menu (the ⋮ above the chat list), just above Log out; not in a chat's ⋮ menu
   await page.locator('#main [aria-label="Menu"]').click();
   await page.locator("#menus li").first().waitFor({ timeout: 3000 });
   await page.waitForTimeout(400);
@@ -275,7 +305,7 @@ try {
   const item = page.locator('#menus li[data-waai="settings"]');
   await item.waitFor({ timeout: 3000 });
   const mainLabels = await page.locator("#menus li").evaluateAll((lis) => lis.map((li) => li.querySelector("div[aria-label]")?.getAttribute("aria-label") ?? li.textContent.trim()));
-  check((await item.textContent()) === "Personal Settings" && mainLabels.at(-2) === "Personal Settings" && mainLabels.at(-1) === "Log out", `WhatsApp's main menu has "Personal Settings" just above Log out (${JSON.stringify(mainLabels)})`);
+  check((await item.textContent()) === "Personal Settings" && mainLabels.at(-3) === "Personal Settings" && mainLabels.at(-2) === "Log out" && mainLabels.at(-1) === "About", `WhatsApp's main menu has "Personal Settings" just above Log out and "About" under it (${JSON.stringify(mainLabels)})`);
   await page.screenshot({ path: path.join(out, "5-menu.png") });
   const [settings] = await Promise.all([app.waitForEvent("window"), item.click()]);
   check((await page.locator("#menus li").count()) === 0, "choosing it closes the menu");
