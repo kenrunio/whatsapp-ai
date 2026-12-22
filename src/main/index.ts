@@ -222,8 +222,10 @@ const KNOWN_MODELS: Record<Provider, { id: string; label: string }[]> = {
   gemini: [{ id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" }],
   claude: [
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 — fastest" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5 — strongest" },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6 — strongest" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
   ],
   openai: [
     { id: "gpt-5-mini", label: "GPT-5 mini" },
