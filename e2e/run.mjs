@@ -794,7 +794,7 @@ try {
   await page.evaluate(({ EDITH }) => window.__fakeWa.incoming(EDITH, "what did Yael say about dinner", { fromMe: true }), { EDITH });
   await page.waitForFunction((n) => window.__fakeWa.state.sent.length > n, n, { timeout: 20000 });
   const thinking = (await fakeState()).sent.at(-1);
-  check(/^\*Edith:\* 💭$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
+  check(/^\*Edith:\* • • •$/u.test(thinking.text) && thinking.chatId === EDITH, `a thinking line at once (${JSON.stringify(thinking.text)})`);
   await page.waitForFunction((e0) => window.__fakeWa.state.edited.length > e0, e0, { timeout: 20000 });
   const found = (await fakeState()).edited.at(-1).text;
   check(/^\*Edith:\* _Found: /.test(found) && !/\(Edith,/.test(found), `…which becomes the answer: the assistant finds a message in the archive, not in its own group (${JSON.stringify(found)})`);

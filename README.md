@@ -67,7 +67,7 @@ PC (no key: your own subscription; slower):
   makes it), named whatever you like — "Edith", say. Everything you write in it is a question about
   your WhatsApp ("Edith, what time are the Doomsday tickets?"); the assistant searches what AI search kept
   (and your Google Calendar, Contacts and Gmail) and answers in the group, under the group's name. 👀
-  shows under your question, and a "💭" line with three dots moving along it shows at once and
+  shows under your question, and a line of three dots, the large one moving along it like a typing bubble, shows at once and
   turns into the answer when it's ready. It searches your Gmail with Gmail's own search and reads
   only the emails the question needs (read-only: it never sends, deletes or marks anything). Ask it for a summary and it writes the AI summary of
   everything unread right then (nothing is marked read); it also knows which chats are unread, and whether

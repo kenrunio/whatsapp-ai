@@ -172,7 +172,7 @@ describe("the assistant", () => {
     await ask(q);
     // 👀 under his question; a thinking line straight away, then that same message becomes the answer
     expect(r.edits).toEqual([
-      { id: r.sent[0].id, text: "*Edith:* 💭 ···...." },
+      { id: r.sent[0].id, text: "*Edith:* ● • •" },
       { id: r.sent[0].id, text: "*Edith:* _Answer to: when are the movie tickets?_" },
     ]);
     expect(r.sent.map((s) => s.text)).toEqual(["*Edith:* _Answer to: when are the movie tickets?_"]);
@@ -221,9 +221,9 @@ describe("the assistant", () => {
     };
     await ask(msg(GROUP, "q"));
     // sent without its dots, and edited at once: WhatsApp's "Edited" is there before the dots, so they don't jump
-    expect(r.sentAs[0]).toBe("*Edith:* 💭");
-    expect(seen).toEqual(["*Edith:* 💭 ···...."]);
-    expect(r.edits[0].text).toBe("*Edith:* 💭 ···....");
+    expect(r.sentAs[0]).toBe("*Edith:* • • •");
+    expect(seen).toEqual(["*Edith:* ● • •"]);
+    expect(r.edits[0].text).toBe("*Edith:* ● • •");
   });
   it("the dots move one place a second, then start again; the answer is the last edit", async () => {
     a.stop();
@@ -240,8 +240,8 @@ describe("the assistant", () => {
       dotsMs = 60_000;
     }
     const texts = r.edits.map((e) => e.text);
-    // like Knight Rider: three raised dots sweep right through four low ones, then back left; the line keeps its width
-    expect(texts.slice(0, 7)).toEqual(['*Edith:* 💭 ···....', '*Edith:* 💭 .···...', '*Edith:* 💭 ..···..', '*Edith:* 💭 ...···.', '*Edith:* 💭 ....···', '*Edith:* 💭 ...···.', '*Edith:* 💭 ..···..']);
+    // like Knight Rider: three raised dots sweep right hops along two small ones and back, like the typing bubble
+    expect(texts.slice(0, 6)).toEqual(['*Edith:* ● • •', '*Edith:* • ● •', '*Edith:* • • ●', '*Edith:* • ● •', '*Edith:* ● • •', '*Edith:* • ● •']);
     expect(new Set(texts.slice(0, 6).map((t) => [...t].length)).size).toBe(1);
     expect(texts.at(-1)).toBe("*Edith:* _Answer to: q_");
     const n = r.edits.length;
@@ -259,7 +259,7 @@ describe("the assistant", () => {
     await ask(msg(GROUP, "q"));
     expect(r.edits).toHaveLength(2);
     expect(r.sent.length).toBeGreaterThan(1);
-    expect(r.sent.every((s) => !s.text.includes("💭"))).toBe(true);
+    expect(r.sent.every((s) => !/[●•]/.test(s.text))).toBe(true);
   });
   it("answers without the AI (only text, the hourly limit) have no thinking line", async () => {
     await ask(msg(GROUP, "", { kind: "voice message" }));

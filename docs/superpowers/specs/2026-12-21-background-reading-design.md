@@ -667,3 +667,6 @@ What this means in the code:
   WhatsApp Edith's tools not through MCP (in `exec` an MCP call waits for an approval nobody can give) but
   by asking for them in its JSON reply, run here (`src/main/ai/textloop.ts`); results go back marked as data.
   The oldest codex.exe the desktop app leaves behind (0.130) is refused by OpenAI, so the newest is used.
+- **1.5.15** (Kenny, 22 December 2026): the thinking line is the typing-bubble wave, `● • •` → `• ● •` →
+  `• • ●` and back, with no 💭 (the cloud with small dots looked faint). It goes out as `• • •` and is
+  edited at once, as before.
