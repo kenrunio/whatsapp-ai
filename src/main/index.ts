@@ -21,7 +21,7 @@ import { QUIT_ARG, wantsQuit } from "./quit";
 import { ConvDecision, ConvForm, ConvView } from "../shared/conversation";
 import { FAKE_KEY, startFake } from "./ai/fake";
 import { ModelList, fetchModels } from "./ai/models";
-import { AiError, PROVIDERS, Provider } from "./ai/provider";
+import { AiError, PROVIDERS, Provider, isLocalCli } from "./ai/provider";
 import { TranslationCache, translateTexts } from "./ai/translate";
 import { MIME, ext } from "./files";
 import * as google from "./google/auth";
@@ -34,6 +34,7 @@ import { allowedTools, mcpConfigFor, removeConfig, startToolHost, type ToolHost 
 import { loadMap, saveMap } from "./bg/map";
 import { healReading, healTarget, safeMap } from "./bg/selfheal";
 import { cliStatus } from "./ai/cli";
+import { codexStatus } from "./ai/codex";
 import { fallbackSender } from "./bg/send";
 import { chatListSettled } from "./bg/settled";
 import { selfhealSystem } from "./ai/selfheal";
@@ -197,6 +198,8 @@ async function refreshModels(provider: Provider, typedKey = ""): Promise<ModelLi
   const fake = process.env.WA_AI_FAKE_BASE;
   // the CLI takes Claude Code's own model names
   if (provider === "cli") return { models: CLI_MODELS, recommended: null };
+  // Codex's own default: which models a ChatGPT account may use changes, and it refuses the others
+  if (provider === "codex") return { models: [], recommended: null };
   const key = typedKey.trim() || getSecret(keyName(provider)) || (fake ? FAKE_KEY : "");
   // no key yet: the well-known models, so the list isn't empty; the key's own list replaces it
   if (!key) return { models: KNOWN_MODELS[provider], recommended: null };
@@ -229,6 +232,7 @@ const KNOWN_MODELS: Record<Provider, { id: string; label: string }[]> = {
     { id: "grok-4", label: "Grok 4" },
   ],
   cli: [],
+  codex: [],
 };
 const CLI_MODELS = [
   { id: "haiku", label: "Haiku — fastest" },
@@ -348,7 +352,7 @@ function registerIpc() {
   // the AI search button: the assistant's group, or Personal Settings at what still needs setting up
   handle(CH.aiSearch, fromWhatsApp, async () => {
     const st = getSettings();
-    const aiReady = st.ai.provider === "cli" || !!getSecret(keyName(st.ai.provider)) || !!process.env.WA_AI_FAKE_BASE;
+    const aiReady = isLocalCli(st.ai.provider) || !!getSecret(keyName(st.ai.provider)) || !!process.env.WA_AI_FAKE_BASE;
     const a = st.assistant;
     if (!aiReady || !a.enabled || !a.name || !a.groupId) {
       openSettings(aiReady ? "assistant" : "ai");
@@ -419,6 +423,7 @@ function registerIpc() {
     return view();
   });
   handle(CH.sCliStatus, fromSettings, () => cliStatus());
+  handle(CH.sCodexStatus, fromSettings, () => codexStatus());
   handle(CH.sCopyCliCmd, fromSettings, () => {
     clipboard.writeText(CLI_INSTALL);
     return true;
@@ -486,6 +491,11 @@ function registerIpc() {
       const t0 = Date.now();
       await complete({ provider: "cli", model: model.trim(), base: PROVIDERS.cli.base, key: "", demo: false }, "", "Reply with the single word OK.", { timeoutMs: 60_000 });
       return `The Claude CLI${model.trim() ? ` (${model.trim()})` : ""} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s.`;
+    }
+    if (provider === "codex" && !process.env.WA_AI_FAKE_BASE) {
+      const t0 = Date.now();
+      await complete({ provider: "codex", model: model.trim(), base: PROVIDERS.codex.base, key: "", demo: false }, "", "Reply with the single word OK.", { timeoutMs: 90_000 });
+      return `The Codex CLI${model.trim() ? ` (${model.trim()})` : ""} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s.`;
     }
     const k = key.trim() || getSecret(keyName(provider)) || (process.env.WA_AI_FAKE_BASE ? FAKE_KEY : "");
     if (!k) throw new Error(`Enter your ${PROVIDERS[provider].label} API key first.`);

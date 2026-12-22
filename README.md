@@ -2,7 +2,8 @@
 
 WhatsApp on the desktop — the real WhatsApp Web in its own window, like WhatsApp for Windows —
 with AI added. One AI for everything, your choice: Google Gemini, Anthropic Claude, OpenAI or xAI
-Grok with your own API key, or the Claude CLI installed on your PC (no key; slower):
+Grok with your own API key, or the Claude CLI or the ChatGPT desktop app's Codex CLI installed on your
+PC (no key: your own subscription; slower):
 
 - **Any two languages**: in Settings pick your language and the other one (about 30 to choose
   from — English and Hebrew to start with).

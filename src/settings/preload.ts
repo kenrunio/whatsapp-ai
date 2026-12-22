@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("settingsApi", {
   googleSignOut: call(CH.sGoogleSignOut),
   addFolder: call(CH.sAddFolder),
   cliStatus: call(CH.sCliStatus),
+  codexStatus: call(CH.sCodexStatus),
   copyCliCmd: call(CH.sCopyCliCmd),
   openCliGuide: call(CH.sOpenCliGuide),
   deleteArchive: call(CH.sArchiveDelete),

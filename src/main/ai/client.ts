@@ -3,9 +3,18 @@
 
 import { AiError, BuiltRequest, CompleteOpts, Provider, buildRequest, classifyError, parseJsonReply, parseResponse } from "./provider";
 import { findClaude, runCli } from "./cli";
+import { findCodex, runCodex } from "./codex";
+import { toolLoopText } from "./textloop";
 
 /** "claude" (the CLI provider's base) → where Claude Code is installed, if found. */
 const cliExe = (base: string) => (base === "claude" ? (findClaude() ?? base) : base);
+/** "codex" (the Codex provider's base) → where Codex is on this PC. */
+const codexExe = (base: string) => {
+  if (base !== "codex") return base;
+  const exe = findCodex();
+  if (!exe) throw new AiError("ai_cli", "The Codex CLI isn't on this PC: install the ChatGPT desktop app (Codex) and sign in.");
+  return exe;
+};
 import { ToolCall, ToolSpec, buildToolRequest, parseTurn, resultsMessage, userMessage } from "./tooluse";
 
 export interface AiConfig {
@@ -61,6 +70,7 @@ async function send(cfg: AiConfig, req: BuiltRequest, timeoutMs: number): Promis
 
 export async function complete(cfg: AiConfig, system: string, prompt: string, opts: CompleteOpts = {}): Promise<string> {
   if (cfg.provider === "cli" && !cfg.demo) return runCli(cliExe(cfg.base), { system, model: cfg.model }, prompt, opts);
+  if (cfg.provider === "codex" && !cfg.demo) return runCodex(codexExe(cfg.base), { system, model: cfg.model }, prompt, opts);
   const req = buildRequest(cfg.provider, cfg.base, cfg.model, system, prompt, opts);
   return parseResponse(cfg.provider, await send(cfg, req, opts.timeoutMs ?? 60_000));
 }
@@ -83,6 +93,11 @@ export async function completeJsonTools<T = Json>(cfg: AiConfig, system: string,
     } finally {
       t?.done();
     }
+  }
+  // Codex gets no tools of its own: it asks for WhatsApp Edith's in its reply and they run here
+  if (cfg.provider === "codex" && !cfg.demo) {
+    const exe = codexExe(cfg.base);
+    return toolLoopText<T>((sys, p) => runCodex(exe, { system: sys, model: cfg.model }, p, { ...opts, json: true, timeoutMs: opts.timeoutMs ?? 180_000 }), system, prompt, tools, run);
   }
   const history: Json[] = [userMessage(cfg.provider, prompt)];
   const o = { ...opts, json: true };

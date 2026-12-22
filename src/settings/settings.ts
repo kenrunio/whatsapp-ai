@@ -2,7 +2,7 @@
 
 import { LANGUAGES } from "../shared/languages";
 
-type Provider = "gemini" | "claude" | "openai" | "xai" | "cli";
+type Provider = "gemini" | "claude" | "openai" | "xai" | "cli" | "codex";
 interface SummaryView { enabled: boolean; times: number[]; line: string; target: "group" | "assistant" | "me"; groupName: string; assistantName: string; groupProblem: string; canCreate: boolean }
 interface View {
   settings: {
@@ -39,6 +39,7 @@ interface Api {
   googleSignOut(): Promise<R<View>>;
   addFolder(): Promise<R<View>>;
   cliStatus(): Promise<R<{ path: string | null; version: string }>>;
+  codexStatus(): Promise<R<{ path: string | null; version: string }>>;
   copyCliCmd(): Promise<R<boolean>>;
   openCliGuide(): Promise<R<boolean>>;
   deleteArchive(): Promise<R<View>>;
@@ -87,10 +88,14 @@ function render() {
   $<HTMLSelectElement>("provider").value = s.ai.provider;
   const prov = view.providers[s.ai.provider];
   const cli = s.ai.provider === "cli";
+  const codex = s.ai.provider === "codex";
   $("cliBox").hidden = !cli;
-  $("keyRow").hidden = cli;
-  $("keyState").hidden = cli;
-  $("modelNote").textContent = cli
+  $("codexBox").hidden = !codex;
+  $("keyRow").hidden = cli || codex;
+  $("keyState").hidden = cli || codex;
+  $("modelNote").textContent = codex
+    ? "Codex uses its own default model for your ChatGPT account."
+    : cli
     ? 'Leave it on "Recommended" to use the CLI\'s own default, or pick one.'
     : view.keys[s.ai.provider]
       ? `The list comes from ${prov.label}: the models your key can use. "Recommended" follows the newest fast one.`
@@ -439,7 +444,7 @@ function renderModels() {
   const s = view.settings.ai;
   const rec = s.recommended[s.provider] || view.providers[s.provider].defaultModel;
   const sel = $<HTMLSelectElement>("model");
-  const opts: [string, string][] = [["", `Recommended — ${rec}`], ...models.map((m): [string, string] => [m.id, m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id])];
+  const opts: [string, string][] = [["", rec ? `Recommended — ${rec}` : s.provider === "codex" ? "Codex's own default" : "Recommended"], ...models.map((m): [string, string] => [m.id, m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id])];
   if (s.model && !models.some((m) => m.id === s.model)) opts.push([s.model, s.model]);
   sel.replaceChildren(
     ...opts.map(([v, t]) => {
@@ -465,10 +470,24 @@ async function loadCli() {
     : "The Claude CLI isn't on this PC yet. To install it:";
 }
 
+/** Codex's state, for its install steps. */
+async function loadCodex() {
+  if (view.settings.ai.provider !== "codex") return;
+  $("codexState").textContent = "Looking for the Codex CLI…";
+  const r = await api.codexStatus();
+  const found = r.ok && r.value.path;
+  $("codexSteps").hidden = !!found;
+  $("codexState").className = `small${found ? "" : " warn"}`;
+  $("codexState").textContent = found
+    ? `Found${r.value.version ? ` (version ${r.value.version})` : ""}: ${r.value.path}. Press Test to check it's signed in; if not, open the ChatGPT desktop app and sign in.`
+    : "The Codex CLI isn't on this PC yet. To get it:";
+}
+
 /** The models this key can use, from the provider (when a key is saved); the CLI's own names. */
 async function loadModels() {
   models = [];
   void loadCli();
+  void loadCodex();
   const r = await api.listModels(view.settings.ai.provider, "");
   if (r.ok) models = r.value.models;
   const v = await api.get();

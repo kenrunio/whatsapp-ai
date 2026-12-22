@@ -700,7 +700,11 @@ try {
   // Personal Settings › AI, Archive and AI assistant, against the fake WhatsApp's in-page data
   await settings.bringToFront();
   const provs = await settings.locator("#provider option").evaluateAll((os) => os.map((o) => o.value));
-  check(["gemini", "claude", "openai", "xai", "cli"].every((p) => provs.includes(p)), `Settings offers Gemini, Claude, OpenAI, xAI and the Claude CLI (${provs})`);
+  check(["gemini", "claude", "openai", "xai", "cli", "codex"].every((p) => provs.includes(p)), `Settings offers Gemini, Claude, OpenAI, xAI, the Claude CLI and the Codex CLI (${provs})`);
+  await settings.locator("#provider").selectOption("codex");
+  await settings.waitForFunction(() => document.getElementById("keyRow").hidden && !document.getElementById("codexBox").hidden && document.getElementById("cliBox").hidden);
+  await settings.locator("#codexState", { hasText: /Found|isn't on this PC/ }).waitFor({ timeout: 15000 });
+  check((await settings.locator("#model option").first().textContent()) === "Codex's own default", `the Codex CLI needs no API key: the key row hides, where it is or how to get it shows (${(await settings.locator("#codexState").textContent()).replace(/:.*codex\.exe/i, ": …codex.exe")})`);
   await settings.locator("#provider").selectOption("cli");
   await settings.waitForFunction(() => document.getElementById("keyRow").hidden && !document.getElementById("cliBox").hidden);
   await settings.locator("#cliState", { hasText: /Found|isn't on this PC/ }).waitFor({ timeout: 15000 });

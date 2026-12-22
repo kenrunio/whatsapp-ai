@@ -659,3 +659,11 @@ What this means in the code:
 - **1.5.13**: a group's description was never set on the real WhatsApp: its `setGroupDescription` takes one
   object `{ desc, groupWid, newDescId, prevDescId }` (read from its script, 21 Dec 2026), not four values; the
   failure was swallowed (1.5.12 put the reason in the diary). The fixture now takes the object too.
+- **1.5.14** (Kenny, 22 December 2026): **ChatGPT (Codex CLI)** as an AI choice (`src/main/ai/codex.ts`):
+  the Codex CLI that the ChatGPT desktop app installs, signed in with his ChatGPT account, one `codex exec`
+  per request (ephemeral, none of his Codex settings, an empty folder, read-only). Codex is a coding agent,
+  so its own tools are all switched off (`CODEX_OFF`; only the feature names the installed Codex lists, as it
+  refuses unknown ones): tried on 0.167 and 0.179, it could neither run a command nor read a file. It gets
+  WhatsApp Edith's tools not through MCP (in `exec` an MCP call waits for an approval nobody can give) but
+  by asking for them in its JSON reply, run here (`src/main/ai/textloop.ts`); results go back marked as data.
+  The oldest codex.exe the desktop app leaves behind (0.130) is refused by OpenAI, so the newest is used.

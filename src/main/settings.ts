@@ -10,7 +10,7 @@ import path from "node:path";
 import { AiConfig } from "./ai/client";
 import type { NotifySettings } from "../shared/notify";
 import { SUMMARY_DEFAULTS, type SummarySettings } from "../shared/summary";
-import { AiError, PROVIDERS, Provider } from "./ai/provider";
+import { AiError, PROVIDERS, Provider, isLocalCli } from "./ai/provider";
 
 export interface Settings {
   ai: {
@@ -97,7 +97,7 @@ export interface Settings {
 
 export function defaultSettings(home = app.getPath("home")): Settings {
   return {
-    ai: { provider: "gemini", model: "", recommended: { gemini: "", claude: "", openai: "", xai: "", cli: "" }, modelsCheckedAt: 0, myLanguage: "English", theirLanguage: "Hebrew", myName: "", myGender: "" },
+    ai: { provider: "gemini", model: "", recommended: { gemini: "", claude: "", openai: "", xai: "", cli: "", codex: "" }, modelsCheckedAt: 0, myLanguage: "English", theirLanguage: "Hebrew", myName: "", myGender: "" },
     calendar: { timeZone: "Asia/Jerusalem", workDays: [0, 1, 2, 3, 4], workStart: 8 * 60, workEnd: 18 * 60, meetingMinutes: 45, gapMinutes: 15 },
     files: {
       folders: ["Pictures", "Desktop", "Documents", "Downloads", "My Drive"].map((f) => path.join(home, f)).filter((f) => existsSync(f)),
@@ -194,7 +194,7 @@ export function archiveKey(archiveExists: boolean): Buffer {
 }
 
 /** Is the chosen AI ready to use (a key where one is needed)? */
-export const aiReady = (p: Provider) => p === "cli" || !!getSecret(keyName(p));
+export const aiReady = (p: Provider) => isLocalCli(p) || !!getSecret(keyName(p));
 
 // ---- the AI config every call uses --------------------------------------------------------------
 
@@ -207,7 +207,7 @@ export function aiConfig(): AiConfig {
   const model = s.model.trim() || defaultModel(s.provider);
   const fake = process.env.WA_AI_FAKE_BASE;
   if (fake) return { provider: s.provider, model, base: fake, key: "demo-ai-key", demo: true };
-  if (s.provider === "cli") return { provider: "cli", model: s.model.trim(), base: PROVIDERS.cli.base, key: "", demo: false };
+  if (isLocalCli(s.provider)) return { provider: s.provider, model: s.model.trim(), base: PROVIDERS[s.provider].base, key: "", demo: false };
   const key = getSecret(keyName(s.provider));
   if (!key) throw new AiError("ai_not_configured", `Set up the AI first: add your ${PROVIDERS[s.provider].label} API key in Personal Settings.`);
   return { provider: s.provider, model, base: PROVIDERS[s.provider].base, key, demo: false };

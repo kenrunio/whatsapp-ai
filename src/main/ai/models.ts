@@ -6,7 +6,7 @@
 // * Claude: GET {base}/v1/models?limit=1000 → {data: [{id, display_name}]}
 
 import { AiConfig } from "./client";
-import { ANTHROPIC_VERSION, AiError, Provider, classifyError } from "./provider";
+import { ANTHROPIC_VERSION, AiError, Provider, classifyError, isLocalCli } from "./provider";
 
 export interface ModelInfo {
   id: string;
@@ -78,7 +78,7 @@ export function parseClaude(body: Json): ModelInfo[] {
 
 /** Ask the provider (the fake one has no list: its default stands). */
 export async function fetchModels(cfg: Omit<AiConfig, "model">, fallback: string): Promise<ModelList> {
-  if (cfg.demo || cfg.provider === "cli") return rank(fallback ? [{ id: fallback, label: cfg.demo ? `${fallback} (demo)` : fallback }] : []);
+  if (cfg.demo || isLocalCli(cfg.provider)) return rank(fallback ? [{ id: fallback, label: cfg.demo ? `${fallback} (demo)` : fallback }] : []);
   const base = cfg.base.replace(/\/+$/, "");
   const [url, headers]: [string, Record<string, string>] =
     cfg.provider === "gemini"

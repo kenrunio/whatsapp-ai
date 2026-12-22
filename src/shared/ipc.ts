@@ -99,6 +99,8 @@ export const CH = {
   sAddFolder: "settings:addFolder",
   /** where the Claude CLI is, and its version */
   sCliStatus: "settings:cliStatus",
+  /** where the Codex CLI is, and its version */
+  sCodexStatus: "settings:codexStatus",
   /** copy the CLI's install line; open its setup guide */
   sCopyCliCmd: "settings:copyCliCmd",
   sOpenCliGuide: "settings:openCliGuide",

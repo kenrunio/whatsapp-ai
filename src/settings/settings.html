@@ -26,6 +26,7 @@
             <option value="openai">OpenAI</option>
             <option value="xai">xAI Grok</option>
             <option value="cli">Claude CLI on this PC</option>
+            <option value="codex">ChatGPT (Codex CLI) on this PC</option>
           </select>
         </label>
         <div id="cliBox" hidden>
@@ -37,6 +38,15 @@
             <li>Press <b>Test</b> below.</li>
           </ol>
           <p class="muted small">No API key: it uses your Claude subscription. Slower: each request starts it afresh (a few seconds). It gets only WhatsApp Edith's own tools. <a href="#" id="cliGuide">Claude Code's setup guide ↗</a></p>
+        </div>
+        <div id="codexBox" hidden>
+          <p class="small" id="codexState">Looking for the Codex CLI…</p>
+          <ol class="small steps" id="codexSteps">
+            <li>Install the <b>ChatGPT</b> desktop app (Codex) from the Microsoft Store.</li>
+            <li>Open it and sign in with your ChatGPT account (a paid plan).</li>
+            <li>Press <b>Test</b> below.</li>
+          </ol>
+          <p class="muted small">No API key: it uses your ChatGPT subscription. Slower: each request starts it afresh, and one that looks things up starts it several times. Its own tools (commands, files, the web, other apps) are switched off; it gets only WhatsApp Edith's own.</p>
         </div>
         <label id="keyRow">API key
           <span class="row">

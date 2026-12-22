@@ -6,10 +6,11 @@
 // * OpenAI and xAI: POST {base}/v1/chat/completions, header Authorization: Bearer <key> (xAI's API
 //   speaks OpenAI's format, so they share this code).
 // * The Claude CLI on this computer: src/main/ai/cli.ts (no HTTP).
+// * The Codex CLI on this computer (his ChatGPT account): src/main/ai/codex.ts (no HTTP).
 //
 // The API key only ever goes into a request header; never into a URL, an error message or a log.
 
-export type Provider = "gemini" | "claude" | "openai" | "xai" | "cli";
+export type Provider = "gemini" | "claude" | "openai" | "xai" | "cli" | "codex";
 
 export const PROVIDERS: Record<Provider, { label: string; defaultModel: string; base: string; keyHeader: string }> = {
   gemini: { label: "Google Gemini", defaultModel: "gemini-3.8-flash", base: "https://generativelanguage.googleapis.com", keyHeader: "x-goog-api-key" },
@@ -17,7 +18,11 @@ export const PROVIDERS: Record<Provider, { label: string; defaultModel: string; 
   openai: { label: "OpenAI", defaultModel: "gpt-5-mini", base: "https://api.openai.com", keyHeader: "authorization" },
   xai: { label: "xAI Grok", defaultModel: "grok-4-fast", base: "https://api.x.ai", keyHeader: "authorization" },
   cli: { label: "Claude CLI on this computer", defaultModel: "", base: "claude", keyHeader: "" },
+  codex: { label: "ChatGPT (Codex CLI) on this computer", defaultModel: "", base: "codex", keyHeader: "" },
 };
+
+/** A command-line AI on this computer, signed in with his own subscription: no API key, no HTTP from here. */
+export const isLocalCli = (p: Provider) => p === "cli" || p === "codex";
 
 /** OpenAI and xAI share OpenAI's chat-completions format. */
 export const openAiLike = (p: Provider) => p === "openai" || p === "xai";
