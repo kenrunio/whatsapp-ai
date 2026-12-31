@@ -682,3 +682,11 @@ What this means in the code:
   when it is added (`checkClientFile`), not later at sign-in. `WA_AI_NO_GOOGLE_CLIENT` runs a build as the
   public installer does (the end-to-end run). The links are the ones Google's Workspace guides use; the
   combined enable link was not seen working in a signed-in console.
+- **1.5.17, older messages from the phone: done** (Kenny, 31 December 2026: "I think this is done 100%, why
+  not just say done?!"): the pass had ended with 2 of 538 chats the phone never answered for, and the
+  line stayed on "going back to January 2026… 100% overall…" with nothing running. Now, at the end of the
+  last layer, up to 3 such chats (or 2% of the layer's chats, if more) are left as they are and the pass
+  is done, when the phone has answered for other chats and none of them failed with an error; the done
+  line says how many were left. More than that, or a phone that answered nothing: not done, the line says
+  how many chats are asked again at the next start (`left` in the progress). The count "chat n of m" no
+  longer includes chats that finished earlier in the layer, before a restart.
