@@ -32,6 +32,10 @@ const LAYER_MONTHS = 3;
 /** no answer from three chats in a row: the phone is probably off or offline */
 const PHONE_SILENT_CHATS = 3;
 const PHONE_PAUSE_MS = 10 * 60_000;
+/** At the end, with the phone answering otherwise: up to this many chats it never answers for (or 2% of the
+ *  chats, if that is more) are left as they are and the pass is done. Kenny, 31 Dec 2026: 2 such chats of 538
+ *  kept it from ever saying done. */
+const PHONE_GIVE_UP_CHATS = 3;
 /** between requests, so the phone isn't rushed */
 const PHONE_GAP_MS = 1500;
 /** WhatsApp's own limit for desktops (Dec 2026: 1,095 days) */
@@ -41,6 +45,8 @@ interface PhoneState {
   layer: number;
   done: string[];
   finished: string[];
+  /** the phone has answered for some chat (so one it doesn't answer for isn't the phone being off) */
+  heard?: boolean;
 }
 
 /** How far back each layer goes: the start of each quarter, going back from `start`, then WhatsApp's limit. */
@@ -172,11 +178,12 @@ export class ArchiveSync {
     return clampQuarters(this.opts.quarters?.() ?? 12);
   }
 
-  /** when the phone pass finished, and how many quarters back it had gone */
-  private phoneDone(): { at: number; quarters: number } | null {
+  /** when the phone pass finished, how many quarters back it had gone, and how many chats the phone never
+   *  answered for (left as they are) */
+  private phoneDone(): { at: number; quarters: number; left: number } | null {
     try {
       const v = JSON.parse(this.archive()?.getKv(PHONE_FLAG) ?? "null");
-      return v && Number(v.at) > 0 ? { at: Number(v.at), quarters: Number(v.quarters) || 0 } : null;
+      return v && Number(v.at) > 0 ? { at: Number(v.at), quarters: Number(v.quarters) || 0, left: Number(v.left) || 0 } : null;
     } catch {
       return null;
     }
@@ -202,7 +209,7 @@ export class ArchiveSync {
     const finishedAt = Number(this.archive()?.getKv(HISTORY_FLAG)) || 0;
     const was = this.phoneDone();
     const phoneAt = was && was.quarters >= this.quarters() ? was.at : 0;
-    return { done: this.prog.done, total: this.prog.total, failed: [...failed], finishedAt, phone: { ...this.phoneProg, finishedAt: phoneAt } };
+    return { done: this.prog.done, total: this.prog.total, failed: [...failed], finishedAt, phone: { ...this.phoneProg, ...(phoneAt ? { left: was!.left } : {}), finishedAt: phoneAt } };
   }
 
 
@@ -266,6 +273,7 @@ export class ArchiveSync {
     all.sort((x, y) => (counts.get(y.id) ?? 0) - (counts.get(x.id) ?? 0));
     log({ pass: "start", dry, chats: all.length, layer: st.layer, layers: layers.length, doneInLayer: st.done.length, finished: st.finished.length });
     let unanswered = 0;
+    let leftOut = 0;
     for (; st.layer < (layers = layersNow()).length; st.layer++, st.done = [], save()) {
       const back = layers[st.layer];
       const finished = new Set(st.finished);
@@ -283,6 +291,8 @@ export class ArchiveSync {
       };
       const queue = pool.filter((c) => !done.has(c.id));
       const silent: BgChat[] = [];
+      // chats whose request failed (not the phone staying silent): always asked again
+      const errored = new Set<string>();
       const retried = new Map<string, number>();
       const tally: Record<string, number> = {};
       log({ layer: st.layer, back: new Date(back).toISOString().slice(0, 10), pool: pool.length, queue: queue.length });
@@ -307,6 +317,9 @@ export class ArchiveSync {
         tally[what] = (tally[what] ?? 0) + 1;
         log({ layer: st.layer, chat: all.indexOf(c) + 1, group: c.isGroup, kept: counts.get(c.id) ?? 0, oldest: oldest ? new Date(oldest).toISOString().slice(0, 10) : null, res: what, ms: Date.now() - t0, ...this.lastPhone });
         if (res === "off") return;
+        if (this.lastPhone.error) errored.add(c.id);
+        else errored.delete(c.id);
+        if (Number(this.lastPhone.got) > 0 && !st.heard) st.heard = true;
         if (typeof res === "object") {
           // WhatsApp's brake: wait (looking every 2 minutes), then the same chat again
           log({ layer: st.layer, wait: "whatsapp", until: new Date(res.until).toISOString() });
@@ -338,15 +351,23 @@ export class ArchiveSync {
       if (quit()) return;
       // in the last layer, chats the phone didn't answer are asked again at the next start
       if (silent.length && st.layer === layers.length - 1) {
-        // said, so the progress doesn't go on reading "going back…" with nothing running
-        this.phoneProg.left = silent.length;
-        return;
+        // a few chats the phone never answers for, while it answers for the others: left as they are, and done
+        const few = silent.length <= Math.max(PHONE_GIVE_UP_CHATS, Math.floor(pool.length * 0.02));
+        // (a list of finished chats kept by an earlier version also shows the phone has answered)
+        if (few && (st.heard || st.finished.length > 0) && !silent.some((x) => errored.has(x.id))) {
+          leftOut = silent.length;
+          log({ layer: st.layer, leftOut });
+        } else {
+          // said, so the progress doesn't go on reading "going back…" with nothing running
+          this.phoneProg.left = silent.length;
+          return;
+        }
       }
       if (dry) return;
     }
     if (quit()) return;
     log({ pass: "finished" });
-    a.setKv(PHONE_FLAG, JSON.stringify({ at: Date.now(), quarters: st.layer }));
+    a.setKv(PHONE_FLAG, JSON.stringify({ at: Date.now(), quarters: st.layer, left: leftOut }));
   }
 
   /** One chat, back to `back`: "reached" it, "finished" (the phone has nothing older), "silent" (no answer, or

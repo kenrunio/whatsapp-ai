@@ -373,6 +373,28 @@ describe("older messages from the phone, in layers of three months", () => {
     expect(s.progress().phone.left).toBe(0);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
+  it("the phone answers, except for a chat or two it never answers for: done all the same, saying how many were left out", async () => {
+    await s.history();
+    const call = r.call.bind(r);
+    r.call = (async (op: string, ...args: unknown[]) => {
+      if (op === "olderFromPhone" && args[0] === DAN) return { off: false, more: true, answered: false, msgs: [] };
+      return call(op, ...args);
+    }) as typeof r.call;
+    await s.phone();
+    expect(a.search({ words: ["board-2y"] }).length).toBe(1);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+    expect(s.progress().phone.left).toBe(1);
+    // and it stays done: not asked again at the next start
+    r.calls.length = 0;
+    await new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {} }).phone();
+    expect(asked()).toEqual([]);
+  });
+  it("the phone answers for no chat at all (off, no signal): not done, asked again at the next start", async () => {
+    await s.history();
+    r.silent = 1e6;
+    await s.phone();
+    expect(s.progress().phone).toMatchObject({ finishedAt: 0, left: 2 });
+  });
   it("after a restart, a chat that finished earlier in the layer isn't counted among the chats still in it", async () => {
     // Dan's phone has nothing older than this quarter's: he finishes in the first layer
     r.phone[DAN] = [m(DAN, "dan-0y", at(0, 2))];

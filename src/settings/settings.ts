@@ -222,6 +222,7 @@ function renderArchive() {
   phoneBox.closest("label")!.classList.toggle("off", !s.archive.enabled);
   // while it is on and not yet done: what it needs from him
   $("phoneNote").hidden = !(s.archive.enabled && s.archive.phone) || !!a?.progress.phone?.finishedAt || !!a?.progress.phone?.left;
+  // (left: it ended with chats the phone didn't answer for, to be asked again at the next start)
   let state = "Off.";
   if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.typical ?? a.since ? `, going back to around ${month(a.typical ?? a.since!)}` : ""}.` : "On. Nothing kept yet.";
   // its size on disk
@@ -250,7 +251,7 @@ function renderArchive() {
         : left
           ? `All chats are in, with older messages from your phone back to ${month(ph.back)}, except ${left === 1 ? "1 chat" : `${num(left)} chats`} your phone didn't answer for: asked again the next time WhatsApp Edith starts. New messages are added as they come.`
           : ph.finishedAt
-          ? `All chats are in, with older messages from your phone (${s.archive.phoneQuarters} quarters back), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
+          ? `All chats are in, with older messages from your phone (${s.archive.phoneQuarters} quarters back), fetched by ${day(ph.finishedAt)}.${ph.left ? ` Your phone didn't answer for ${ph.left === 1 ? "1 chat" : `${num(ph.left)} chats`}: ${ph.left === 1 ? "it was" : "they were"} left as ${ph.left === 1 ? "it is" : "they are"}.` : ""} New messages are added as they come.`
           : p.finishedAt && !s.archive.phone
             ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Getting older messages from your phone is off${ph.layers ? `: it had gone back to ${month(ph.back)}` : ""}; tick the box to carry on from there. New messages are added as they come.`
           : p.finishedAt
