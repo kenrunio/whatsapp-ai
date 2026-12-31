@@ -205,6 +205,21 @@
         <p class="muted small">Data folder: <code id="dataFolder"></code></p>
       </section>
 
+      <section id="updates">
+        <h2>Updates</h2>
+        <label class="check"><input id="updateAuto" type="checkbox" /> Check for a new version once a week</label>
+        <p id="updateState" role="status"></p>
+        <p class="result error" id="updateError" hidden></p>
+        <div id="updateNotes" class="md" hidden></div>
+        <p class="row">
+          <button id="updateInstall" type="button" class="primary" hidden>Download and install</button>
+          <button id="updateLater" type="button" hidden>Later</button>
+          <button id="updateSkip" type="button" hidden>Skip this version</button>
+          <button id="updateCheck" type="button">Check for updates</button>
+        </p>
+        <p class="muted small">The check asks GitHub for WhatsApp Edith's latest release and sends nothing about you or this PC. Nothing is downloaded or installed until you press Download and install; the download is checked against the size and SHA-256 GitHub lists before it is run.</p>
+      </section>
+
       <section>
         <h2>Keys</h2>
         <table>

@@ -113,6 +113,11 @@ export const CH = {
   /** the assistant's memory document (markdown) */
   sMemoryGet: "settings:memoryGet",
   sMemorySave: "settings:memorySave",
+  /** the update check (src/main/update.ts): Check for updates, Download and install, Later, Skip this version */
+  sUpdateCheck: "settings:updateCheck",
+  sUpdateInstall: "settings:updateInstall",
+  sUpdateLater: "settings:updateLater",
+  sUpdateSkip: "settings:updateSkip",
 } as const;
 
 /** The AI summary dialog's view of the settings. */

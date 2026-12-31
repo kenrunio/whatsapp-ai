@@ -2,7 +2,9 @@
 // WhatsApp Desktop), with the AI features injected by preload/whatsapp.ts and served here.
 
 import { BrowserWindow, Menu, clipboard, safeStorage, Notification, Tray, app, desktopCapturer, dialog, ipcMain, nativeImage, net, powerMonitor, session, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
-import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -46,6 +48,7 @@ import { readSleep, sleepWarning } from "./sleep";
 import { Assistant, botName } from "./assistant/assistant";
 import { assistantSpecs } from "./assistant/tools";
 import { answerQuestion } from "./ai/assistant";
+import { REPO, Updater } from "./update";
 
 // The app was called "WhatsApp AI" until 1.5.9: its data folder keeps that name, so the rename to WhatsApp
 // Edith loses nothing (settings, AI search's database, the WhatsApp sign-in). Set before anything reads it.
@@ -410,6 +413,7 @@ function registerIpc() {
     providers: PROVIDERS,
     version: app.getVersion(),
     dataFolder: app.getPath("userData"),
+    update: updater.view(),
   });
   const changed = () => {
     win?.webContents.send(CH.settingsChanged);
@@ -482,6 +486,23 @@ function registerIpc() {
     if (patch.archive && ("phone" in patch.archive || "phoneQuarters" in patch.archive) && currentArchive() && reader.healthy) sync.phoneSettingChanged();
     if (patch.assistant || patch.archive) void assistantStarted().catch(() => undefined);
     return changed();
+  });
+  // the update check: by hand; the download runs on while the page shows how far it is
+  handle(CH.sUpdateCheck, fromSettings, async () => {
+    await updater.check(true);
+    return view();
+  });
+  handle(CH.sUpdateInstall, fromSettings, () => {
+    void updater.install();
+    return view();
+  });
+  handle(CH.sUpdateLater, fromSettings, () => {
+    updater.later();
+    return view();
+  });
+  handle(CH.sUpdateSkip, fromSettings, () => {
+    updater.skip();
+    return view();
   });
   // Continue: the phone pass stops waiting (for the phone, or for WhatsApp's own pause) and asks again now
   handle(CH.sArchivePhoneContinue, fromSettings, async () => {
@@ -564,6 +585,65 @@ function registerIpc() {
     }
     return view();
   });
+}
+
+// ---- the update check (src/main/update.ts) -------------------------------------------------------
+
+/** GitHub, or the end-to-end run's stand-in for it (which also never runs an installer) */
+const updateFake = () => process.env.WA_AI_FAKE_BASE;
+const UPDATE_HEADERS = { "user-agent": "WhatsApp-Edith" };
+
+async function downloadTo(url: string, file: string, onBytes: (got: number) => void) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const r = await net.fetch(url, { headers: UPDATE_HEADERS });
+  if (!r.ok || !r.body) throw new Error(`GitHub answered ${r.status}`);
+  const out = createWriteStream(file);
+  let got = 0;
+  try {
+    for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+      got += chunk.length;
+      onBytes(got);
+      if (!out.write(chunk)) await once(out, "drain");
+    }
+  } finally {
+    await new Promise((done) => out.end(done));
+  }
+}
+
+const updater = new Updater({
+  version: app.getVersion(),
+  get dir() {
+    return path.join(app.getPath("temp"), "whatsapp-edith-update");
+  },
+  now: Date.now,
+  settings: () => getSettings().update,
+  save: (p) => void setSettings({ update: p }),
+  latest: async () => {
+    const r = await net.fetch(`${updateFake() ?? "https://api.github.com"}/repos/${REPO}/releases/latest`, { headers: { ...UPDATE_HEADERS, accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    return r.json();
+  },
+  get origin() {
+    return updateFake();
+  },
+  fetchFile: downloadTo,
+  offer: () => openSettings("updates"),
+  beforeInstall: () => google.keepBuiltInClient(),
+  // the installer closes what is left of the app, installs, and opens the new version
+  run: (file) => {
+    if (updateFake()) return;
+    spawn(file, [], { detached: true, stdio: "ignore" }).unref();
+    setTimeout(quit, 1500);
+  },
+});
+
+/** Once a week: looked at shortly after the start and every 6 hours (a check that failed is tried again then). */
+function watchForUpdates() {
+  const look = () => {
+    if (!PROBE && !updateFake() && updater.due()) void updater.check(false);
+  };
+  setTimeout(look, 60_000);
+  setInterval(look, 6 * 3600 * 1000);
 }
 
 // ---- windows -------------------------------------------------------------------------------------
@@ -1153,4 +1233,5 @@ app.whenReady().then(async () => {
   createTray();
   applyLoginItem();
   applyTaskbarMenu();
+  watchForUpdates();
 });

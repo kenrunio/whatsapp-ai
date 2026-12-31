@@ -19,6 +19,7 @@
 //   the answer checks must stop); anything else → "Reply <n>: <their message>".
 // Keys: FAKE_KEY works; QUOTA_KEY → HTTP 429; anything else → the provider's bad-key error.
 
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -27,6 +28,8 @@ import { instructions } from "../../shared/text";
 export const FAKE_KEY = "demo-ai-key";
 export const QUOTA_KEY = "demo-ai-quota";
 export const DROP_MARKER = "<<fake-drop>>";
+/** The update check's stand-in for GitHub: a release far newer than any real one, and its "installer". */
+export const FAKE_UPDATE = { version: "99.0.0", bytes: Buffer.from("not an installer: the end-to-end run's stand-in"), notes: "**New in 99.0.0**\n- A stand-in release for the end-to-end run" };
 
 type Json = any;
 
@@ -201,6 +204,19 @@ function claude(body: Json): Json {
 /** Starts the fake provider; resolves to its base URL. */
 export function startFake(): Promise<string> {
   const server = createServer((req, res) => {
+    // the update check: GitHub's latest release, and its installer
+    const v = FAKE_UPDATE.version;
+    const exe = `WhatsApp-Edith-Setup-${v}.exe`;
+    const download = `/kenrunio/whatsapp-ai/releases/download/v${v}/${exe}`;
+    if (req.url === "/repos/kenrunio/whatsapp-ai/releases/latest") {
+      const asset = { name: exe, size: FAKE_UPDATE.bytes.length, digest: `sha256:${createHash("sha256").update(FAKE_UPDATE.bytes).digest("hex")}`, state: "uploaded", browser_download_url: `http://${req.headers.host}${download}` };
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ tag_name: `v${v}`, draft: false, prerelease: false, body: FAKE_UPDATE.notes, assets: [asset] }));
+      return;
+    }
+    if (req.url === download) {
+      res.writeHead(200, { "content-type": "application/octet-stream" }).end(FAKE_UPDATE.bytes);
+      return;
+    }
     let data = "";
     req.on("data", (c) => (data += c));
     req.on("end", () => {

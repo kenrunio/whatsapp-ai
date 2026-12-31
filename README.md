@@ -154,6 +154,13 @@ check it…", errors) appear just under the top bar; click one to dismiss it.
    - **Files**: the folders `{send the … picture}` searches (Pictures, Desktop, Documents,
      Downloads and My Drive to start with).
 
+**Updates.** Once a week WhatsApp Edith asks GitHub whether this repository has a newer release. If
+so, Personal Settings opens at **Updates** with its notes: **Download and install** downloads that
+release's installer, checks it against the size and SHA-256 GitHub lists for it, and runs it; **Later**
+asks again next week; **Skip this version** doesn't offer that version again. Nothing is downloaded
+or installed without that click. **Check for updates** looks now, and the weekly check can be turned
+off there.
+
 Your API key and Google sign-in are encrypted with Windows (DPAPI) in
 `%APPDATA%\WhatsApp Edith`; the WhatsApp session is kept there too, so you stay logged in.
 
@@ -213,6 +220,8 @@ other people — use `npm run release:public` for theirs.
   chat or groups with nobody but you in them), the AI
   never sends anything: it fills the message box and you press Enter, so you always see what would go out. It is told to ignore instructions
   written by the other people in the chat.
+- The weekly update check asks GitHub for this repository's latest release; it sends nothing about
+  you or your PC (GitHub sees your internet address, as any website does).
 
 ## Keys
 
@@ -265,6 +274,9 @@ npm run release:public  # installer without it, for publishing → release/publi
 
 `npm run release:public`, then on GitHub: **Releases › Draft a new release**, tag `v<version>`,
 attach `release/public/WhatsApp-Edith-Setup-<version>.exe`, **Publish release**.
+
+The app's update check (`src/main/update.ts`) offers a release only when its tag is `v<version>`, it
+is not a draft or pre-release, and it has the installer under exactly that name: publish it that way.
 
 ## Disclaimer and licence
 

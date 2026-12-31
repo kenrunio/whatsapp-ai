@@ -11,6 +11,7 @@ import { AiConfig } from "./ai/client";
 import type { NotifySettings } from "../shared/notify";
 import { SUMMARY_DEFAULTS, type SummarySettings } from "../shared/summary";
 import { AiError, PROVIDERS, Provider, isLocalCli } from "./ai/provider";
+import type { UpdateSettings } from "./update";
 
 export interface Settings {
   ai: {
@@ -93,6 +94,8 @@ export interface Settings {
     /** the time of the last question handled (ms): catch-up starts after it */
     lastT: number;
   };
+  /** the weekly check for a new version (src/main/update.ts) */
+  update: UpdateSettings;
 }
 
 export function defaultSettings(home = app.getPath("home")): Settings {
@@ -109,6 +112,7 @@ export function defaultSettings(home = app.getPath("home")): Settings {
     summary: structuredClone(SUMMARY_DEFAULTS),
     archive: { enabled: false, excluded: [], phone: false, phoneQuarters: 4 },
     assistant: { enabled: false, name: "Edith", groupId: "", answerHere: true, answered: [], descSet: "", lastT: 0 },
+    update: { auto: true, checkedAt: 0, skipped: "" },
   };
 }
 

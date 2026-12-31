@@ -67,6 +67,17 @@ export function client(): ClientConfig | null {
   }
 }
 
+/** Before an update is installed: the published installer has no client built in, so one built into this
+ *  build is kept as this PC's own (in the encrypted secrets) and Google access carries over. */
+export function keepBuiltInClient() {
+  if (getSecret("googleClient") || process.env.WA_AI_NO_GOOGLE_CLIENT || !EMBEDDED) return;
+  try {
+    setSecret("googleClient", JSON.stringify(parseClientJson(EMBEDDED)));
+  } catch {
+    // not a client file: nothing to keep
+  }
+}
+
 export function importClient(text: string) {
   checkClientFile(text);
   const c = parseClientJson(text);

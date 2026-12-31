@@ -13,6 +13,7 @@ interface View {
     notifications: { blockGroups: boolean; allowPinnedGroups: boolean; allowMentions: boolean; blockPersonal: boolean; allowPinnedPersonal: boolean; always: string[] };
     google: { email: string; gmail?: boolean };
     archive: { enabled: boolean; phone: boolean; phoneQuarters: number };
+    update: { auto: boolean; checkedAt: number; skipped: string };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
   archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; left?: number; finishedAt: number; waiting?: { why: "phone" | "whatsapp"; until: number } | null } }; healedAt: number | null } | null;
@@ -26,6 +27,7 @@ interface View {
   googleSignedIn: boolean;
   providers: Record<Provider, { label: string; defaultModel: string }>;
   version: string;
+  update: { phase: "idle" | "checking" | "available" | "downloading" | "installing"; version: string; notes: string; got: number; size: number; error: string; latest: boolean };
   dataFolder: string;
 }
 type R<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -50,6 +52,10 @@ interface Api {
   createAssistant(): Promise<R<View>>;
   memory(): Promise<R<string>>;
   saveMemory(md: string): Promise<R<string>>;
+  updateCheck(): Promise<R<View>>;
+  updateInstall(): Promise<R<View>>;
+  updateLater(): Promise<R<View>>;
+  updateSkip(): Promise<R<View>>;
   summary(): Promise<R<SummaryView>>;
   saveSummary(enabled: boolean, times: number[], target: string, groupName: string): Promise<R<SummaryView>>;
   summarizeNow(): Promise<R<boolean>>;
@@ -88,6 +94,7 @@ const mins = (s: string) => {
 function render() {
   const s = view.settings;
   $("version").textContent = `Version ${view.version}`;
+  renderUpdate();
   $<HTMLSelectElement>("provider").value = s.ai.provider;
   const prov = view.providers[s.ai.provider];
   const cli = s.ai.provider === "cli";
@@ -208,6 +215,58 @@ const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "num
 
 /** 1,536 → "1.5 KB" */
 const bytes = (n: number) => (n < 1024 ? `${n} bytes` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
+
+let updateTimer = 0;
+/** Updates: what the last check found, the version on offer with its notes, and how far a download is. */
+function renderUpdate() {
+  const u = view.update;
+  const s = view.settings.update;
+  const auto = $<HTMLInputElement>("updateAuto");
+  if (document.activeElement !== auto) auto.checked = s.auto;
+  const offered = !!u.version && u.phase !== "checking";
+  $("updateState").textContent =
+    u.phase === "checking"
+      ? "Checking for a new version…"
+      : u.phase === "installing"
+        ? `Installing version ${u.version}: WhatsApp Edith closes now and opens again when it is done.`
+        : offered
+          ? `WhatsApp Edith ${u.version} is available. You have ${view.version}.`
+          : u.latest
+            ? `You have the latest version (${view.version}), checked ${day(s.checkedAt)}.`
+            : s.checkedAt
+              ? `Last checked ${day(s.checkedAt)}.`
+              : "Not checked yet.";
+  $("updateError").hidden = !u.error;
+  $("updateError").textContent = u.error;
+  // the release's notes, as plain text (GitHub's bold, code and link marks taken off)
+  const notes = $("updateNotes");
+  notes.hidden = !offered || !u.notes.trim();
+  const plain = u.notes.replace(/\*\*|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  if (notes.dataset.for !== u.version) {
+    notes.replaceChildren(...(offered ? renderMarkdown(plain) : []));
+    notes.dataset.for = u.version;
+  }
+  const install = $<HTMLButtonElement>("updateInstall");
+  const loading = u.phase === "downloading";
+  install.hidden = !(u.phase === "available" || loading);
+  install.disabled = loading;
+  install.textContent = loading ? `Downloading… ${u.size ? Math.floor((100 * u.got) / u.size) : 0}%` : "Download and install";
+  $("updateLater").hidden = $("updateSkip").hidden = u.phase !== "available";
+  const check = $<HTMLButtonElement>("updateCheck");
+  check.hidden = loading || u.phase === "installing";
+  check.disabled = u.phase === "checking";
+  check.textContent = u.phase === "checking" ? "Checking…" : "Check for updates";
+  // while something is under way: asked again soon, so the page follows it
+  clearTimeout(updateTimer);
+  if (u.phase === "checking" || loading)
+    updateTimer = window.setTimeout(() => {
+      void api.get().then((r) => {
+        if (!r.ok) return;
+        view = r.value;
+        renderUpdate();
+      });
+    }, 700);
+}
 
 function renderArchive() {
   const s = view.settings;
@@ -551,6 +610,15 @@ async function init() {
   onChange("workEnd", (v) => ({ calendar: { workEnd: mins(v) } }));
   onChange("closeToTray", (_v, el) => ({ app: { closeToTray: el.checked } }));
   onChange("startAtLogin", (_v, el) => ({ app: { startAtLogin: el.checked } }));
+  onChange("updateAuto", (_v, el) => ({ update: { auto: el.checked } }));
+  $("updateCheck").addEventListener("click", () => {
+    view.update = { ...view.update, phase: "checking", error: "" };
+    renderUpdate();
+    void run(api.updateCheck());
+  });
+  $("updateInstall").addEventListener("click", () => void run(api.updateInstall()));
+  $("updateLater").addEventListener("click", () => void run(api.updateLater()));
+  $("updateSkip").addEventListener("click", () => void run(api.updateSkip(), "Skipped"));
   for (const id of ["blockGroups", "allowPinnedGroups", "allowMentions", "blockPersonal", "allowPinnedPersonal"]) {
     onChange(id, (_v, el) => ({ notifications: { [id]: el.checked } }));
   }
@@ -734,6 +802,7 @@ async function init() {
       view = r.value;
       renderArchive();
       renderAssistant();
+      renderUpdate();
     });
     void loadSummary();
   }, 5000);

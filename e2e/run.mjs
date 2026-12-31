@@ -1,7 +1,7 @@
 // End-to-end: the real app (Electron, preload, main process, Settings window) against the
 // stand-in WhatsApp page and the fake model. Screenshots go to e2e/out/.
 //   npm run e2e
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -911,6 +911,26 @@ try {
 
   await settings.setViewportSize({ width: 720, height: 1400 });
   await settings.screenshot({ path: path.join(out, "6-settings.png"), fullPage: true });
+  // Updates: the stand-in release (the fake server plays GitHub) is offered, skipped, offered again by hand,
+  // downloaded and checked; in this run no installer is ever started
+  check((await settings.locator("#updateState").textContent()) === "Not checked yet." && (await settings.locator("#updateInstall").isHidden()) && savedSettings().update.auto, "Updates: checked once a week unless turned off; nothing is offered before a check");
+  await settings.locator("#updateCheck").click();
+  await settings.locator("#updateState", { hasText: "WhatsApp Edith 99.0.0 is available" }).waitFor({ timeout: 5000 });
+  const notes = await settings.locator("#updateNotes").textContent();
+  check(/stand-in release/.test(notes) && !notes.includes("**"), `Check for updates: a newer release is offered with its notes (${notes})`);
+  check((await settings.locator("#updateInstall").isVisible()) && (await settings.locator("#updateLater").isVisible()) && (await settings.locator("#updateSkip").isVisible()), "…with Download and install, Later and Skip this version");
+  await settings.screenshot({ path: path.join(out, "7-update.png"), fullPage: true });
+  await settings.locator("#updateSkip").click();
+  await settings.locator("#updateState", { hasText: "Last checked" }).waitFor({ timeout: 5000 });
+  check(savedSettings().update.skipped === "99.0.0" && (await settings.locator("#updateInstall").isHidden()), "Skip this version puts it away and remembers the version");
+  await settings.locator("#updateCheck").click();
+  await settings.locator("#updateState", { hasText: "WhatsApp Edith 99.0.0 is available" }).waitFor({ timeout: 5000 });
+  await settings.locator("#updateInstall").click();
+  await settings.locator("#updateState", { hasText: "Installing version 99.0.0" }).waitFor({ timeout: 10000 });
+  const installer = path.join(await app.evaluate(({ app }) => app.getPath("temp")), "whatsapp-edith-update", "WhatsApp-Edith-Setup-99.0.0.exe");
+  check(existsSync(installer) && /stand-in/.test(readFileSync(installer, "utf8")), "Download and install: the installer is downloaded and matches the size and SHA-256 listed for it");
+  rmSync(path.dirname(installer), { recursive: true, force: true });
+
   // Delete the archive: confirmed, with what it does and doesn't do
   await settings.locator("#deleteArchive").click();
   check(await settings.locator("#confirmDelete").evaluate((d) => d.open && /can't be undone/.test(d.textContent)), "Delete what AI search kept asks first, and says it can't be undone");
