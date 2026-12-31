@@ -15,7 +15,7 @@ interface View {
     archive: { enabled: boolean; phone: boolean; phoneQuarters: number };
     assistant: { enabled: boolean; name: string; groupId: string };
   };
-  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; finishedAt: number; waiting?: { why: "phone" | "whatsapp"; until: number } | null } }; healedAt: number | null } | null;
+  archive: { messages: number; chats: number; since: number | null; typical: number | null; size: number; progress: { done: number; total: number; failed: string[]; finishedAt: number; phone?: { layer: number; layers: number; back: number; done: number; total: number; left?: number; finishedAt: number; waiting?: { why: "phone" | "whatsapp"; until: number } | null } }; healedAt: number | null } | null;
   archiveProblem: string;
   reading: "ok" | "update" | "waiting";
   assistantStatus: string;
@@ -221,7 +221,7 @@ function renderArchive() {
   quarters.disabled = !s.archive.enabled;
   phoneBox.closest("label")!.classList.toggle("off", !s.archive.enabled);
   // while it is on and not yet done: what it needs from him
-  $("phoneNote").hidden = !(s.archive.enabled && s.archive.phone) || !!a?.progress.phone?.finishedAt;
+  $("phoneNote").hidden = !(s.archive.enabled && s.archive.phone) || !!a?.progress.phone?.finishedAt || !!a?.progress.phone?.left;
   let state = "Off.";
   if (a) state = a.messages ? `${num(a.messages)} messages in ${num(a.chats)} chats${a.typical ?? a.since ? `, going back to around ${month(a.typical ?? a.since!)}` : ""}.` : "On. Nothing kept yet.";
   // its size on disk
@@ -234,7 +234,9 @@ function renderArchive() {
     const reading = p.total > 0 && p.done < p.total;
     // then older messages from his phone, busiest chats first
     const ph = p.phone ?? { layer: 0, layers: 0, back: 0, done: 0, total: 0, finishedAt: 0 };
-    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.layers > 0 && s.archive.phone;
+    // it went through every chat, but the phone didn't answer for some: not still going
+    const left = !reading && !!p.finishedAt && !ph.finishedAt && s.archive.phone ? ph.left ?? 0 : 0;
+    const fetching = !reading && !!p.finishedAt && !ph.finishedAt && ph.layers > 0 && s.archive.phone && !left;
     // going back three months at a time across all chats: each layer an equal part of the bar
     const overall = fetching ? (ph.layer + (ph.total ? Math.min(ph.done, ph.total) / ph.total : 1)) / ph.layers : 0;
     const pct = (d: number, t: number) => Math.floor((100 * d) / t);
@@ -245,7 +247,9 @@ function renderArchive() {
       ? `Reading the history WhatsApp Web holds: ${num(p.done)} of ${num(p.total)} chats (${pct(p.done, p.total)}%)…`
       : fetching
         ? `Getting older messages from your phone, three months at a time: going back to ${month(ph.back)}, chat ${num(Math.min(ph.done + 1, ph.total))} of ${num(ph.total)} · ${Math.floor(100 * overall)}% overall… Your phone needs to be awake and WhatsApp online.`
-        : ph.finishedAt
+        : left
+          ? `All chats are in, with older messages from your phone back to ${month(ph.back)}, except ${left === 1 ? "1 chat" : `${num(left)} chats`} your phone didn't answer for: asked again the next time WhatsApp Edith starts. New messages are added as they come.`
+          : ph.finishedAt
           ? `All chats are in, with older messages from your phone (${s.archive.phoneQuarters} quarters back), fetched by ${day(ph.finishedAt)}. New messages are added as they come.`
           : p.finishedAt && !s.archive.phone
             ? `All chats are in: the history WhatsApp Web held was read on ${day(p.finishedAt)}. Getting older messages from your phone is off${ph.layers ? `: it had gone back to ${month(ph.back)}` : ""}; tick the box to carry on from there. New messages are added as they come.`

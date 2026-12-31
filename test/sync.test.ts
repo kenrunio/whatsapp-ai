@@ -363,6 +363,32 @@ describe("older messages from the phone, in layers of three months", () => {
     expect(a.search({ words: ["dan-2y"] }).length).toBe(1);
     expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
   });
+  it("ended with chats the phone didn't answer: says how many are left (not still going), until the next pass", async () => {
+    await s.history();
+    r.throwing.add(DAN);
+    await s.phone();
+    expect(s.progress().phone).toMatchObject({ left: 1, finishedAt: 0, waiting: null });
+    r.throwing.clear();
+    await s.phone();
+    expect(s.progress().phone.left).toBe(0);
+    expect(s.progress().phone.finishedAt).toBeGreaterThan(0);
+  });
+  it("after a restart, a chat that finished earlier in the layer isn't counted among the chats still in it", async () => {
+    // Dan's phone has nothing older than this quarter's: he finishes in the first layer
+    r.phone[DAN] = [m(DAN, "dan-0y", at(0, 2))];
+    r.chats.push(chat("972500000003@c.us", "Third", 1000));
+    r.msgs["972500000003@c.us"] = [m("972500000003@c.us", "t1", Date.now() - 5 * 86_400_000)];
+    r.phone["972500000003@c.us"] = [m("972500000003@c.us", "third-2y", at(2, 3))];
+    await s.history();
+    // stopped in the first layer, after Board and Dan
+    r.onLetGo = (id) => id === DAN && s.stop();
+    await s.phone();
+    r.onLetGo = () => snaps.push(JSON.parse(JSON.stringify(again.progress().phone)));
+    const again = new ArchiveSync(r, () => a, { busy: () => false, sleep: async () => {} });
+    await again.phone();
+    // Board and Third are in the layer, Board is done: "chat 2 of 2", not 3 of 2
+    expect(snaps[0]).toMatchObject({ layer: 0, done: 1, total: 2 });
+  });
   it("WhatsApp's brake is on: waits (asking nothing), says until when, then carries on", async () => {
     await s.history();
     r.paused = 3;

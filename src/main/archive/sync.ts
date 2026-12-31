@@ -95,7 +95,9 @@ export class ArchiveSync {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private catching: Promise<void> | null = null;
   private prog = { done: 0, total: 0, failed: [] as string[] };
-  private phoneProg = { layer: 0, layers: 0, back: 0, done: 0, total: 0, waiting: null as PhoneWait | null };
+  /** `left`: the pass ended with this many chats the phone didn't answer (asked again at the next start);
+   *  0 while it runs */
+  private phoneProg = { layer: 0, layers: 0, back: 0, done: 0, total: 0, left: 0, waiting: null as PhoneWait | null };
   private phoneRunning = false;
   /** the last chat's request, for the diary */
   private lastPhone: Record<string, unknown> = {};
@@ -236,6 +238,7 @@ export class ArchiveSync {
 
   private async phonePass(a: Archive): Promise<void> {
     this.stopped = false;
+    this.phoneProg.left = 0;
     // also when the archive was replaced meanwhile (deleted, or turned off and on): this pass is the old one's
     const quit = () => this.stopped || !this.phoneOn() || this.archive() !== a;
     const st = this.phoneState();
@@ -268,12 +271,15 @@ export class ArchiveSync {
       const finished = new Set(st.finished);
       const pool = all.filter((c) => !finished.has(c.id));
       const done = new Set(st.done);
-      this.phoneProg = { layer: st.layer, layers: layers.length, back, done: done.size, total: pool.length, waiting: null };
+      // of the chats still in it: after a restart, the saved list also holds chats that finished earlier in this
+      // layer and are no longer in the pool (shown as "chat 538 of 538 · 100%" with chats still to ask, 30 Dec 2026)
+      let doneInPool = pool.filter((c) => done.has(c.id)).length;
+      this.phoneProg = { layer: st.layer, layers: layers.length, back, done: doneInPool, total: pool.length, left: 0, waiting: null };
       const mark = (c: BgChat) => {
         done.add(c.id);
         st.done.push(c.id);
         save();
-        this.phoneProg.done = done.size;
+        this.phoneProg.done = ++doneInPool;
       };
       const queue = pool.filter((c) => !done.has(c.id));
       const silent: BgChat[] = [];
@@ -331,7 +337,11 @@ export class ArchiveSync {
       log({ layer: st.layer, end: true, ...tally, silentLeft: silent.length });
       if (quit()) return;
       // in the last layer, chats the phone didn't answer are asked again at the next start
-      if (silent.length && st.layer === layers.length - 1) return;
+      if (silent.length && st.layer === layers.length - 1) {
+        // said, so the progress doesn't go on reading "going back…" with nothing running
+        this.phoneProg.left = silent.length;
+        return;
+      }
       if (dry) return;
     }
     if (quit()) return;
