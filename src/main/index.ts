@@ -629,10 +629,12 @@ const updater = new Updater({
   fetchFile: downloadTo,
   offer: () => openSettings("updates"),
   beforeInstall: () => google.keepBuiltInClient(),
-  // the installer closes what is left of the app, installs, and opens the new version
+  // the installer closes what is left of the app, installs, and opens the new version. --updated: without
+  // it the installer stops at "WhatsApp Edith is running. Click OK to close it." when it gets there before
+  // the app has quit (seen 31 Dec 2026)
   run: (file) => {
     if (updateFake()) return;
-    spawn(file, [], { detached: true, stdio: "ignore" }).unref();
+    spawn(file, ["--updated"], { detached: true, stdio: "ignore" }).unref();
     setTimeout(quit, 1500);
   },
 });
